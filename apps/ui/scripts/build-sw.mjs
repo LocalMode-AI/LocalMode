@@ -10,6 +10,8 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { build } from 'esbuild';
 
+import { toImportSpecifier } from './import-specifier.mjs';
+
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const appDir = path.resolve(__dirname, '..');
 process.chdir(appDir);
@@ -33,7 +35,8 @@ await build({
 const serwistNextPath = import.meta.resolve('@serwist/next/config');
 const require = createRequire(serwistNextPath);
 const buildPath = require.resolve('@serwist/build');
-const { injectManifest } = await import(buildPath);
+// A Windows path is not a valid ESM specifier, so the resolved path goes through a file:// URL.
+const { injectManifest } = await import(toImportSpecifier(buildPath));
 
 const { count, size, warnings } = await injectManifest({
   swSrc: swDest,

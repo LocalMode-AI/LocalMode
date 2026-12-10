@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.16.25] - 2026-12-09
+
+### Fixed
+
+- **ui:** the production build (`pnpm --filter ui build`) completes on Windows: the service-worker postbuild step `scripts/build-sw.mjs` passed the resolved `@serwist/build` path to dynamic `import()` as a bare filesystem path, which Node's ESM loader rejects on Windows (`ERR_UNSUPPORTED_ESM_URL_SCHEME`, the drive letter read as a URL scheme), so `next build` succeeded and the step after it failed with no `public/sw.js`. The path now goes through a `file://` URL (`scripts/import-specifier.mjs`, `toImportSpecifier()`); macOS and Linux are unchanged, and both platforms precache the same 174 entries.
+
 ## [2.16.24] - 2026-10-29
 
 **Released:** `@localmode/bench` 0.11.1.
