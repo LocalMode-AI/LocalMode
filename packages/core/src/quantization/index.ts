@@ -20,7 +20,13 @@ export type {
 } from './types.js';
 
 // Scalar quantization (SQ8)
-export { calibrate, scalarQuantize, scalarDequantize, mergeCalibration } from './scalar.js';
+export {
+  calibrate,
+  scalarQuantize,
+  scalarDequantize,
+  mergeCalibration,
+  isWithinCalibration,
+} from './scalar.js';
 
 // K-means clustering
 export { kMeansCluster } from './kmeans.js';

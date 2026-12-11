@@ -112,6 +112,8 @@ const EXPECTED_CASE_NAMES = [
   'reopen: collection extended fields persist across close and reopen',
   'reopen: ingest → close → reopen → search returns ingested documents',
   'reopen: SQ8-compressed vectors keep cosine > 0.99 across reopen',
+  'reopen: SQ8 vectors written one add() at a time decode within half a step across reopen',
+  'reopen: PQ vectors written one add() at a time decode to their own codes across reopen',
 ];
 
 describe('createStorageAdapterConformanceSuite()', () => {

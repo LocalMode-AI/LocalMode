@@ -26,12 +26,48 @@ import { matchesFilter } from './query/filter.js';
 import { LockManager } from './sync/locks.js';
 import { Broadcaster } from './sync/broadcast.js';
 import type { QuantizationConfig, ScalarCalibrationData, PQCodebook } from './quantization/types.js';
-import { calibrate, scalarQuantize, scalarDequantize } from './quantization/scalar.js';
+import {
+  calibrate,
+  scalarQuantize,
+  scalarDequantize,
+  isWithinCalibration,
+} from './quantization/scalar.js';
 import { trainPQ, pqQuantize, pqDequantize } from './quantization/pq.js';
 import type { CompressionConfig } from './storage/compression.js';
 import type { EmbeddingModel, ModelFingerprint } from './embeddings/types.js';
 import { globalEventBus } from './events/index.js';
 import { ValidationError } from './errors/index.js';
+
+/**
+ * Share of stored vectors that may be kept as lossless Float32 because they
+ * fall outside the SQ8 range. Past it, the range is recomputed over every
+ * stored vector and all codes are re-encoded. Bounding the share keeps the
+ * collection close to 1 byte per dimension while making each widening rare
+ * enough that its O(n) re-encode is amortized over many writes.
+ */
+const UNCOVERED_FRACTION = 0.1;
+
+/** The codec that encodes stored vectors, if any. */
+type VectorCodec = 'scalar' | 'pq' | 'compression';
+
+/** A vector about to be written, or already stored, under an id. */
+interface VectorEntry {
+  id: string;
+  vector: Float32Array;
+}
+
+/** Stride-sample at most `maxSamples` vectors (all of them when `maxSamples` is 0). */
+function sampleStrided(vectors: Float32Array[], maxSamples: number): Float32Array[] {
+  if (maxSamples <= 0 || vectors.length <= maxSamples) {
+    return vectors;
+  }
+  const sampled: Float32Array[] = [];
+  const step = vectors.length / maxSamples;
+  for (let i = 0; i < maxSamples; i++) {
+    sampled.push(vectors[Math.floor(i * step)]);
+  }
+  return sampled;
+}
 
 /**
  * Internal VectorDB implementation.
@@ -63,6 +99,12 @@ export class VectorDBImpl<TMetadata extends Record<string, unknown> = Record<str
   private compressionCalibration: ScalarCalibrationData | null = null;
   /** Delta calibration for delta-sq8 compression mode */
   private deltaCalibration: ScalarCalibrationData | null = null;
+  /**
+   * Ids whose stored vector is a lossless Float32Array although a codec is
+   * active: outside the SQ8 range when written, or written before the PQ
+   * codebook was trained.
+   */
+  private uncoveredIds = new Set<string>();
 
   constructor(
     config: VectorDBConfig<TMetadata>,
@@ -224,11 +266,16 @@ export class VectorDBImpl<TMetadata extends Record<string, unknown> = Record<str
    */
   private async loadAllVectorsForIndex(): Promise<Map<string, Float32Array>> {
     const raw = await this.storage.getAllVectors(this.collectionId);
+    const codec = this.codec();
 
     // Decompress/dequantize any Uint8Array vectors for the HNSW index
     const result = new Map<string, Float32Array>();
+    this.uncoveredIds.clear();
     for (const [id, stored] of raw) {
       result.set(id, this.decompressFromStorage(stored));
+      if (codec && stored instanceof Float32Array) {
+        this.uncoveredIds.add(id);
+      }
     }
     return result;
   }
@@ -270,109 +317,221 @@ export class VectorDBImpl<TMetadata extends Record<string, unknown> = Record<str
   }
 
   /**
-   * Perform initial calibration from the first batch of vectors.
-   * Called when quantization is enabled and no calibration/codebook exists yet.
-   *
-   * For scalar quantization, computes per-dimension min/max.
-   * For product quantization, trains a PQ codebook via k-means clustering.
+   * The codec that encodes stored vectors. Quantization takes precedence:
+   * with both `quantization` and `compression` set, the vectors are already
+   * one byte per code, so compression is not applied (and not used to decode).
    */
-  private calibrateFromVectors(vectors: Float32Array[]): void {
-    if (!this.quantizationConfig) return;
+  private codec(): VectorCodec | null {
+    if (this.quantizationConfig) {
+      return this.quantizationConfig.type === 'pq' ? 'pq' : 'scalar';
+    }
+    return this.compressionConfig ? 'compression' : null;
+  }
 
-    const maxSamples = this.quantizationConfig.calibrationSamples ?? 1000;
+  /** The SQ8 range of the active codec, or null when it has none (yet). */
+  private scalarCalibration(): ScalarCalibrationData | null {
+    const codec = this.codec();
+    if (codec === 'scalar') return this.calibration;
+    if (codec === 'compression') return this.compressionCalibration;
+    return null;
+  }
 
-    // Sample vectors if there are too many
-    let sampled = vectors;
-    if (maxSamples > 0 && vectors.length > maxSamples) {
-      sampled = [];
-      const step = vectors.length / maxSamples;
-      for (let i = 0; i < maxSamples; i++) {
-        sampled.push(vectors[Math.floor(i * step)]);
-      }
+  /**
+   * Set the SQ8 range of the active codec to span every given vector, so all
+   * of them encode without clamping. No sampling: a range taken from a sample
+   * would clamp the vectors outside it.
+   */
+  private applyScalarCalibration(vectors: Float32Array[]): void {
+    const calibration = calibrate(vectors);
+    if (this.codec() === 'scalar') {
+      this.calibration = calibration;
+      return;
     }
 
-    if (this.quantizationConfig.type === 'pq') {
-      // Train PQ codebook
-      this.pqCodebook = trainPQ(sampled, {
-        subvectors: this.quantizationConfig.subvectors,
-        centroids: this.quantizationConfig.centroids,
-        maxIterations: this.quantizationConfig.maxIterations,
-        calibrationSamples: 0, // Already sampled above
-      });
+    this.compressionCalibration = calibration;
+
+    // The delta-sq8 record is kept for the shape of the stored collection;
+    // stored vectors are encoded against the shared range above.
+    if (this.compressionConfig?.type === 'delta-sq8' && vectors.length > 1) {
+      const maxSamples = this.compressionConfig.calibrationSamples ?? 1000;
+      const sampled = sampleStrided(vectors, maxSamples);
+      if (sampled.length > 1) {
+        const dimensions = sampled[0].length;
+        const deltas: Float32Array[] = [];
+        for (let i = 1; i < sampled.length; i++) {
+          const delta = new Float32Array(dimensions);
+          for (let d = 0; d < dimensions; d++) {
+            delta[d] = sampled[i][d] - sampled[i - 1][d];
+          }
+          deltas.push(delta);
+        }
+        this.deltaCalibration = calibrate(deltas);
+      }
+    }
+  }
+
+  /** Persist the SQ8 range of the active codec to the collection record. */
+  private async saveScalarCalibration(): Promise<void> {
+    if (this.codec() === 'scalar') {
+      await this.saveCalibration();
     } else {
-      // Scalar calibration
-      this.calibration = calibrate(sampled);
+      await this.saveCompressionCalibration();
     }
   }
 
   /**
-   * Quantize a vector for storage if quantization is enabled.
-   * Returns the vector as-is if quantization is not enabled or not yet calibrated/trained.
+   * Train the PQ codebook from the given vectors, stride-sampled to
+   * `calibrationSamples`.
    */
-  private quantizeForStorage(vector: Float32Array): Float32Array | Uint8Array {
-    if (!this.quantizationConfig) {
-      return vector;
-    }
+  private trainCodebook(vectors: Float32Array[]): void {
+    const config = this.quantizationConfig;
+    if (!config || config.type !== 'pq') return;
 
-    if (this.quantizationConfig.type === 'pq' && this.pqCodebook) {
-      return pqQuantize(vector, this.pqCodebook);
-    }
+    const maxSamples = config.calibrationSamples ?? 1000;
+    this.pqCodebook = trainPQ(sampleStrided(vectors, maxSamples), {
+      subvectors: config.subvectors,
+      centroids: config.centroids,
+      maxIterations: config.maxIterations,
+      seed: config.seed,
+      calibrationSamples: 0, // Already sampled above
+    });
+  }
 
-    if (this.quantizationConfig.type === 'scalar' && this.calibration) {
-      return scalarQuantize(vector, this.calibration);
-    }
+  /**
+   * Collection size at which the PQ codebook is trained:
+   * `max(centroids, calibrationSamples)`, or `centroids` when
+   * `calibrationSamples` is 0 (train on all vectors).
+   */
+  private pqTrainingThreshold(): number {
+    const config = this.quantizationConfig;
+    if (!config || config.type !== 'pq') return Infinity;
+    const centroids = config.centroids ?? 256;
+    const samples = config.calibrationSamples ?? 1000;
+    return Math.max(1, centroids, samples > 0 ? samples : 0);
+  }
 
+  /**
+   * Encode a vector for storage with the active codec.
+   *
+   * Returns the vector unchanged (stored losslessly) when there is no codec,
+   * when the PQ codebook is not trained yet, or when the vector falls outside
+   * the SQ8 range: SQ8 never stores a clamped code.
+   */
+  private encodeForStorage(vector: Float32Array): Float32Array | Uint8Array {
+    const codec = this.codec();
+    if (codec === 'pq') {
+      return this.pqCodebook ? pqQuantize(vector, this.pqCodebook) : vector;
+    }
+    if (codec === 'scalar' || codec === 'compression') {
+      const calibration = this.scalarCalibration();
+      return calibration && isWithinCalibration(vector, calibration)
+        ? scalarQuantize(vector, calibration)
+        : vector;
+    }
     return vector;
   }
 
-  /**
-   * Compress a Float32Array vector for storage if compression is enabled.
-   * Returns the vector unchanged if compression is disabled or the vector is already Uint8Array.
-   */
-  private compressForStorage(vector: Float32Array | Uint8Array): Float32Array | Uint8Array {
-    // Skip compression if not enabled
-    if (!this.compressionConfig) {
-      return vector;
+  /** Record whether the vector stored under `id` is lossless while a codec is active. */
+  private trackStored(id: string, stored: Float32Array | Uint8Array): void {
+    if (this.codec() && stored instanceof Float32Array) {
+      this.uncoveredIds.add(id);
+    } else {
+      this.uncoveredIds.delete(id);
     }
+  }
 
-    // Skip if already Uint8Array (e.g., from quantization)
-    if (vector instanceof Uint8Array) {
-      return vector;
-    }
-
-    // Skip if no compression calibration yet
-    if (!this.compressionCalibration) {
-      return vector;
-    }
-
-    return scalarQuantize(vector, this.compressionCalibration);
+  /** Encode, store and track one vector (the index is updated by the caller). */
+  private async storeVector(id: string, collectionId: string, vector: Float32Array): Promise<void> {
+    const stored = this.encodeForStorage(vector);
+    await this.storage.addVector({ id, collectionId, vector: stored });
+    this.trackStored(id, stored);
   }
 
   /**
-   * Decompress a stored vector if compression is enabled.
-   * Returns a Float32Array regardless of whether the vector was compressed.
+   * The vectors of every stored document except `excludeIds`, read from the
+   * in-memory index: the originals for vectors written in this session, the
+   * decoded vectors for those loaded from storage.
    */
-  private decompressFromStorage(stored: Float32Array | Uint8Array): Float32Array {
-    if (stored instanceof Float32Array) {
-      return stored;
+  private async indexedVectors(excludeIds: Set<string>): Promise<VectorEntry[]> {
+    const entries: VectorEntry[] = [];
+    const docs = await this.storage.getAllDocuments(this.collectionId);
+    for (const doc of docs) {
+      if (excludeIds.has(doc.id)) continue;
+      const vector = this.index!.getVector(doc.id);
+      if (vector) entries.push({ id: doc.id, vector });
+    }
+    return entries;
+  }
+
+  /** Re-encode stored vectors under the current codec state. */
+  private async reencodeStored(
+    entries: VectorEntry[],
+    options?: RecalibrateOptions
+  ): Promise<void> {
+    const total = entries.length;
+    for (let i = 0; i < total; i++) {
+      options?.abortSignal?.throwIfAborted();
+      await this.storeVector(entries[i].id, this.collectionId, entries[i].vector);
+      options?.onProgress?.(i + 1, total);
+    }
+  }
+
+  /**
+   * Bring the active codec into a state that covers a batch about to be
+   * written to the current collection. Called before any of the batch is
+   * stored.
+   *
+   * - PQ: no codebook until the collection (after this write) holds
+   *   {@link pqTrainingThreshold} vectors; until then vectors are stored
+   *   losslessly. When the threshold is reached, the codebook is trained on
+   *   every stored and incoming vector and the stored ones are re-encoded.
+   * - SQ8 (scalar quantization or compression): the first write calibrates on
+   *   its own vectors. Afterwards a vector outside the range is stored
+   *   losslessly. When the lossless share would exceed
+   *   {@link UNCOVERED_FRACTION}, the range is recomputed over every stored and
+   *   incoming vector and the stored ones are re-encoded, so no code is ever
+   *   clamped.
+   */
+  private async prepareCodecForWrite(incoming: VectorEntry[]): Promise<void> {
+    const codec = this.codec();
+    if (!codec || incoming.length === 0) return;
+
+    const incomingIds = new Set(incoming.map((e) => e.id));
+    let replaced = 0;
+    for (const id of incomingIds) {
+      if (this.index!.has(id)) replaced++;
+    }
+    const totalAfter = this.index!.size - replaced + incomingIds.size;
+
+    if (codec === 'pq') {
+      if (this.pqCodebook || totalAfter < this.pqTrainingThreshold()) return;
+      const existing = await this.indexedVectors(incomingIds);
+      this.trainCodebook([...existing.map((e) => e.vector), ...incoming.map((e) => e.vector)]);
+      await this.saveCalibration();
+      await this.reencodeStored(existing);
+      return;
     }
 
-    // Check for storage compression first (separate from quantization)
-    if (this.compressionConfig && this.compressionCalibration) {
-      return scalarDequantize(stored, this.compressionCalibration);
+    let calibration = this.scalarCalibration();
+    if (!calibration) {
+      this.applyScalarCalibration(incoming.map((e) => e.vector));
+      await this.saveScalarCalibration();
+      calibration = this.scalarCalibration()!;
     }
 
-    // Fall back to quantization decompression
-    if (this.pqCodebook) {
-      return pqDequantize(stored, this.pqCodebook);
+    let uncoveredAfter = 0;
+    for (const id of this.uncoveredIds) {
+      if (!incomingIds.has(id)) uncoveredAfter++;
     }
-
-    if (this.calibration) {
-      return scalarDequantize(stored, this.calibration);
+    for (const entry of incoming) {
+      if (!isWithinCalibration(entry.vector, calibration)) uncoveredAfter++;
     }
+    if (uncoveredAfter <= UNCOVERED_FRACTION * totalAfter) return;
 
-    // Last resort: reinterpret as Float32Array
-    return new Float32Array(stored);
+    const existing = await this.indexedVectors(incomingIds);
+    this.applyScalarCalibration([...existing.map((e) => e.vector), ...incoming.map((e) => e.vector)]);
+    await this.saveScalarCalibration();
+    await this.reencodeStored(existing);
   }
 
   /**
@@ -398,39 +557,40 @@ export class VectorDBImpl<TMetadata extends Record<string, unknown> = Record<str
   }
 
   /**
-   * Perform initial compression calibration from the first batch of vectors.
-   * Called when storage compression is enabled and no compression calibration exists yet.
+   * Decode a stored vector to Float32Array.
+   *
+   * Float32Array payloads (no codec, or stored losslessly) are returned as is.
+   * Codes are decoded with the active codec; codes written under a different
+   * configuration fall back to whichever codec state the collection carries.
    */
-  private calibrateCompressionFromVectors(vectors: Float32Array[]): void {
-    if (!this.compressionConfig) return;
-
-    const maxSamples = this.compressionConfig.calibrationSamples ?? 1000;
-
-    // Sample vectors if there are too many
-    let sampled = vectors;
-    if (maxSamples > 0 && vectors.length > maxSamples) {
-      sampled = [];
-      const step = vectors.length / maxSamples;
-      for (let i = 0; i < maxSamples; i++) {
-        sampled.push(vectors[Math.floor(i * step)]);
-      }
+  private decompressFromStorage(stored: Float32Array | Uint8Array): Float32Array {
+    if (stored instanceof Float32Array) {
+      return stored;
     }
 
-    this.compressionCalibration = calibrate(sampled);
-
-    // For delta-sq8, we compute delta calibration from the batch
-    if (this.compressionConfig.type === 'delta-sq8' && sampled.length > 1) {
-      const dimensions = sampled[0].length;
-      const deltas: Float32Array[] = [];
-      for (let i = 1; i < sampled.length; i++) {
-        const delta = new Float32Array(dimensions);
-        for (let d = 0; d < dimensions; d++) {
-          delta[d] = sampled[i][d] - sampled[i - 1][d];
-        }
-        deltas.push(delta);
-      }
-      this.deltaCalibration = calibrate(deltas);
+    const codec = this.codec();
+    if (codec === 'pq' && this.pqCodebook) {
+      return pqDequantize(stored, this.pqCodebook);
     }
+    if (codec === 'scalar' && this.calibration) {
+      return scalarDequantize(stored, this.calibration);
+    }
+    if (codec === 'compression' && this.compressionCalibration) {
+      return scalarDequantize(stored, this.compressionCalibration);
+    }
+
+    if (this.pqCodebook && stored.length === this.pqCodebook.subvectors) {
+      return pqDequantize(stored, this.pqCodebook);
+    }
+    if (this.calibration && stored.length === this.dimensions) {
+      return scalarDequantize(stored, this.calibration);
+    }
+    if (this.compressionCalibration && stored.length === this.dimensions) {
+      return scalarDequantize(stored, this.compressionCalibration);
+    }
+
+    // Last resort: reinterpret as Float32Array
+    return new Float32Array(stored);
   }
 
   // ============================================
@@ -468,17 +628,8 @@ export class VectorDBImpl<TMetadata extends Record<string, unknown> = Record<str
     const operation = async (): Promise<void> => {
       const now = Date.now();
 
-      // Calibrate/train on first add if quantization is enabled and not yet calibrated
-      if (this.quantizationConfig && !this.calibration && !this.pqCodebook) {
-        this.calibrateFromVectors([doc.vector]);
-        await this.saveCalibration();
-      }
-
-      // Calibrate storage compression on first add if enabled and not yet calibrated
-      if (this.compressionConfig && !this.compressionCalibration) {
-        this.calibrateCompressionFromVectors([doc.vector]);
-        await this.saveCompressionCalibration();
-      }
+      // Make the codec cover this vector (calibrate, widen or train as needed)
+      await this.prepareCodecForWrite([{ id: doc.id, vector: doc.vector }]);
 
       // Store document metadata (cast to storage layer's untyped format)
       const storedDoc: StoredDocument = {
@@ -490,14 +641,8 @@ export class VectorDBImpl<TMetadata extends Record<string, unknown> = Record<str
       };
       await this.storage.addDocument(storedDoc);
 
-      // Store vector (quantized if enabled, then compressed if enabled)
-      let storageVector: Float32Array | Uint8Array = this.quantizeForStorage(doc.vector);
-      storageVector = this.compressForStorage(storageVector);
-      await this.storage.addVector({
-        id: doc.id,
-        collectionId: this.collectionId,
-        vector: storageVector,
-      });
+      // Store vector (encoded by the active codec, or lossless)
+      await this.storeVector(doc.id, this.collectionId, doc.vector);
 
       // Add to HNSW index with original Float32Array
       this.index!.add(doc.id, doc.vector);
@@ -524,49 +669,42 @@ export class VectorDBImpl<TMetadata extends Record<string, unknown> = Record<str
     const total = docs.length;
     let completed = 0;
 
-    // Calibrate/train from the first batch if quantization is enabled and not yet calibrated
-    if (this.quantizationConfig && !this.calibration && !this.pqCodebook && docs.length > 0) {
-      const vectors = docs.map((d) => d.vector);
-      this.calibrateFromVectors(vectors);
-      await this.saveCalibration();
+    // Validate every document before anything is written, so the codec is
+    // prepared from valid vectors only and a bad document writes nothing.
+    for (const doc of docs) {
+      if (!doc.id) {
+        throw new Error('All documents must have an id');
+      }
+
+      if (!doc.vector || !(doc.vector instanceof Float32Array)) {
+        throw new Error('All documents must have a Float32Array vector');
+      }
+
+      if (doc.vector.length !== this.dimensions) {
+        throw new Error(
+          `Vector dimension mismatch: expected ${this.dimensions}, got ${doc.vector.length}`
+        );
+      }
+
+      // Validate metadata against schema if provided
+      if (this.schema && doc.metadata !== undefined) {
+        try {
+          this.schema.parse(doc.metadata);
+        } catch (err) {
+          throw new Error(
+            `Metadata validation failed for document "${doc.id}": ${err instanceof Error ? err.message : String(err)}`
+          );
+        }
+      }
     }
 
-    // Calibrate storage compression from the first batch if enabled and not yet calibrated
-    if (this.compressionConfig && !this.compressionCalibration && docs.length > 0) {
-      const vectors = docs.map((d) => d.vector);
-      this.calibrateCompressionFromVectors(vectors);
-      await this.saveCompressionCalibration();
-    }
+    // Make the codec cover the whole call (calibrate, widen or train as needed)
+    await this.prepareCodecForWrite(docs.map((d) => ({ id: d.id, vector: d.vector })));
 
     for (let i = 0; i < docs.length; i += batchSize) {
       const batch = docs.slice(i, i + batchSize);
 
       for (const doc of batch) {
-        if (!doc.id) {
-          throw new Error('All documents must have an id');
-        }
-
-        if (!doc.vector || !(doc.vector instanceof Float32Array)) {
-          throw new Error('All documents must have a Float32Array vector');
-        }
-
-        if (doc.vector.length !== this.dimensions) {
-          throw new Error(
-            `Vector dimension mismatch: expected ${this.dimensions}, got ${doc.vector.length}`
-          );
-        }
-
-        // Validate metadata against schema if provided
-        if (this.schema && doc.metadata !== undefined) {
-          try {
-            this.schema.parse(doc.metadata);
-          } catch (err) {
-            throw new Error(
-              `Metadata validation failed for document "${doc.id}": ${err instanceof Error ? err.message : String(err)}`
-            );
-          }
-        }
-
         const now = Date.now();
 
         // Store document metadata (cast to storage layer's untyped format)
@@ -578,14 +716,8 @@ export class VectorDBImpl<TMetadata extends Record<string, unknown> = Record<str
           updatedAt: now,
         });
 
-        // Store vector (quantized if enabled, then compressed if enabled)
-        let storageVector: Float32Array | Uint8Array = this.quantizeForStorage(doc.vector);
-        storageVector = this.compressForStorage(storageVector);
-        await this.storage.addVector({
-          id: doc.id,
-          collectionId: this.collectionId,
-          vector: storageVector,
-        });
+        // Store vector (encoded by the active codec, or lossless)
+        await this.storeVector(doc.id, this.collectionId, doc.vector);
 
         // Add to HNSW index with original Float32Array
         this.index!.add(doc.id, doc.vector);
@@ -710,14 +842,9 @@ export class VectorDBImpl<TMetadata extends Record<string, unknown> = Record<str
           );
         }
 
-        // Store quantized and/or compressed if enabled
-        let storageVector: Float32Array | Uint8Array = this.quantizeForStorage(updates.vector);
-        storageVector = this.compressForStorage(storageVector);
-        await this.storage.addVector({
-          id,
-          collectionId: this.collectionId,
-          vector: storageVector,
-        });
+        // Make the codec cover the new vector, then store it encoded (or lossless)
+        await this.prepareCodecForWrite([{ id, vector: updates.vector }]);
+        await this.storeVector(id, this.collectionId, updates.vector);
 
         // Update HNSW index with original Float32Array
         this.index!.add(id, updates.vector);
@@ -742,6 +869,7 @@ export class VectorDBImpl<TMetadata extends Record<string, unknown> = Record<str
       await this.storage.deleteDocument(id);
       await this.storage.deleteVector(id);
       this.index!.delete(id);
+      this.uncoveredIds.delete(id);
       await this.saveIndex();
 
       // Notify other tabs
@@ -762,6 +890,7 @@ export class VectorDBImpl<TMetadata extends Record<string, unknown> = Record<str
       await this.storage.deleteDocument(id);
       await this.storage.deleteVector(id);
       this.index!.delete(id);
+      this.uncoveredIds.delete(id);
     }
 
     await this.saveIndex();
@@ -778,6 +907,7 @@ export class VectorDBImpl<TMetadata extends Record<string, unknown> = Record<str
         await this.storage.deleteDocument(doc.id);
         await this.storage.deleteVector(doc.id);
         this.index!.delete(doc.id);
+        this.uncoveredIds.delete(doc.id);
         deleted++;
       }
     }
@@ -842,6 +972,7 @@ export class VectorDBImpl<TMetadata extends Record<string, unknown> = Record<str
       this.pqCodebook = null;
       this.compressionCalibration = null;
       this.deltaCalibration = null;
+      this.uncoveredIds.clear();
 
       // Clear calibration / codebook / compression metadata from stored collection
       const collection = await this.storage.getCollectionByName(this.collectionName);
@@ -883,6 +1014,13 @@ export class VectorDBImpl<TMetadata extends Record<string, unknown> = Record<str
   /**
    * Recalibrate quantization from current vectors and re-quantize all stored vectors.
    *
+   * SQ8 recomputes the range over every stored vector (no sampling, so no
+   * stored component is clamped); PQ retrains the codebook on the stored
+   * vectors, stride-sampled to `calibrationSamples`, even when the collection
+   * is below the size at which training runs automatically. The source is the
+   * in-memory index: the originals for vectors written in this session, the
+   * decoded vectors for those loaded from storage.
+   *
    * This is useful when the distribution of vectors has changed significantly
    * since the initial calibration (e.g., after many updates/deletes).
    *
@@ -899,53 +1037,29 @@ export class VectorDBImpl<TMetadata extends Record<string, unknown> = Record<str
       );
     }
 
-    const abortSignal = options?.abortSignal;
-    const onProgress = options?.onProgress;
-
-    abortSignal?.throwIfAborted();
+    options?.abortSignal?.throwIfAborted();
 
     // Step 1: Read all vectors from HNSW index (Float32Array, in-memory)
-    const allVectors: Float32Array[] = [];
-    const allIds: string[] = [];
-
-    const docs = await this.storage.getAllDocuments(this.collectionId);
-    for (const doc of docs) {
-      const vector = this.index!.getVector(doc.id);
-      if (vector) {
-        allVectors.push(vector);
-        allIds.push(doc.id);
-      }
-    }
-
-    if (allVectors.length === 0) {
+    const entries = await this.indexedVectors(new Set());
+    if (entries.length === 0) {
       return; // Nothing to recalibrate
     }
 
-    abortSignal?.throwIfAborted();
+    options?.abortSignal?.throwIfAborted();
 
     // Step 2: Recalibrate / retrain codebook
-    this.calibrateFromVectors(allVectors);
+    const vectors = entries.map((e) => e.vector);
+    if (this.quantizationConfig.type === 'pq') {
+      this.trainCodebook(vectors);
+    } else {
+      this.applyScalarCalibration(vectors);
+    }
     await this.saveCalibration();
 
-    abortSignal?.throwIfAborted();
+    options?.abortSignal?.throwIfAborted();
 
     // Step 3: Re-quantize and update stored vectors
-    const total = allIds.length;
-    for (let i = 0; i < total; i++) {
-      abortSignal?.throwIfAborted();
-
-      const id = allIds[i];
-      const vector = allVectors[i];
-      const quantized = this.quantizeForStorage(vector);
-
-      await this.storage.addVector({
-        id,
-        collectionId: this.collectionId,
-        vector: quantized,
-      });
-
-      onProgress?.(i + 1, total);
-    }
+    await this.reencodeStored(entries, options);
   }
 
   /**
@@ -1102,6 +1216,7 @@ export class VectorDBImpl<TMetadata extends Record<string, unknown> = Record<str
       this.pqCodebook = null;
       this.compressionCalibration = null;
       this.deltaCalibration = null;
+      this.uncoveredIds.clear();
     }
 
     let completed = 0;
@@ -1123,31 +1238,16 @@ export class VectorDBImpl<TMetadata extends Record<string, unknown> = Record<str
         await this.storage.createCollection(collection);
       }
 
-      // Determine if this collection uses quantization or compression
+      // Vectors of the current collection go through the active codec; other
+      // collections are stored as Float32.
       const isCurrentCollection = collection.id === this.collectionId;
-      const useQuantization = isCurrentCollection && !!this.quantizationConfig;
-      const useCompression = isCurrentCollection && !!this.compressionConfig;
 
-      // If quantization is enabled and we have vectors to import, calibrate/train first
-      if (useQuantization && !this.calibration && !this.pqCodebook) {
-        const importVectors = colData.documents
-          .filter((d) => d.vector)
-          .map((d) => new Float32Array(d.vector!));
-        if (importVectors.length > 0) {
-          this.calibrateFromVectors(importVectors);
-          await this.saveCalibration();
-        }
-      }
-
-      // If compression is enabled and we have vectors to import, calibrate first
-      if (useCompression && !this.compressionCalibration) {
-        const importVectors = colData.documents
-          .filter((d) => d.vector)
-          .map((d) => new Float32Array(d.vector!));
-        if (importVectors.length > 0) {
-          this.calibrateCompressionFromVectors(importVectors);
-          await this.saveCompressionCalibration();
-        }
+      if (isCurrentCollection) {
+        await this.prepareCodecForWrite(
+          colData.documents
+            .filter((d) => d.vector)
+            .map((d) => ({ id: d.id, vector: new Float32Array(d.vector!) }))
+        );
       }
 
       // Import documents
@@ -1164,19 +1264,15 @@ export class VectorDBImpl<TMetadata extends Record<string, unknown> = Record<str
             updatedAt: now,
           });
 
-          // Store quantized and/or compressed if this is the current collection
-          let storageVector: Float32Array | Uint8Array = useQuantization
-            ? this.quantizeForStorage(vector)
-            : vector;
-          if (useCompression) {
-            storageVector = this.compressForStorage(storageVector);
+          if (isCurrentCollection) {
+            await this.storeVector(docData.id, collection.id, vector);
+          } else {
+            await this.storage.addVector({
+              id: docData.id,
+              collectionId: collection.id,
+              vector,
+            });
           }
-
-          await this.storage.addVector({
-            id: docData.id,
-            collectionId: collection.id,
-            vector: storageVector,
-          });
 
           // Add to index if this is the current collection
           if (isCurrentCollection) {

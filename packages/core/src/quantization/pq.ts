@@ -14,6 +14,7 @@
  */
 
 import { ValidationError } from '../errors/index.js';
+import { createSeededRandom } from '../utils/seeded-random.js';
 import { kMeansCluster } from './kmeans.js';
 import type { PQCodebook } from './types.js';
 
@@ -48,6 +49,14 @@ export interface PQTrainOptions {
    */
   calibrationSamples?: number;
 
+  /**
+   * Seed for the k-means initialization and empty-cluster reseeding.
+   * The same seed, vectors and options always produce the same codebook.
+   * When omitted, training draws from `Math.random`, so two runs on the
+   * same vectors can return different codebooks.
+   */
+  seed?: number;
+
   /** AbortSignal to cancel the training. */
   abortSignal?: AbortSignal;
 }
@@ -59,6 +68,9 @@ export interface PQTrainOptions {
  * independently on each partition, producing a codebook of centroids that can
  * be used to encode and decode vectors.
  *
+ * Training is random (k-means initialization). Pass `seed` for a reproducible
+ * codebook; without it the result can differ from run to run.
+ *
  * @param vectors - Training vectors. All must have the same dimensionality.
  * @param options - PQ training options (subvectors, centroids, maxIterations).
  * @returns Trained PQ codebook for use with {@link pqQuantize} and {@link pqDequantize}.
@@ -69,7 +81,7 @@ export interface PQTrainOptions {
  * ```typescript
  * import { trainPQ, pqQuantize, pqDequantize } from '@localmode/core';
  *
- * const codebook = trainPQ(trainingVectors, { subvectors: 48, centroids: 256 });
+ * const codebook = trainPQ(trainingVectors, { subvectors: 48, centroids: 256, seed: 42 });
  * const encoded = pqQuantize(vector, codebook);   // Uint8Array(48)
  * const decoded = pqDequantize(encoded, codebook); // Float32Array(384)
  * ```
@@ -81,6 +93,9 @@ export function trainPQ(vectors: Float32Array[], options: PQTrainOptions = {}): 
   const maxIterations = options.maxIterations ?? 20;
   const calibrationSamples = options.calibrationSamples ?? 1000;
   const abortSignal = options.abortSignal;
+  // One generator for the whole run, so every partition draws from the same
+  // deterministic sequence when a seed is given.
+  const random = options.seed !== undefined ? createSeededRandom(options.seed) : Math.random;
 
   // ── Validation ──────────────────────────────────────────────
   if (vectors.length === 0) {
@@ -158,6 +173,7 @@ export function trainPQ(vectors: Float32Array[], options: PQTrainOptions = {}): 
     // Run k-means on this partition
     const result = kMeansCluster(subData, effectiveK, {
       maxIterations,
+      random,
       abortSignal,
     });
 

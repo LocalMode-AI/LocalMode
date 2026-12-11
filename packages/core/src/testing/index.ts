@@ -23,38 +23,15 @@ import type {
   Landmark,
 } from '../vision/types.js';
 import type { LanguageDetectionModel } from '../translation/types.js';
+import { createSeededRandom } from '../utils/seeded-random.js';
 
 // ============================================================================
 // Seeded Random
 // ============================================================================
 
-/**
- * Create a seeded random number generator.
- *
- * Produces deterministic pseudo-random numbers for reproducible tests.
- *
- * @param seed - Initial seed value
- * @returns Function that returns random numbers between 0 and 1
- *
- * @example
- * ```typescript
- * import { createSeededRandom } from '@localmode/core';
- *
- * const rng = createSeededRandom(42);
- * const value = rng(); // Always produces the same sequence
- * ```
- */
-export function createSeededRandom(seed: number): () => number {
-  let state = seed;
-
-  return function random(): number {
-    // Mulberry32 PRNG
-    let t = (state += 0x6d2b79f5);
-    t = Math.imul(t ^ (t >>> 15), t | 1);
-    t ^= t + Math.imul(t ^ (t >>> 7), t | 61);
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
+// The generator lives in utils so production code (seeded PQ training) can
+// use it; it stays exported from here for existing imports.
+export { createSeededRandom };
 
 // ============================================================================
 // Test Vectors

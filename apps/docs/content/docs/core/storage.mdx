@@ -338,7 +338,8 @@ vectors after a reopen and disables drift detection.
 Core's testing utilities ship a framework-agnostic StorageAdapter conformance
 suite. It covers the full contract — document/vector/index/collection
 operations, `Uint8Array` payload fidelity, extended-field round-trips, and
-close→reopen persistence (including an SQ8 compression fidelity check). Run it
+close→reopen persistence (including SQ8 and PQ fidelity checks for vectors
+written by `addMany()` and by single `add()` calls). Run it
 against any custom adapter:
 
 ```typescript
@@ -431,12 +432,12 @@ if (warning) {
 
 ## Storage Compression
 
-Reduce IndexedDB disk usage by up to 4x without affecting search quality. Storage compression uses SQ8 (scalar quantization to Uint8) to compress vectors before writing to IndexedDB, and decompresses on read. The HNSW index always uses original Float32Array vectors in memory, so **search recall is completely unaffected**.
+Reduce IndexedDB disk usage by up to 4x. Storage compression uses SQ8 (scalar quantization to Uint8) to compress vectors before writing to IndexedDB, and decompresses on read. The HNSW index uses the original Float32Array vectors in the session that wrote them, so search recall is unaffected there; after a reopen the index is rebuilt from the decompressed vectors, each component within half a quantization step of the original.
 
 <Callout type="info" title="Compression vs Quantization">
 Storage compression (`compression`) and vector quantization (`quantization`) are independent features:
 - **Quantization** compresses vectors in the HNSW index, trading recall for storage.
-- **Compression** only reduces disk usage in IndexedDB. No recall impact.
+- **Compression** only reduces disk usage in IndexedDB. No recall impact in the session that wrote the vectors.
 
 When both are enabled, quantization takes priority and compression is skipped (since vectors are already Uint8).
 </Callout>
@@ -465,7 +466,7 @@ console.log(doc.vector instanceof Float32Array); // true
 | Mode | Description | Compression | Best for |
 |------|-------------|------------|----------|
 | `'sq8'` | Standard SQ8 per vector | 4x | General use |
-| `'delta-sq8'` | Delta encoding + SQ8 | 4x (potentially better quantization error) | Batch-inserted similar vectors |
+| `'delta-sq8'` | Inside a VectorDB, stored exactly like `'sq8'`; delta encoding applies only to blocks built with `compressVectors()` | 4x | Standalone `compressVectors()` blocks of similar, ordered vectors |
 | `'none'` | No compression (default) | 1x | Maximum precision |
 
 ### Compression Statistics
@@ -504,7 +505,7 @@ console.log(stats);
       required: true,
     },
     calibrationSamples: {
-      description: 'Maximum number of vectors used for calibration. Default: 1000.',
+      description: "Maximum number of vectors sampled for the stored `deltaCalibration` record ('delta-sq8' only). The SQ8 range itself always spans every stored vector. Default: 1000.",
       type: 'number',
       required: false,
     },
@@ -540,9 +541,10 @@ When using `createVectorDB({ compression })`, compression and decompression happ
 
 ### Limitations
 
-- Compression introduces small approximation error (~`range/255` per dimension per vector).
-- Calibration is computed from the first batch of vectors added. If later vectors have significantly different distributions, accuracy may decrease.
-- `delta-sq8` mode benefits most when vectors are batch-inserted in a meaningful order (e.g., from the same model and topic).
+- Compression introduces small approximation error: each decoded component is within half a step (`(max - min) / 510`) of the original.
+- The range never clamps a stored vector. The first write calibrates on the vectors it carries; a later vector outside the range is stored losslessly as Float32, and once such vectors exceed 10% of the collection the range is recomputed over every stored vector and all of them are re-encoded. This holds for `add()`, `addMany()`, `update()`, `import()`, `ingest()` and `importFrom()`.
+- `getCompressionStats()` estimates the compressed size at one byte per dimension for every vector; the vectors held losslessly take four.
+- In a VectorDB, `delta-sq8` stores vectors exactly like `sq8`. Delta encoding applies to `compressVectors()` blocks, where it benefits most when vectors are in a meaningful order (e.g., from the same model and topic).
 - Export always produces decompressed Float32 vectors for portability.
 
 ## Cleanup

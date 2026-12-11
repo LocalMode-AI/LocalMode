@@ -28,6 +28,7 @@ import type { Collection, Document, SerializedHNSWIndex } from '../types.js';
 import { createVectorDB } from '../db.js';
 import { ingest } from '../rag/ingest.js';
 import { TEXT_METADATA_FIELD } from '../rag/types.js';
+import { pqDequantize, pqQuantize } from '../quantization/pq.js';
 
 // ============================================================================
 // Public types
@@ -383,7 +384,8 @@ function makeIndexFixture(): SerializedHNSWIndex {
  * `Collection` round-trips including all extended optional fields,
  * `clear`/`clearCollection` scoping, null returns for missing records, and
  * close → reopen persistence through the real `createVectorDB()`/`ingest()`
- * integration path (plain and SQ8-compressed).
+ * integration path (plain, SQ8-compressed, and SQ8- or PQ-quantized vectors
+ * written one `add()` at a time).
  *
  * Each case calls `factory()` for a fresh, isolated database — the factory
  * must return an already-open adapter over a NEW (uniquely named) empty
@@ -821,5 +823,111 @@ export function createStorageAdapterConformanceSuite(
         }
       }
     ),
+
+    makeCase(
+      factory,
+      'reopen: SQ8 vectors written one add() at a time decode within half a step across reopen',
+      async ({ adapter, reopen }) => {
+        const dimensions = 16;
+        // The scale grows with the index, so most vectors carry values outside
+        // the range of the vectors added before them.
+        const vectors = Array.from({ length: 48 }, (_, i) => scaleVector(deterministicVector(dimensions, 3000 + i), 0.5 + i / 16));
+        const sync = { enableLocking: false, enableBroadcast: false };
+        const quantization = { type: 'scalar' as const };
+
+        const db = await createVectorDB({ name: 'conformance-sq8-add', dimensions, storage: adapter, sync, quantization });
+        for (let i = 0; i < vectors.length; i++) {
+          await db.add({ id: `a-${i}`, vector: vectors[i] });
+        }
+        await db.close();
+
+        const reopened = await reopen();
+        const db2 = await createVectorDB({ name: 'conformance-sq8-add', dimensions, storage: reopened, sync, quantization });
+
+        try {
+          const halfStep = new Float64Array(dimensions);
+          for (let d = 0; d < dimensions; d++) {
+            let lo = Infinity;
+            let hi = -Infinity;
+            for (const v of vectors) {
+              lo = Math.min(lo, v[d]);
+              hi = Math.max(hi, v[d]);
+            }
+            halfStep[d] = (hi - lo) / 510;
+          }
+
+          for (let i = 0; i < vectors.length; i++) {
+            const doc = await db2.get(`a-${i}`);
+            assert(doc !== null, `get('a-${i}') returned null after reopen: the adapter failed to persist documents/vectors`);
+            for (let d = 0; d < dimensions; d++) {
+              const error = Math.abs(doc.vector[d] - vectors[i][d]);
+              assert(
+                error <= halfStep[d] * (1 + 1e-4) + 1e-6,
+                `SQ8 vector 'a-${i}' dimension ${d} decoded ${doc.vector[d]} for original ${vectors[i][d]} after reopen ` +
+                  `(allowed error ${halfStep[d].toExponential(3)}). Either the stored code or the persisted calibration ` +
+                  `is wrong: the adapter must round-trip Uint8Array payloads, Float32Array payloads and the full Collection object.`
+              );
+            }
+          }
+        } finally {
+          await db2.close();
+        }
+      }
+    ),
+
+    makeCase(
+      factory,
+      'reopen: PQ vectors written one add() at a time decode to their own codes across reopen',
+      async ({ adapter, reopen }) => {
+        const dimensions = 16;
+        const vectors = Array.from({ length: 48 }, (_, i) => deterministicVector(dimensions, 4000 + i));
+        const sync = { enableLocking: false, enableBroadcast: false };
+        const quantization = { type: 'pq' as const, subvectors: 8, centroids: 16, calibrationSamples: 32, seed: 1 };
+
+        const db = await createVectorDB({ name: 'conformance-pq-add', dimensions, storage: adapter, sync, quantization });
+        for (let i = 0; i < vectors.length; i++) {
+          await db.add({ id: `p-${i}`, vector: vectors[i] });
+        }
+        await db.close();
+
+        const reopened = await reopen();
+        const codebook = (await reopened.getCollectionByName('default'))?.pqCodebook;
+        assert(
+          codebook !== undefined,
+          `the PQ codebook was not found on the collection record after reopen; collection ops must round-trip the FULL Collection object`
+        );
+        const distinct = new Set(codebook.codebook[0].map((c) => Array.from(c).join(',')));
+        assert(
+          distinct.size > 1,
+          `the persisted PQ codebook has ${distinct.size} distinct centroid(s) in subspace 0; it must be trained on more than one vector`
+        );
+
+        const db2 = await createVectorDB({ name: 'conformance-pq-add', dimensions, storage: reopened, sync, quantization });
+        try {
+          for (let i = 0; i < vectors.length; i++) {
+            const doc = await db2.get(`p-${i}`);
+            assert(doc !== null, `get('p-${i}') returned null after reopen: the adapter failed to persist documents/vectors`);
+            const expected = pqDequantize(pqQuantize(vectors[i], codebook), codebook);
+            const matches = expected.every((x, d) => Math.abs(x - doc.vector[d]) < 1e-6);
+            assert(
+              matches,
+              `PQ vector 'p-${i}' did not decode to the reconstruction of its own code after reopen. The adapter must ` +
+                `round-trip Uint8Array payloads and the collection's pqCodebook exactly.`
+            );
+          }
+        } finally {
+          await db2.close();
+        }
+      }
+    ),
   ];
+}
+
+/** Multiply every component of a vector by `factor` (new array). */
+function scaleVector(vector: Float32Array, factor: number): Float32Array {
+  const scaled = new Float32Array(vector.length);
+  for (let i = 0; i < vector.length; i++) {
+    scaled[i] = vector[i] * factor;
+  }
+  return scaled;
 }

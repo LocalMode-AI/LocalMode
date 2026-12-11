@@ -56,8 +56,8 @@ const db = await createVectorDB({
       type: '{ m?: number; efConstruction?: number; efSearch?: number }',
     },
     quantization: {
-      description: 'Vector quantization for 4x storage reduction. See [Vector Quantization](/docs/core/vector-quantization).',
-      type: "{ type: 'scalar'; calibrationSamples?: number }",
+      description: 'Vector quantization: SQ8 (4x) or PQ (8-32x) storage reduction. See [Vector Quantization](/docs/core/vector-quantization).',
+      type: "{ type: 'scalar' } | { type: 'pq'; subvectors?: number; centroids?: number; calibrationSamples?: number; maxIterations?: number; seed?: number }",
     },
   }}
 />

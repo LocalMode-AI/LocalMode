@@ -191,8 +191,8 @@ These are what keep LocalMode small, portable, and private. A PR that breaks one
 
 ```ts
 import { createStorageAdapterConformanceSuite } from '@localmode/core';
-// 21 cases: document/vector/index/collection ops, Uint8Array fidelity,
-// extended-field round-trip, ingest → close → reopen → search, SQ8 fidelity after reopen.
+// 23 cases: document/vector/index/collection ops, Uint8Array fidelity,
+// extended-field round-trip, ingest → close → reopen → search, SQ8 and PQ fidelity after reopen.
 ```
 
 ---

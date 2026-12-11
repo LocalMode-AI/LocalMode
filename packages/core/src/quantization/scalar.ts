@@ -64,7 +64,8 @@ export function calibrate(vectors: Float32Array[]): ScalarCalibrationData {
  * Quantize a Float32Array vector to Uint8Array using scalar quantization.
  *
  * Each dimension is linearly mapped from [min, max] to [0, 255].
- * Values outside the calibrated range are clamped to 0 or 255.
+ * Values outside the calibrated range are clamped to 0 or 255; a VectorDB
+ * never stores a clamped code (see {@link isWithinCalibration}).
  *
  * @param vector - The Float32Array vector to quantize.
  * @param calibration - Calibration data from {@link calibrate}.
@@ -161,4 +162,37 @@ export function mergeCalibration(
   }
 
   return { min, max };
+}
+
+/**
+ * Report whether every component of a vector lies inside a calibration range.
+ *
+ * A vector inside the range quantizes with no clamping, so its decoded
+ * components are within half a quantization step of the originals.
+ *
+ * @param vector - The vector to check.
+ * @param calibration - Calibration data from {@link calibrate}.
+ * @returns `true` when `min[d] <= vector[d] <= max[d]` for every dimension.
+ *
+ * @example
+ * ```typescript
+ * if (!isWithinCalibration(vector, calibration)) {
+ *   // scalarQuantize() would clamp at least one component
+ * }
+ * ```
+ *
+ * @see {@link scalarQuantize}
+ */
+export function isWithinCalibration(
+  vector: Float32Array,
+  calibration: ScalarCalibrationData
+): boolean {
+  const { min, max } = calibration;
+  for (let d = 0; d < vector.length; d++) {
+    const value = vector[d];
+    if (!(value >= min[d] && value <= max[d])) {
+      return false;
+    }
+  }
+  return true;
 }

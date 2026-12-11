@@ -57,6 +57,7 @@ export {
   scalarQuantize,
   scalarDequantize,
   mergeCalibration,
+  isWithinCalibration,
   kMeansCluster,
   trainPQ,
   pqQuantize,

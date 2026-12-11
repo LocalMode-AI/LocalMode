@@ -68,7 +68,11 @@ export interface VectorDBConfig<TMetadata extends Record<string, unknown> = Reco
   /** Sync and recovery options */
   sync?: SyncOptions;
 
-  /** Vector quantization configuration. Reduces storage by 4x with minimal recall loss. */
+  /**
+   * Vector quantization configuration. Reduces storage by 4x (SQ8) or more (PQ)
+   * with minimal recall loss. See {@link ScalarQuantizationConfig} and
+   * {@link PQQuantizationConfig} for when calibration and training run.
+   */
   quantization?: QuantizationConfig;
 
   /**
@@ -76,8 +80,11 @@ export interface VectorDBConfig<TMetadata extends Record<string, unknown> = Reco
    * search recall. Independent of the `quantization` option.
    *
    * When enabled, vectors are compressed using SQ8 before writing to IndexedDB
-   * and decompressed on read. The HNSW index always uses original Float32Array
-   * vectors, so search quality is completely unaffected.
+   * and decompressed on read. The HNSW index uses the original Float32Array
+   * vectors in the session that wrote them; after a reopen it is rebuilt from
+   * the decoded vectors, each component within half a quantization step of
+   * the original. See {@link CompressionConfig} for how the range is kept
+   * covering every stored vector.
    *
    * @example
    * ```ts

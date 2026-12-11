@@ -1,5 +1,22 @@
 # @localmode/core
 
+## 2.7.0
+
+### Minor Changes
+
+- **`trainPQ()` takes a `seed` option**, and so does `quantization: { type: 'pq' }`. The same vectors and seed always give the same codebook and codes; without a seed, training draws from `Math.random` as before. The seeded generator behind `createSeededRandom()` now lives in core's utilities (still exported under the same name).
+- **`isWithinCalibration(vector, calibration)`** reports whether every component lies inside an SQ8 range, that is, whether `scalarQuantize()` would encode it without clamping.
+- **PQ codebook training in a VectorDB waits for enough vectors.** The codebook is trained once the collection holds `max(centroids, calibrationSamples)` vectors (1,000 by default; `centroids` when `calibrationSamples` is 0), on all of them; vectors written before that are stored losslessly and encoded when training runs. `recalibrate()` still retrains on demand at any size.
+- **`calibrationSamples` on `quantization: { type: 'scalar' }` is deprecated and not read**: the SQ8 range always spans every stored vector. On `compression` it now only bounds the sample for the stored `deltaCalibration` record.
+
+### Fixed
+
+- **SQ8 and PQ stores filled by single `add()` calls decoded every vector as the first one after a reopen.** The first `add()` calibrated on its own vector, so SQ8 got a zero range in every dimension (every later code was 128) and PQ trained a one-centroid codebook (every later code was 0); in-session search hid it because the index keeps the originals. This affected `quantization` (`scalar`, `pq`) and `compression` (`sq8`, `delta-sq8`).
+- **Later `addMany()` batches, `ingest()` batches, `importFrom()` batches, `update()` and `import()` (merge) clamped values outside the first batch's SQ8 range** to 0 or 255, and a single `addMany()` larger than `calibrationSamples` clamped the vectors its stride sample skipped (`recalibrate()` did the same). SQ8 now never stores a clamped code: a vector outside the range is stored losslessly as Float32, and once such vectors exceed 10% of the collection the range is recomputed over every stored vector and all of them are re-encoded. Each decoded component is within half a step (`(max - min) / 510`) of the value encoded. On-disk format unchanged: existing stores read as before, and a store holds Float32 and Uint8 payloads side by side, which earlier versions already decode.
+- **With both `quantization: { type: 'pq' }` and `compression` set, every vector decoded to the wrong length** (the PQ codes were read as SQ8 codes). Quantization now encodes and decodes alone when both are set, as the existing warning said.
+- **`addMany()` validates every document before writing any**, so a bad document no longer leaves the earlier ones of the call stored.
+- `createStorageAdapterConformanceSuite()` gains two reopen cases (23 in all): SQ8- and PQ-quantized vectors written one `add()` at a time must decode within their bound after a close and reopen.
+
 ## 2.6.0
 
 ### Minor Changes

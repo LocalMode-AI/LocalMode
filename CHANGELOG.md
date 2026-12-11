@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.16.27] - 2026-12-11
+
+**Released:** `@localmode/core` 2.7.0.
+
+### Added
+
+- **core 2.7.0:** `trainPQ()` and `quantization: { type: 'pq' }` take a `seed`: the same vectors and seed give the same codebook and codes (without one, training still draws from `Math.random`). `isWithinCalibration()` reports whether `scalarQuantize()` would encode a vector without clamping.
+
+### Changed
+
+- **core 2.7.0:** a VectorDB trains its PQ codebook once the collection holds `max(centroids, calibrationSamples)` vectors (1,000 by default), on all of them; earlier vectors are stored losslessly and encoded at training time. `calibrationSamples` on scalar quantization is deprecated and not read, because the SQ8 range now spans every stored vector.
+
+### Fixed
+
+- **core 2.7.0:** SQ8- and PQ-quantized and SQ8-compressed (`sq8`, `delta-sq8`) stores filled by single `add()` calls decoded every vector as the first one after a reopen: the first `add()` calibrated on its own vector (zero SQ8 range, one-centroid PQ codebook).
+- **core 2.7.0:** later `addMany()`, `ingest()` and `importFrom()` batches, `update()`, `import()` (merge), an `addMany()` larger than `calibrationSamples` and `recalibrate()` clamped SQ8 values outside the calibrated range. SQ8 now never stores a clamped code: a vector outside the range is stored losslessly, and once such vectors exceed 10% of the collection the range is recomputed over every stored vector and all codes are re-encoded, so each decoded component stays within half a step of the value encoded. On-disk format unchanged; existing stores read as before.
+- **core 2.7.0:** with both `quantization: { type: 'pq' }` and `compression` set, every vector decoded to the wrong length; quantization now encodes and decodes alone when both are set.
+- **core 2.7.0:** `addMany()` validates every document before writing any.
+- **tests:** `packages/core/tests/vector-codec-coverage.test.ts` writes through `add()`, `addMany()`, `update()`, `import()`, `importFrom()`, `ingest()` and `recalibrate()`, reopens over the same storage and checks every vector against its own bound; the storage adapter conformance suite gains SQ8 and PQ single-`add()` reopen cases (23 cases), run against MemoryStorage and the dexie, idb and localforage adapters over fake-indexeddb.
+
 ## [2.16.26] - 2026-12-11
 
 **Released:** `@localmode/bench` 0.11.2.

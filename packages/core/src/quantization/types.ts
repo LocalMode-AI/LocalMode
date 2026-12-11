@@ -64,6 +64,16 @@ export interface PQCodebook {
  * Maps each Float32 dimension to Uint8 (0-255) using per-dimension min/max
  * calibration. Achieves 4x storage reduction with typically >95% recall@10.
  *
+ * Inside a VectorDB the calibrated range always covers every vector stored as
+ * a code, so no stored component is clamped. The first write calibrates on the
+ * vectors it carries. A later vector that falls outside the range is stored
+ * losslessly as Float32; once such vectors exceed 10% of the collection, the
+ * range is recomputed over every stored vector and all codes are re-encoded.
+ * Each decoded component is therefore within half a quantization step
+ * (`(max - min) / 510`) of the value that was encoded. A code re-encoded after
+ * a reopen starts from its decoded value, which can add up to another half
+ * step of the new range.
+ *
  * @example
  * ```typescript
  * const db = await createVectorDB({
@@ -78,9 +88,10 @@ export interface ScalarQuantizationConfig {
   type: 'scalar';
 
   /**
-   * Number of vectors to sample for calibration.
-   * Higher values give better calibration but use more memory.
-   * Default: 1000. Set to 0 to calibrate from all vectors.
+   * Not read. The SQ8 range always spans every vector it encodes, because a
+   * range taken from a sample would clamp the vectors outside it.
+   *
+   * @deprecated The calibration covers every stored vector; remove this option.
    */
   calibrationSamples?: number;
 }
@@ -90,6 +101,13 @@ export interface ScalarQuantizationConfig {
  *
  * Divides each vector into `subvectors` partitions and encodes each as a
  * single centroid index byte. Achieves 8-32x compression with 85-92% recall@10.
+ *
+ * Inside a VectorDB the codebook is trained once the collection holds
+ * `max(centroids, calibrationSamples)` vectors (`centroids` when
+ * `calibrationSamples` is 0), on all of them, sampled to `calibrationSamples`.
+ * Vectors written before that are stored losslessly as Float32 and re-encoded
+ * when training runs. Later vectors are encoded with that codebook; call
+ * `recalibrate()` to retrain after the data has grown or drifted.
  *
  * @example
  * ```typescript
@@ -126,9 +144,11 @@ export interface PQQuantizationConfig {
   centroids?: number;
 
   /**
-   * Number of vectors to sample for codebook training.
+   * Number of vectors to sample for codebook training, and the collection
+   * size (or `centroids`, if larger) at which a VectorDB trains its codebook.
    * Higher values give better codebook quality but use more memory and time.
-   * Default: 1000. Set to 0 to use all vectors.
+   * Default: 1000. Set to 0 to train on all vectors as soon as the collection
+   * holds `centroids` vectors.
    */
   calibrationSamples?: number;
 
@@ -137,6 +157,13 @@ export interface PQQuantizationConfig {
    * Default: 20.
    */
   maxIterations?: number;
+
+  /**
+   * Seed for codebook training. With a seed, the same vectors always produce
+   * the same codebook and codes. When omitted, training draws from
+   * `Math.random`, so the codebook can differ between runs.
+   */
+  seed?: number;
 }
 
 /**

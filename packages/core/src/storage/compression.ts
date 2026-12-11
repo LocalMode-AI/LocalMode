@@ -51,7 +51,21 @@ export interface CompressedVectorBlock {
  * Configuration for storage compression on a VectorDB.
  *
  * Storage compression reduces IndexedDB disk usage without affecting
- * HNSW search recall. Independent of the `quantization` option.
+ * HNSW search recall in the session that wrote the vectors. After a reopen the
+ * index is rebuilt from the decoded vectors. Has no effect when `quantization`
+ * is also set: quantization then encodes the vectors.
+ *
+ * The SQ8 range always covers every vector stored as a code, so no stored
+ * component is clamped. The first write calibrates on the vectors it carries.
+ * A later vector that falls outside the range is stored losslessly as
+ * Float32; once such vectors exceed 10% of the collection, the range is
+ * recomputed over every stored vector and all codes are re-encoded. Each
+ * decoded component is within half a quantization step (`(max - min) / 510`)
+ * of the value that was encoded.
+ *
+ * Inside a VectorDB, `'delta-sq8'` stores each vector exactly like `'sq8'`
+ * (one byte per dimension against the shared range); delta encoding applies
+ * only to blocks built with {@link compressVectors}.
  *
  * @example
  * ```typescript
@@ -67,8 +81,10 @@ export interface CompressionConfig {
   type: 'sq8' | 'delta-sq8' | 'none';
 
   /**
-   * Maximum number of vectors used for calibration.
-   * Higher values give better calibration but use more memory.
+   * Maximum number of vectors sampled for the `deltaCalibration` record
+   * (`'delta-sq8'` only). The SQ8 range itself always spans every vector it
+   * encodes, because a range taken from a sample would clamp the vectors
+   * outside it.
    * @default 1000
    */
   calibrationSamples?: number;
@@ -92,7 +108,12 @@ export interface CompressionStats {
   /** Estimated uncompressed size in bytes (vectorCount * dimensions * 4) */
   originalSizeBytes: number;
 
-  /** Estimated compressed size in bytes (vectorCount * dimensions * bytesPerDimension) */
+  /**
+   * Estimated compressed size in bytes (vectorCount * dimensions * bytesPerDimension).
+   * Counts every vector at one byte per dimension; a vector held losslessly
+   * because it fell outside the SQ8 range (normally at most 10% of the
+   * collection) takes four.
+   */
   compressedSizeBytes: number;
 
   /** Compression ratio (originalSizeBytes / compressedSizeBytes) */
