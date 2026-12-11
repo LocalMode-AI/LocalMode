@@ -189,7 +189,14 @@ export {
   coarseBatteryLevel,
 } from './env.js';
 export type { DeviceTypeSignals } from './env.js';
-export { memoryApiAvailable, sampleMemoryBytes } from './memory.js';
+export {
+  memoryApiAvailable,
+  sampleMemory,
+  sampleMemoryBytes,
+  recordMemoryReading,
+  memorySampleOf,
+} from './memory.js';
+export type { MemorySource, MemoryReading, MemoryPoint } from './memory.js';
 export { hrNow, inferTimerResolutionUs, sleep } from './timing.js';
 export { runFingerprint } from './fingerprint.js';
 export { TraceRecorder } from './trace.js';

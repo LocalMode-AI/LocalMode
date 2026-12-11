@@ -147,7 +147,14 @@ export default function BenchMethodologyPage() {
               <strong className="text-foreground">Memory</strong> -{' '}
               <code className="font-mono text-sm">performance.measureUserAgentSpecificMemory()</code>{' '}
               deltas at protocol points (baseline → post-load → post-run, plus a failure-time
-              sample on error cells), Chromium-only, never inside a timed region.
+              sample on error cells), Chromium-only, never inside a timed region. The measurement
+              resolves only at a garbage collection, so a sample that times out or fails falls
+              back to the JS heap (<code className="font-mono text-sm">performance.memory</code>),
+              which leaves WebAssembly memory out; every value records the API that produced it
+              (<code className="font-mono text-sm">memory.sources</code>, and{' '}
+              <code className="font-mono text-sm">memory.api</code> is{' '}
+              <code className="font-mono text-sm">mixed</code> when a cell&apos;s values came from
+              both).
             </li>
           </ul>
         </Section>

@@ -535,13 +535,15 @@ const RUNTIME_CONFIG_COLUMNS = [
  * order then cell order, carrying the per-cell records iterations.csv does
  * not: warmup, the load record (cache probe, declared bytes, progress
  * events), the runtime configuration, the memory samples, the quality
- * score, the error, and last the cell's wall-clock span (`cellStartedAt`,
+ * score, the error, then the cell's wall-clock span (`cellStartedAt`,
  * `cellEndedAt`: ISO 8601 UTC, millisecond precision, the earliest and latest
  * page-relative timestamp the cell records, mapped through the run's time
  * base, where `createdAt` is the wall time of the last `suite-end` event;
  * empty on a skipped cell, on a cell that records no timestamp, and on a run
- * without `suite-end`). Joins to iterations.csv on (`runId`, `cellId`) and
- * to runs.csv on `runId`. Missing fields are empty strings, never zero.
+ * without `suite-end`), and last `memorySources`, the API that produced each
+ * memory value (empty on a cell that records none). Joins to iterations.csv
+ * on (`runId`, `cellId`) and to runs.csv on `runId`. Missing fields are empty
+ * strings, never zero.
  *
  * @param runs - Validated run results.
  * @returns CSV text with a header line.
@@ -556,7 +558,7 @@ export function runsToCellsCSV(runs: readonly BenchRunResult[]): string {
     ...RUNTIME_CONFIG_COLUMNS,
     'memoryBaseline', 'memoryPostLoad', 'memoryPostRun', 'memoryAtError', 'memoryApi',
     'qualityTaskId', 'qualityScore', 'qualityN', 'qualityParseRate', 'errorName', 'errorMessage', 'errorCause',
-    'cellStartedAt', 'cellEndedAt',
+    'cellStartedAt', 'cellEndedAt', 'memorySources',
   ];
   const lines = [header.join(',')];
   for (const run of runs) {
@@ -564,11 +566,27 @@ export function runsToCellsCSV(runs: readonly BenchRunResult[]): string {
     for (const cell of run.cells) {
       const span = cellPageSpan(cell);
       lines.push(
-        [...cellRow(run, cell), toWallClock?.(span?.start), toWallClock?.(span?.end)].map(csvField).join(','),
+        [...cellRow(run, cell), toWallClock?.(span?.start), toWallClock?.(span?.end), memorySourcesField(cell)]
+          .map(csvField)
+          .join(','),
       );
     }
   }
   return lines.join('\n') + '\n';
+}
+
+/**
+ * The API that produced each memory value, `<point>:<api>` joined with `|`
+ * in protocol order (`baseline:uaSpecific|postLoad:legacyHeap`); empty when
+ * the cell records no per-sample source (every run before bench 0.11.2).
+ */
+function memorySourcesField(cell: BenchCellResult): string | undefined {
+  const sources = cell.memory?.sources;
+  if (!sources) return undefined;
+  return (['baseline', 'postLoad', 'postRun', 'atError'] as const)
+    .filter((point) => sources[point] !== undefined)
+    .map((point) => `${point}:${sources[point]}`)
+    .join('|');
 }
 
 /**

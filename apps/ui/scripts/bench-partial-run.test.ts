@@ -50,6 +50,7 @@ const attempt: PartialAttempt = {
   currentCellId: 'webllm/smollm2-135m/chat-pp128-tg128',
   currentPhase: 'load',
   memoryBytesAtPhase: 1_950_000_000,
+  memorySourceAtPhase: 'legacyHeap',
   pageOrigin: 'https://localmode.ai',
 };
 
@@ -60,6 +61,7 @@ describe('partial run record', () => {
     expect(out.currentCellId).toBe('webllm/smollm2-135m/chat-pp128-tg128');
     expect(out.currentPhase).toBe('load');
     expect(out.memoryBytesAtPhase).toBe(1_950_000_000);
+    expect(out.memorySourceAtPhase).toBe('legacyHeap');
     expect(out.finishedCells).toBe(2);
     expect(out.unfinishedCellIds).toEqual(['webllm/smollm2-135m/chat-pp128-tg128', 'mediapipe/use-mediapipe/embed-single']);
   });
@@ -68,12 +70,21 @@ describe('partial run record', () => {
     const text = partialRunDiagnostics(attempt);
     expect(text).toContain('quick suite · harness 0.6.0 · https://localmode.ai');
     expect(text).toContain('finished 2 of 4 cells (1 ok, 1 error)');
-    expect(text).toContain('running when the page ended: webllm/smollm2-135m/chat-pp128-tg128 · phase load · page memory when that phase began 1.95 GB');
+    expect(text).toContain('running when the page ended: webllm/smollm2-135m/chat-pp128-tg128 · phase load · page memory when that phase began 1.95 GB (legacyHeap, JS heap only)');
     expect(text).toContain('not run: webllm/smollm2-135m/chat-pp128-tg128, mediapipe/use-mediapipe/embed-single');
     expect(text).toContain('device: Safari 27.0 · iOS 18.7 · phone · 4 cores');
     expect(text).toContain('webgpu yes · quota 1 GB');
     expect(text).toContain('  transformers-wasm/bge-small-en/embed-batch32: error · RangeError: Out of memory (memory.grow)');
     expect(text.split('\n')).toHaveLength(9);
+  });
+
+  it('names the UA-specific measurement, and no API on a record saved before sources were kept', () => {
+    expect(partialRunDiagnostics({ ...attempt, memorySourceAtPhase: 'uaSpecific' })).toContain(
+      'page memory when that phase began 1.95 GB (uaSpecific)\n',
+    );
+    const older = partialRunDiagnostics({ ...attempt, memorySourceAtPhase: undefined });
+    expect(older).toContain('page memory when that phase began 1.95 GB\n');
+    expect(toPartialRunExport({ ...attempt, memorySourceAtPhase: undefined }).memorySourceAtPhase).toBeNull();
   });
 
   it('says so when the page ended between cells', () => {

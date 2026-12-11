@@ -189,7 +189,19 @@ export interface MemorySample {
   postRun?: number;
   /** Bytes at the moment a cell errored (load or workload failure). */
   atError?: number;
-  api: 'uaSpecific' | 'legacyHeap' | 'none';
+  /**
+   * The API that produced the recorded values: `uaSpecific`
+   * (`performance.measureUserAgentSpecificMemory()`, WebAssembly memory
+   * included), `legacyHeap` (`performance.memory.usedJSHeapSize`, the JS heap
+   * only, read when the UA-specific measurement timed out, failed or is not
+   * offered), or `mixed` when the values came from both (see `sources`).
+   * With no value recorded, the API the page offered. Before bench 0.11.2 it
+   * was always the API the page offered, so an archived `uaSpecific` may
+   * label values that came from the legacy heap.
+   */
+  api: 'uaSpecific' | 'legacyHeap' | 'mixed' | 'none';
+  /** Since bench 0.11.2: the API that produced each recorded value. */
+  sources?: Partial<Record<'baseline' | 'postLoad' | 'postRun' | 'atError', 'uaSpecific' | 'legacyHeap'>>;
 }
 
 /** Quality lane outcome attached to a cell. */

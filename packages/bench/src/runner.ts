@@ -43,7 +43,7 @@ import {
 } from './protocol.js';
 import { hrNow, sleep, abortDomException } from './timing.js';
 import { TraceRecorder } from './trace.js';
-import { memoryApiAvailable, sampleMemoryBytes } from './memory.js';
+import { memoryApiAvailable, memorySampleOf, sampleMemory, type MemoryReading } from './memory.js';
 import { captureEnvironment } from './env.js';
 import { runFingerprint } from './fingerprint.js';
 import { summarizeRun } from './validate.js';
@@ -157,7 +157,7 @@ export async function runBenchmarkSuite(options: RunSuiteOptions): Promise<Bench
     throwIfAborted(abortSignal);
     const fingerprint = options.skipFingerprint ? null : await runFingerprint();
 
-    const baselineMemory = memApi !== 'none' ? await sampleMemoryBytes() : null;
+    const baselineMemory = memApi !== 'none' ? await sampleMemory() : null;
 
     // Deterministic execution order (reproducibility; a control run's own
     // order), then group cells so each (runtime, model) loads exactly once.
@@ -272,7 +272,7 @@ function groupCells(cells: PlannedCell[]): ModelGroup[] {
 interface GroupContext extends RunSuiteOptions {
   trace: TraceLike;
   memApi: MemorySample['api'];
-  baselineMemory: number | null;
+  baselineMemory: MemoryReading | null;
   cellIndexRef: () => number;
   totalCells: number;
 }
@@ -331,7 +331,7 @@ async function runModelGroup(group: ModelGroup, ctx: GroupContext): Promise<Benc
   let loaded: LoadedLLM | LoadedEmbedder | null = null;
   let loadRecord: LoadRecord | null = null;
   let warmupMs: number | undefined;
-  let postLoadMemory: number | null = null;
+  let postLoadMemory: MemoryReading | null = null;
   const loadAttempts: NonNullable<BenchCellResult['attempts']> = [];
   const firstCellId = `${model.runtimeId}/${model.benchModelId}/${group.workloads[0].id}`;
 
@@ -377,7 +377,7 @@ async function runModelGroup(group: ModelGroup, ctx: GroupContext): Promise<Benc
         declaredBytes: model.sizeBytes,
       };
 
-      if (ctx.memApi !== 'none') postLoadMemory = await sampleMemoryBytes();
+      if (ctx.memApi !== 'none') postLoadMemory = await sampleMemory();
 
       // Untimed warmup (absorbs shader compilation / JIT / first-inference costs).
       if (ctx.policy.warmupRuns > 0) {
@@ -450,7 +450,7 @@ async function runModelGroup(group: ModelGroup, ctx: GroupContext): Promise<Benc
         ctx.hooks?.onCellRetry?.(firstCellId, attempt + 1, described);
         continue;
       }
-      const atError = ctx.memApi !== 'none' ? await sampleMemoryBytes(5_000) : null;
+      const atError = ctx.memApi !== 'none' ? await sampleMemory(5_000) : null;
       for (const workload of group.workloads) {
         const cell = baseCell(workload);
         cell.status = 'error';
@@ -458,12 +458,11 @@ async function runModelGroup(group: ModelGroup, ctx: GroupContext): Promise<Benc
         cell.error = described;
         if (loadAttempts.length > 0) cell.attempts = [...loadAttempts];
         if (ctx.memApi !== 'none') {
-          cell.memory = {
-            api: ctx.memApi,
-            baseline: ctx.baselineMemory ?? undefined,
-            postLoad: postLoadMemory ?? undefined,
-            atError: atError ?? undefined,
-          };
+          cell.memory = memorySampleOf(ctx.memApi, {
+            baseline: ctx.baselineMemory,
+            postLoad: postLoadMemory,
+            atError,
+          });
         }
         results.push(finishCell(cell, ctx));
       }
@@ -591,15 +590,12 @@ async function runModelGroup(group: ModelGroup, ctx: GroupContext): Promise<Benc
     live.profiler?.endCell(cell.cellId);
 
     if (ctx.memApi !== 'none' && (cell.status === 'ok' || cell.status === 'error')) {
-      const sample = await sampleMemoryBytes(5_000);
-      cell.memory = {
-        api: ctx.memApi,
-        baseline: ctx.baselineMemory ?? undefined,
-        postLoad: postLoadMemory ?? undefined,
-        ...(cell.status === 'ok'
-          ? { postRun: sample ?? undefined }
-          : { atError: sample ?? undefined }),
-      };
+      const sample = await sampleMemory(5_000);
+      cell.memory = memorySampleOf(ctx.memApi, {
+        baseline: ctx.baselineMemory,
+        postLoad: postLoadMemory,
+        ...(cell.status === 'ok' ? { postRun: sample } : { atError: sample }),
+      });
     }
     results.push(finishCell(cell, ctx));
   }

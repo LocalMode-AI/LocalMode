@@ -29,7 +29,7 @@ import {
   RUN_POLICIES,
   runBenchmarkSuite,
   memoryApiAvailable,
-  sampleMemoryBytes,
+  sampleMemory,
 } from '@localmode/bench';
 import { BENCH_MODELS, SUITE_MODELS, estimateDownloadBytes } from '@/lib/bench/catalog';
 import { wllamaAvailability, type ProfileFile } from '@/lib/bench/adapters';
@@ -1522,9 +1522,12 @@ export function BenchRunner() {
                 const snapshot = attempt;
                 void updateAttempt(snapshot, { currentCellId: a.cellId, currentPhase: a.phase });
                 if (memoryApiAvailable() !== 'none') {
-                  void sampleMemoryBytes(5_000).then((bytes) => {
-                    if (bytes !== null && snapshot.currentCellId === a.cellId && snapshot.currentPhase === a.phase) {
-                      void updateAttempt(snapshot, { memoryBytesAtPhase: bytes });
+                  void sampleMemory(5_000).then((reading) => {
+                    if (reading !== null && snapshot.currentCellId === a.cellId && snapshot.currentPhase === a.phase) {
+                      void updateAttempt(snapshot, {
+                        memoryBytesAtPhase: reading.bytes,
+                        memorySourceAtPhase: reading.source,
+                      });
                     }
                   });
                 }

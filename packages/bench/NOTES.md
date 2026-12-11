@@ -130,6 +130,16 @@ date.
   `error.causeName` its name and `error.causeStack` its stack (capped at 4,000
   characters; a WASM abort names its native frame only there), and
   `memory.atError` a failure-time memory sample; error cells are never data.
+- **Memory samples** - `performance.measureUserAgentSpecificMemory()` at
+  the protocol points (baseline, post-load, post-run, at error), raced
+  against a timeout because it resolves only at a garbage collection; on a
+  timeout or a failure the sample falls back to the legacy JS heap
+  (`performance.memory.usedJSHeapSize`), which leaves WebAssembly memory out.
+  Since 0.11.2 `memory.sources` names the API that produced each value and
+  `memory.api` is that API, or `mixed` when the values came from both;
+  before, `memory.api` was the API the page offered, whichever answered.
+  Memory is recorded, never scored, so the correction changes no protocol
+  rule and no archived run is re-scored.
 - **Skipped cells** - a lane the runtime reports unavailable, a lane the
   submitter switched off, or a build the device cannot run stays in the result
   as a `skipped` cell with the reason (`PlannedCell.skipReason` for the host's
@@ -886,10 +896,11 @@ cell without timed iterations keeps one placeholder row):
 | `n_threads`, `n_threads_used`, `multithread`, `n_ctx`, `n_gpu_layers`, `offloadedLayers`, `webgpu_adapter`, `cache_prompt`, `mmproj` | The llama.cpp lanes' `runtimeConfig` (requested threads, the pool built, context size, GPU layers requested and llama.cpp's offload report, ...; since 0.9.9 `gpu_fallback` and since 0.9.13 `wllamaBuild` are in the run file only, not columns) |
 | `dtype`, `device`, `worker` | The Transformers.js lanes' `runtimeConfig` (the WASM lane's `numThreads` is in the run file only, not a column) |
 | `memoryBaseline`, `memoryPostLoad`, `memoryPostRun`, `memoryAtError` | Memory samples in bytes at the protocol points and when the cell errored |
-| `memoryApi` | The API that measured them: `uaSpecific`, `legacyHeap` or `none` |
+| `memoryApi` | The API that measured them: `uaSpecific`, `legacyHeap`, `mixed` (since 0.11.2, values from both; see `memorySources`) or `none`. Before 0.11.2 this was the API the page offered, not the one that answered: a UA-specific measurement that timed out or failed fell back to the legacy JS heap (`performance.memory.usedJSHeapSize`, WebAssembly memory left out) and the cell still read `uaSpecific`, so treat an archived `uaSpecific` value well below the model's size as a legacy-heap value |
 | `qualityTaskId`, `qualityScore`, `qualityN`, `qualityParseRate` | Quality-lane result |
 | `errorName`, `errorMessage`, `errorCause` | The error that ended the cell |
 | `cellStartedAt`, `cellEndedAt` | Since 0.9.3: when the cell began and ended, as ISO 8601 UTC wall-clock times rounded to the millisecond (`2026-09-25T05:36:10.630Z`). Start and end are the earliest and latest page-relative timestamp the cell records: `load.startT` and `load.endT`, the load progress samples, `load.endT + warmupMs` (a lower bound of the warmup end), `startT` and `endT` of every kept and discarded iteration, and the `at` of every failed attempt. A page time `t` maps to `createdAt - (suiteEnd - t)`, where `suiteEnd` is the `t` of the run's last `suite-end` event: the runner stamps `createdAt` right after recording that event, in the same synchronous step, so the offset between them is below a millisecond. The span never reaches past what the cell recorded, so the first cell of a model group starts at its load, and the untimed tail of a cell (the part of a failed attempt after its last record) is not covered. Both empty on a skipped cell, on a cell that records no timestamp (a quality cell that reuses the model an earlier cell loaded and has no failed attempt: the quality lanes record no timing), and on a run without a `suite-end` event. The mapping assumes `performance.now()` advanced with the wall clock through the run; a device that slept mid-run shifts the cells before the sleep later by the time asleep on browsers that pause `performance.now()` during sleep |
+| `memorySources` | Since 0.11.2: the API that produced each memory value, `<point>:<api>` joined with `\|` in protocol order (`baseline:uaSpecific\|postLoad:legacyHeap\|postRun:legacyHeap`), from the cell's `memory.sources`; empty on a cell that records none (every run before 0.11.2) |
 
 **runs.csv**, one row per run:
 

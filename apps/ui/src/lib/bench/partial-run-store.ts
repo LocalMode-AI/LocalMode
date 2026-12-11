@@ -47,6 +47,12 @@ export interface PartialAttempt {
    * held reads differently from one killed at 300 MB.
    */
   memoryBytesAtPhase?: number;
+  /**
+   * The API that produced `memoryBytesAtPhase`: `uaSpecific`, or
+   * `legacyHeap` (the JS heap only, WebAssembly memory left out) when the
+   * UA-specific measurement timed out, failed or is not offered.
+   */
+  memorySourceAtPhase?: 'uaSpecific' | 'legacyHeap';
   pageOrigin?: string;
 }
 
@@ -130,9 +136,17 @@ export function toPartialRunExport(attempt: PartialAttempt): Record<string, unkn
     currentCellId: attempt.currentCellId ?? null,
     currentPhase: attempt.currentPhase ?? null,
     memoryBytesAtPhase: attempt.memoryBytesAtPhase ?? null,
+    memorySourceAtPhase: attempt.memorySourceAtPhase ?? null,
     unfinishedCellIds: attempt.plannedCellIds.filter((id) => !finished.has(id)),
     cells: attempt.cells,
   };
+}
+
+/** The API behind the phase's memory reading, for the diagnostics line. */
+function memorySourceNote(source: PartialAttempt['memorySourceAtPhase']): string {
+  if (source === 'legacyHeap') return ' (legacyHeap, JS heap only)';
+  if (source === 'uaSpecific') return ' (uaSpecific)';
+  return '';
 }
 
 /**
@@ -156,7 +170,7 @@ export function partialRunDiagnostics(attempt: PartialAttempt): string {
       .join(', ')})`,
     `running when the page ended: ${attempt.currentCellId ?? 'nothing (between cells)'}${
       attempt.currentPhase ? ` · phase ${attempt.currentPhase}` : ''
-    }${attempt.memoryBytesAtPhase ? ` · page memory when that phase began ${(attempt.memoryBytesAtPhase / 1e9).toFixed(2)} GB` : ''}`,
+    }${attempt.memoryBytesAtPhase ? ` · page memory when that phase began ${(attempt.memoryBytesAtPhase / 1e9).toFixed(2)} GB${memorySourceNote(attempt.memorySourceAtPhase)}` : ''}`,
     `not run: ${attempt.plannedCellIds.filter((id) => !finished.has(id)).join(', ') || 'none'}`,
   ];
   if (env) {

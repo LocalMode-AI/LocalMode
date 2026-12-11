@@ -5,6 +5,15 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.16.26] - 2026-12-11
+
+**Released:** `@localmode/bench` 0.11.2.
+
+### Fixed
+
+- **bench 0.11.2:** every recorded memory value names the API that produced it (`memory.sources`), and `memory.api` is the API that produced the values (`mixed` when they came from both) instead of the API the page offered. When `performance.measureUserAgentSpecificMemory()` timed out or failed, the sample fell back to the legacy JS heap, which leaves WebAssembly memory out, and the cell still read `uaSpecific`; both the benchmark runner and the task runner had the mislabel. cells.csv appends `memorySources`. No protocol, task sub-protocol, schema or plausibility change: the samples, their points and their fallback are unchanged, and memory is never scored.
+- **ui:** a saved partial attempt records the API behind its phase memory reading (`memorySourceAtPhase`), and the diagnostics text names it; the /bench methodology page describes the fallback and the per-value source.
+
 ## [2.16.25] - 2026-12-09
 
 ### Fixed

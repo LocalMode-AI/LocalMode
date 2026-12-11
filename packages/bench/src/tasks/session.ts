@@ -27,7 +27,7 @@ import type {
 import { BENCH_PROTOCOL_VERSION, BENCH_SCHEMA_VERSION } from '../types.js';
 import { captureEnvironment } from '../env.js';
 import { runFingerprint } from '../fingerprint.js';
-import { memoryApiAvailable, sampleMemoryBytes } from '../memory.js';
+import { memoryApiAvailable, memorySampleOf, recordMemoryReading, sampleMemory } from '../memory.js';
 import { hrNow, sleep } from '../timing.js';
 import { TraceRecorder } from '../trace.js';
 import { summarizeRun } from '../validate.js';
@@ -361,7 +361,7 @@ export async function runTaskSession(options: TaskSessionOptions): Promise<Bench
   const trace = options.trace ?? new TraceRecorder({ trackFocus: true });
   const memApi = memoryApiAvailable();
   const memoryTimeout = options.memorySampleTimeoutMs ?? 5_000;
-  const sample = async () => (memApi !== 'none' ? await sampleMemoryBytes(memoryTimeout) : null);
+  const sample = async () => (memApi !== 'none' ? await sampleMemory(memoryTimeout) : null);
   await trace.attach();
   trace.record('suite-start', `chrome-ai-tasks ${tasks.task} ${tasks.subset}`);
   try {
@@ -409,7 +409,7 @@ export async function runTaskSession(options: TaskSessionOptions): Promise<Bench
         status: 'ok',
         task,
       };
-      if (memApi !== 'none') cell.memory = { api: memApi, ...(baseline !== null ? { baseline } : {}) };
+      if (memApi !== 'none') cell.memory = memorySampleOf(memApi, { baseline });
       try {
         const before = await adapter.availability?.(plan);
         if (before !== undefined) task.availabilityBefore = before;
@@ -446,8 +446,7 @@ export async function runTaskSession(options: TaskSessionOptions): Promise<Bench
         const described = describeError(error);
         cell.error = { name: described.name, message: described.message, ...(described.cause ? { cause: described.cause } : {}) };
         if (cell.memory) {
-          const atError = await sample();
-          if (atError !== null) cell.memory.atError = atError;
+          recordMemoryReading(cell.memory, 'atError', await sample());
         }
         cells.push(cell);
         hooks?.onCellFinish?.(cell);
@@ -487,8 +486,7 @@ export async function runTaskSession(options: TaskSessionOptions): Promise<Bench
         }
       }
       if (cell.memory) {
-        const postLoad = await sample();
-        if (postLoad !== null) cell.memory.postLoad = postLoad;
+        recordMemoryReading(cell.memory, 'postLoad', await sample());
       }
 
       const iterations: TaskIteration[] = [];
@@ -582,8 +580,7 @@ export async function runTaskSession(options: TaskSessionOptions): Promise<Bench
         task.availabilityAfter = `error:${describeError(error).name}`.slice(0, 32);
       }
       if (cell.memory) {
-        const postRun = await sample();
-        if (postRun !== null) cell.memory.postRun = postRun;
+        recordMemoryReading(cell.memory, 'postRun', await sample());
       }
       await loaded.dispose().catch(() => undefined);
       cells.push(cell);

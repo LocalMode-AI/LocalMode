@@ -1,5 +1,11 @@
 # @localmode/bench
 
+## 0.11.2
+
+- fix: every recorded memory value names the API that produced it. `performance.measureUserAgentSpecificMemory()` resolves only at a garbage collection, so a sample that timed out or failed fell back to the legacy JS heap (`performance.memory.usedJSHeapSize`, which leaves WebAssembly memory out), yet `memory.api` was set once from the API the page offered: a cell whose values came from the legacy heap still read `uaSpecific` (a 423 MB Opus-MT fp32 model recorded about 12 MB after load). `MemorySample` gains `sources` (the API behind each of `baseline`, `postLoad`, `postRun`, `atError`), and `api` is now the API that produced the values, `mixed` when they came from both, or the API the page offered when no value was recorded. Both `runBenchmarkSuite` and `runTaskSession` had the mislabel; both now record through the new `sampleMemory(timeoutMs)` (`{ bytes, source } | null`), `recordMemoryReading()` and `memorySampleOf()`. `sampleMemoryBytes` is unchanged for callers and the timeout timer is cleared once the measurement settles.
+- feat: cells.csv appends a `memorySources` column (`baseline:uaSpecific|postLoad:legacyHeap|...`, empty for runs before 0.11.2), and `memoryApi` may read `mixed`.
+- No protocol, task sub-protocol, schema or plausibility change: the protocol stays `localmode-bench/5`, the task sub-protocol `tasks/2`, the schema 3 and the plausibility rules 2. The memory samples are taken at the same points, through the same APIs, with the same timeouts and fallback; memory is recorded, never scored, and no rule reads it, so only the label of a value changes and no run is re-scored. `sources` is an optional field, so archived runs still validate; read an archived `uaSpecific` value well below the model's size as a legacy-heap value.
+
 ## 0.11.1
 
 - fix: the `itemList.limitedTo` item count of a `pilot-sizing` session is checked per workload (`taskLimitError`): cells that completed a workload must agree, an error cell counts its own items and is no longer a shape error, and the workloads must add up to `limitedTo.count`. Before, one cell that failed at load refused the whole export.

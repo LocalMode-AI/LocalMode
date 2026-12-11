@@ -215,8 +215,9 @@ describe('cells.csv', () => {
       ',',
     ];
     expect(lines(runsToCellsCSV(runs()))).toEqual([
-      `${HEADER},cellStartedAt,cellEndedAt`,
-      ...LEGACY_ROWS.map((row, i) => `${row},${TIMES[i]}`),
+      `${HEADER},cellStartedAt,cellEndedAt,memorySources`,
+      // No fixture cell records per-sample sources (runs before bench 0.11.2): memorySources is empty.
+      ...LEGACY_ROWS.map((row, i) => `${row},${TIMES[i]},`),
     ]);
   });
 
@@ -266,6 +267,26 @@ describe('cells.csv', () => {
     csv = runsToCellsCSV([run]);
     expect(at(csv, 'cellStartedAt')).toBe('');
     expect(at(csv, 'cellEndedAt')).toBe('');
+  });
+
+  it('writes the API that produced each memory value, and mixed when they differ', () => {
+    const run = makeAnalysisRun();
+    run.cells = [
+      {
+        ...LLAMA_CELL,
+        memory: {
+          api: 'mixed',
+          baseline: 523_000_000,
+          postLoad: 12_000_000,
+          postRun: 12_000_000,
+          sources: { baseline: 'uaSpecific', postLoad: 'legacyHeap', postRun: 'legacyHeap' },
+        },
+      },
+    ];
+    const [header, row] = lines(runsToCellsCSV([run])).map((l) => l.split(','));
+    expect(row[header.indexOf('memoryApi')]).toBe('mixed');
+    expect(row[header.indexOf('memorySources')]).toBe('baseline:uaSpecific|postLoad:legacyHeap|postRun:legacyHeap');
+    expect(header[header.length - 1]).toBe('memorySources');
   });
 
   it('leaves both times empty on a skipped cell even when the run has a time base', () => {
