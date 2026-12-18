@@ -35,12 +35,81 @@ interface ChromeAIProviderOptions {
   monitor?: (m: EventTarget) => void;
 }
 
-/** Internal cache key payload used to dedupe sessions across calls */
+/** What identifies the kept session; a change of any of it needs a new one */
 interface SessionKeyPayload {
   systemPrompt?: string;
   messages?: { role: ChatMessage['role']; content: string }[];
   temperature?: number;
   topK?: number;
+}
+
+/** What a Prompt API session is created with */
+interface SessionOptions {
+  systemPrompt?: string;
+  messages?: ChatMessage[];
+  temperature?: number;
+  topK?: number;
+  allowDownload?: boolean;
+  monitor?: (m: EventTarget) => void;
+}
+
+/**
+ * The session kept for the current settings. It is never prompted, so it holds only the
+ * system prompt and the caller's `messages`; each call runs on its own copy of it.
+ */
+interface BaseSession {
+  readonly key: string;
+  /** Cancels the creation while it is pending */
+  readonly controller: AbortController;
+  readonly promise: Promise<AILanguageModel>;
+  /** Set once `promise` has resolved */
+  session: AILanguageModel | null;
+  /** Calls that wait for this session or are copying it */
+  users: number;
+  /** No longer the current session: destroyed as soon as `users` is 0 */
+  retired: boolean;
+}
+
+/** Destroy a session, ignoring errors from one that is already gone. */
+function destroyQuietly(session: AILanguageModel): void {
+  try {
+    session.destroy();
+  } catch {
+    // best-effort
+  }
+}
+
+/**
+ * Settle with `work`, or reject with the abort reason as soon as one of the signals aborts.
+ * A value that arrives after that goes to `onLate`, so it can be released.
+ */
+function untilAborted<T>(
+  work: Promise<T>,
+  signals: (AbortSignal | undefined)[],
+  onLate?: (value: T) => void,
+): Promise<T> {
+  return new Promise<T>((resolve, reject) => {
+    let settled = false;
+    const finish = (settle: () => void): void => {
+      settled = true;
+      for (const signal of signals) signal?.removeEventListener('abort', onAbort);
+      settle();
+    };
+    const onAbort = (): void => {
+      if (!settled) finish(() => reject(signals.find((signal) => signal?.aborted)?.reason));
+    };
+    for (const signal of signals) signal?.addEventListener('abort', onAbort);
+    if (signals.some((signal) => signal?.aborted)) onAbort();
+    work.then(
+      (value) => {
+        if (settled) onLate?.(value);
+        else finish(() => resolve(value));
+      },
+      (err) => {
+        if (!settled) finish(() => reject(err));
+      },
+    );
+  });
 }
 
 /**
@@ -50,6 +119,10 @@ interface SessionKeyPayload {
  * fetches no model files: Chrome supplies the model, downloading it once browser-wide
  * on first use (opt in via `allowDownload`). Text generation with `doGenerate()` and
  * streaming `doStream()`. Supports the model-warmup protocol via `warmUp()` / `isReady()`.
+ *
+ * Calls are independent of each other: each one sees the system prompt, the `messages` it
+ * was given and its own prompt, never an earlier call's prompt or answer. Pass `messages`
+ * to continue a conversation.
  *
  * Multimodal `ImagePart` content is rejected with `GenerationError`
  * (`code: 'chrome-ai-multimodal-not-supported'`) — Chrome's multimodal Prompt
@@ -107,9 +180,11 @@ export class ChromeAILanguageModel implements LanguageModel {
   readonly contextLength: number;
   readonly supportsVision = false;
 
-  private session: AILanguageModel | null = null;
-  private sessionPromise: Promise<AILanguageModel> | null = null;
-  private sessionKey: string | null = null;
+  private base: BaseSession | null = null;
+  /** Sessions of the calls that are running now */
+  private readonly callSessions = new Set<AILanguageModel>();
+  /** Aborted and replaced by `destroy()` */
+  private lifetime = new AbortController();
   private settings: ChromeAILanguageModelSettings;
   private hasWarnedTopP = false;
 
@@ -147,14 +222,6 @@ export class ChromeAILanguageModel implements LanguageModel {
     if (top) return top;
     const legacy = (self as any).ai?.languageModel as AILanguageModelFactory | undefined;
     return legacy ?? null;
-  }
-
-  /**
-   * Build a stable cache key for the current session configuration.
-   * @internal
-   */
-  private buildSessionKey(payload: SessionKeyPayload): string {
-    return JSON.stringify(payload);
   }
 
   /**
@@ -231,54 +298,162 @@ export class ChromeAILanguageModel implements LanguageModel {
   }
 
   /**
-   * Lazily create or reuse a `LanguageModelSession` matching the supplied
-   * parameters. Concurrent calls share one in-flight `LanguageModel.create()`.
-   *
-   * On a settings change the previously-cached session is destroyed before a
-   * new one is created — Chrome owns the underlying conversation history via
-   * `initialPrompts`, so reusing a stale session with different history is unsafe.
-   *
+   * The kept session for the given options, created on first use. Concurrent calls share
+   * one in-flight `LanguageModel.create()`. When the options change, the previous one is
+   * retired. Creation uses its own signal: aborting a signal given to `create()` destroys
+   * the session, so one caller's signal must not govern a session that other calls use.
    * @internal
    */
-  private async loadSession(args: {
-    systemPrompt?: string;
-    messages?: ChatMessage[];
-    temperature?: number;
-    topK?: number;
-    abortSignal?: AbortSignal;
-    allowDownload?: boolean;
-    monitor?: (m: EventTarget) => void;
-  }): Promise<AILanguageModel> {
-    const keyPayload = this.buildKeyPayload(
-      args.systemPrompt,
-      args.messages,
-      args.temperature,
-      args.topK,
+  private acquireBase(options: SessionOptions): BaseSession {
+    const key = JSON.stringify(
+      this.buildKeyPayload(options.systemPrompt, options.messages, options.temperature, options.topK),
     );
-    const key = this.buildSessionKey(keyPayload);
+    if (this.base && this.base.key !== key) this.retireBase(this.base);
+    if (this.base) return this.base;
 
-    // Reuse cached session when key matches.
-    if (this.session && this.sessionKey === key) {
-      return this.session;
-    }
+    const controller = new AbortController();
+    const base: BaseSession = {
+      key,
+      controller,
+      session: null,
+      users: 0,
+      retired: false,
+      promise: this.createSession({ ...options, monitor: this.buildMonitor(options.monitor) }, controller.signal).then(
+        (session) => {
+          base.session = session;
+          this.releaseBaseIfUnused(base);
+          return session;
+        },
+        (err) => {
+          // The next call retries.
+          this.retireBase(base);
+          throw err;
+        },
+      ),
+    };
+    // Each waiting call reports the failure; with none left it is nobody's error.
+    base.promise.catch(() => undefined);
+    this.base = base;
+    return base;
+  }
 
-    // Reuse in-flight load when key matches.
-    if (this.sessionPromise && this.sessionKey === key) {
-      return this.sessionPromise;
-    }
+  /**
+   * Stop using a kept session. It is destroyed once no call is copying it.
+   * @internal
+   */
+  private retireBase(base: BaseSession): void {
+    if (this.base === base) this.base = null;
+    base.retired = true;
+    this.releaseBaseIfUnused(base);
+  }
 
-    // Settings changed (or no session yet) — destroy stale session.
-    if (this.session) {
-      try {
-        this.session.destroy();
-      } catch {
-        // best-effort
+  /** @internal */
+  private releaseBaseIfUnused(base: BaseSession): void {
+    if (!base.retired || base.users > 0) return;
+    if (base.session) destroyQuietly(base.session);
+    else base.controller.abort();
+  }
+
+  /**
+   * Open the session one call runs on, holding nothing but the system prompt and
+   * `messages`. End it with {@link closeCallSession}.
+   * @internal
+   */
+  private async openCallSession(
+    options: SessionOptions,
+    abortSignal: AbortSignal | undefined,
+  ): Promise<AILanguageModel> {
+    const destroyed = this.lifetime.signal;
+    const signals = [abortSignal, destroyed];
+    const base = this.acquireBase(options);
+    base.users += 1;
+    try {
+      const clean = await untilAborted(base.promise, signals);
+      const session = await untilAborted(
+        this.copySession(base, clean, options, signals),
+        signals,
+        destroyQuietly,
+      );
+      if (destroyed.aborted) {
+        destroyQuietly(session);
+        throw destroyed.reason;
       }
-      this.session = null;
+      this.callSessions.add(session);
+      return session;
+    } finally {
+      base.users -= 1;
+      // Every call that waited for the creation has gone: cancel it.
+      if (base.users === 0 && !base.session) this.retireBase(base);
+      else this.releaseBaseIfUnused(base);
     }
-    this.sessionPromise = null;
-    this.sessionKey = key;
+  }
 
+  /**
+   * Copy the kept session with `clone()`, or create an equal one where `clone()` is missing
+   * or fails. Only the kept session may start a model download, so this never needs a user
+   * activation.
+   * @internal
+   */
+  private async copySession(
+    base: BaseSession,
+    clean: AILanguageModel,
+    options: SessionOptions,
+    [abortSignal, destroyed]: (AbortSignal | undefined)[],
+  ): Promise<AILanguageModel> {
+    if (typeof clean.clone === 'function') {
+      try {
+        return await clean.clone(abortSignal ? { signal: abortSignal } : undefined);
+      } catch (err) {
+        if (abortSignal?.aborted || destroyed?.aborted) throw err;
+        // Chrome can no longer copy it (it may have shut the model down): replace it.
+        this.retireBase(base);
+      }
+    }
+    return this.createSession({ ...options, allowDownload: false, monitor: undefined }, abortSignal);
+  }
+
+  /**
+   * Destroy the session of a finished call.
+   * @internal
+   */
+  private closeCallSession(session: AILanguageModel): void {
+    if (this.callSessions.delete(session)) destroyQuietly(session);
+  }
+
+  /**
+   * Combine the per-call `monitor` with the `onProgress` setting.
+   * @internal
+   */
+  private buildMonitor(
+    userMonitor: ((m: EventTarget) => void) | undefined,
+  ): ((m: EventTarget) => void) | undefined {
+    const onProgress = this.settings.onProgress;
+    if (!userMonitor && !onProgress) return undefined;
+    return (m: EventTarget) => {
+      if (userMonitor) {
+        try {
+          userMonitor(m);
+        } catch {
+          // ignore monitor errors
+        }
+      }
+      if (onProgress) {
+        m.addEventListener('downloadprogress', ((evt: Event) => {
+          const e = evt as Event & { loaded?: number; total?: number };
+          onProgress({ loaded: e.loaded ?? 0, total: e.total ?? 0 });
+        }) as EventListener);
+      }
+    };
+  }
+
+  /**
+   * Check the model's availability and call `LanguageModel.create()`.
+   * @internal
+   */
+  private async createSession(
+    options: SessionOptions,
+    signal: AbortSignal | undefined,
+  ): Promise<AILanguageModel> {
     const factory = this.getFactory();
     if (!factory) {
       throw this.createError(
@@ -288,111 +463,62 @@ export class ChromeAILanguageModel implements LanguageModel {
       );
     }
 
-    const sessionPromise = (async () => {
-      // Availability gate.
-      try {
-        const availability = await factory.availability();
-        if (availability === 'unavailable' || (availability as string) === 'no') {
-          throw this.createError(
-            'Chrome AI Gemini Nano is reported as unavailable on this device.',
-            'chrome-ai-model-not-available',
-            'Enable on-device Gemini Nano via chrome://flags/#optimization-guide-on-device-model and chrome://flags/#prompt-api-for-gemini-nano, then restart Chrome. See https://localmode.dev/docs/chrome-ai for full setup.',
-          );
-        }
-        if ((availability === 'downloadable' || availability === 'downloading') && !args.allowDownload) {
-          throw this.createError(
-            `Gemini Nano needs to be downloaded before use (status: ${availability}).`,
-            'chrome-ai-download-required',
-            'Pass `providerOptions: { chromeAI: { allowDownload: true } }` to opt in, or call `LanguageModel.create()` after a user gesture so Chrome can download the model.',
-          );
-        }
-      } catch (err) {
-        if (err instanceof GenerationError) throw err;
-        // availability() can throw on some unsupported builds — treat as not-supported.
+    // Availability gate.
+    try {
+      const availability = await factory.availability();
+      if (availability === 'unavailable' || (availability as string) === 'no') {
         throw this.createError(
-          'Failed to query Chrome AI availability.',
-          'chrome-ai-not-supported',
-          'Update to Chrome 148+ stable on desktop, where the Prompt API ships for web pages.',
-          err as Error,
+          'Chrome AI Gemini Nano is reported as unavailable on this device.',
+          'chrome-ai-model-not-available',
+          'Enable on-device Gemini Nano via chrome://flags/#optimization-guide-on-device-model and chrome://flags/#prompt-api-for-gemini-nano, then restart Chrome. See https://localmode.dev/docs/chrome-ai for full setup.',
         );
       }
-
-      const createOptions: AILanguageModelCreateOptions = {};
-      const initialPrompts = this.buildInitialPrompts(args.systemPrompt, args.messages);
-      if (initialPrompts) createOptions.initialPrompts = initialPrompts;
-      if (args.temperature !== undefined) createOptions.temperature = args.temperature;
-      if (args.topK !== undefined) createOptions.topK = args.topK;
-      if (args.abortSignal) createOptions.signal = args.abortSignal;
-
-      // Combine `monitor` callback (provider option) with `onProgress` (settings).
-      const userMonitor = args.monitor;
-      const onProgress = this.settings.onProgress;
-      if (userMonitor || onProgress) {
-        createOptions.monitor = (m: EventTarget) => {
-          if (userMonitor) {
-            try {
-              userMonitor(m);
-            } catch {
-              // ignore monitor errors
-            }
-          }
-          if (onProgress) {
-            m.addEventListener('downloadprogress', ((evt: Event) => {
-              const e = evt as Event & { loaded?: number; total?: number };
-              onProgress({ loaded: e.loaded ?? 0, total: e.total ?? 0 });
-            }) as EventListener);
-          }
-        };
-      }
-
-      let session: AILanguageModel;
-      try {
-        session = await factory.create(createOptions);
-      } catch (err) {
-        // Map Chrome create() errors.
-        const e = err as Error;
-        if (e?.name === 'NotAllowedError') {
-          throw this.createError(
-            'Chrome AI denied permission to create a Prompt API session.',
-            'chrome-ai-permissions-denied',
-            'Call `chromeAI.languageModel()` flows from a user-gesture handler (click, tap, key) and ensure the origin is allowed by your browser policy.',
-            e,
-          );
-        }
+      if ((availability === 'downloadable' || availability === 'downloading') && !options.allowDownload) {
         throw this.createError(
-          `Chrome AI failed to create a Prompt API session: ${e?.message ?? String(e)}`,
-          'chrome-ai-not-supported',
-          'Verify Chrome 148+ stable on desktop, the on-device model is enabled, and the page is not in Incognito mode.',
+          `Gemini Nano needs to be downloaded before use (status: ${availability}).`,
+          'chrome-ai-download-required',
+          'Pass `providerOptions: { chromeAI: { allowDownload: true } }` to opt in, or call `LanguageModel.create()` after a user gesture so Chrome can download the model.',
+        );
+      }
+    } catch (err) {
+      if (err instanceof GenerationError) throw err;
+      // availability() can throw on some unsupported builds — treat as not-supported.
+      throw this.createError(
+        'Failed to query Chrome AI availability.',
+        'chrome-ai-not-supported',
+        'Update to Chrome 148+ stable on desktop, where the Prompt API ships for web pages.',
+        err as Error,
+      );
+    }
+
+    const createOptions: AILanguageModelCreateOptions = {};
+    const initialPrompts = this.buildInitialPrompts(options.systemPrompt, options.messages);
+    if (initialPrompts) createOptions.initialPrompts = initialPrompts;
+    if (options.temperature !== undefined) createOptions.temperature = options.temperature;
+    if (options.topK !== undefined) createOptions.topK = options.topK;
+    if (signal) createOptions.signal = signal;
+    if (options.monitor) createOptions.monitor = options.monitor;
+
+    try {
+      return await factory.create(createOptions);
+    } catch (err) {
+      // Map Chrome create() errors.
+      const e = err as Error;
+      if (signal?.aborted) throw e;
+      if (e?.name === 'NotAllowedError') {
+        throw this.createError(
+          'Chrome AI denied permission to create a Prompt API session.',
+          'chrome-ai-permissions-denied',
+          'Call `chromeAI.languageModel()` flows from a user-gesture handler (click, tap, key) and ensure the origin is allowed by your browser policy.',
           e,
         );
       }
-
-      // Guard against a settings-change race during an in-flight load.
-      if (this.sessionKey === key) {
-        this.session = session;
-      } else {
-        // Cache key drifted — drop this session.
-        try {
-          session.destroy();
-        } catch {
-          // ignore
-        }
-      }
-
-      return session;
-    })();
-
-    this.sessionPromise = sessionPromise;
-    try {
-      const session = await sessionPromise;
-      return session;
-    } catch (err) {
-      // On failure, clear the cached promise so the next call retries.
-      if (this.sessionPromise === sessionPromise) {
-        this.sessionPromise = null;
-        this.sessionKey = null;
-      }
-      throw err;
+      throw this.createError(
+        `Chrome AI failed to create a Prompt API session: ${e?.message ?? String(e)}`,
+        'chrome-ai-not-supported',
+        'Verify Chrome 148+ stable on desktop, the on-device model is enabled, and the page is not in Incognito mode.',
+        e,
+      );
     }
   }
 
@@ -534,50 +660,55 @@ export class ChromeAILanguageModel implements LanguageModel {
 
     const { chromeOpts, temperature, topK } = this.parseInvariants(options);
 
-    const session = await this.loadSession({
-      systemPrompt: systemPrompt ?? this.settings.systemPrompt,
-      messages,
-      temperature,
-      topK,
+    const session = await this.openCallSession(
+      {
+        systemPrompt: systemPrompt ?? this.settings.systemPrompt,
+        messages,
+        temperature,
+        topK,
+        allowDownload: chromeOpts.allowDownload,
+        monitor: chromeOpts.monitor,
+      },
       abortSignal,
-      allowDownload: chromeOpts.allowDownload,
-      monitor: chromeOpts.monitor,
-    });
-
-    abortSignal?.throwIfAborted();
-
-    const inputUsageBefore = session.inputUsage ?? null;
-    const startTime = performance.now();
-
-    let rawText: string;
+    );
     try {
-      rawText = await session.prompt(prompt, abortSignal ? { signal: abortSignal } : undefined);
-    } catch (err) {
-      throw this.mapError(err);
+      abortSignal?.throwIfAborted();
+
+      const inputUsageBefore = session.inputUsage ?? null;
+      const startTime = performance.now();
+
+      let rawText: string;
+      try {
+        rawText = await session.prompt(prompt, abortSignal ? { signal: abortSignal } : undefined);
+      } catch (err) {
+        throw this.mapError(err);
+      }
+
+      const durationMs = performance.now() - startTime;
+
+      const { text } = this.applyStopSequences(rawText, stopSequences);
+      // Chrome's Prompt API doesn't expose token-limit truncation — finishReason
+      // is always 'stop' (either stop-sequence match or natural end-of-generation).
+      const finishReason: FinishReason = 'stop';
+
+      const inputUsageAfter = session.inputUsage ?? null;
+      const inputTokens =
+        inputUsageBefore !== null && inputUsageAfter !== null
+          ? Math.max(0, inputUsageAfter - inputUsageBefore)
+          : estimateTokens(prompt) + (systemPrompt ? estimateTokens(systemPrompt) : 0);
+      const outputTokens = estimateTokens(text);
+
+      const usage: GenerationUsage = {
+        inputTokens,
+        outputTokens,
+        totalTokens: inputTokens + outputTokens,
+        durationMs,
+      };
+
+      return { text, finishReason, usage };
+    } finally {
+      this.closeCallSession(session);
     }
-
-    const durationMs = performance.now() - startTime;
-
-    const { text } = this.applyStopSequences(rawText, stopSequences);
-    // Chrome's Prompt API doesn't expose token-limit truncation — finishReason
-    // is always 'stop' (either stop-sequence match or natural end-of-generation).
-    const finishReason: FinishReason = 'stop';
-
-    const inputUsageAfter = session.inputUsage ?? null;
-    const inputTokens =
-      inputUsageBefore !== null && inputUsageAfter !== null
-        ? Math.max(0, inputUsageAfter - inputUsageBefore)
-        : estimateTokens(prompt) + (systemPrompt ? estimateTokens(systemPrompt) : 0);
-    const outputTokens = estimateTokens(text);
-
-    const usage: GenerationUsage = {
-      inputTokens,
-      outputTokens,
-      totalTokens: inputTokens + outputTokens,
-      durationMs,
-    };
-
-    return { text, finishReason, usage };
   }
 
   /**
@@ -609,80 +740,88 @@ export class ChromeAILanguageModel implements LanguageModel {
 
     const { chromeOpts, temperature, topK } = this.parseInvariants(options);
 
-    const session = await this.loadSession({
-      systemPrompt: systemPrompt ?? this.settings.systemPrompt,
-      messages,
-      temperature,
-      topK,
+    const session = await this.openCallSession(
+      {
+        systemPrompt: systemPrompt ?? this.settings.systemPrompt,
+        messages,
+        temperature,
+        topK,
+        allowDownload: chromeOpts.allowDownload,
+        monitor: chromeOpts.monitor,
+      },
       abortSignal,
-      allowDownload: chromeOpts.allowDownload,
-      monitor: chromeOpts.monitor,
-    });
-
-    abortSignal?.throwIfAborted();
-
-    const startTime = performance.now();
-    const inputUsageBefore = session.inputUsage ?? null;
-
-    let stream: ReadableStream<string>;
+    );
     try {
-      stream = session.promptStreaming(prompt, abortSignal ? { signal: abortSignal } : undefined);
-    } catch (err) {
-      throw this.mapError(err);
-    }
+      abortSignal?.throwIfAborted();
 
-    let accumulated = '';
-    let truncatedByChrome = false;
+      const startTime = performance.now();
+      const inputUsageBefore = session.inputUsage ?? null;
 
-    try {
-      // Browser ReadableStreams are async-iterable in modern Chrome but the
-      // TS DOM lib does not yet declare `Symbol.asyncIterator` on them.
-      for await (const chunk of stream as unknown as AsyncIterable<string>) {
-        abortSignal?.throwIfAborted();
-
-        // Apply stop-sequence detection on the cumulative text. Compute the
-        // delta to yield and check whether the new content tripped a stop seq.
-        const next = accumulated + chunk;
-        const { text: truncated, stopped } = this.applyStopSequences(next, stopSequences);
-
-        const deltaText = truncated.slice(accumulated.length);
-        accumulated = truncated;
-
-        if (deltaText) {
-          yield { text: deltaText, done: false };
-        }
-
-        if (stopped) {
-          break;
-        }
-      }
-    } catch (err) {
-      // Chrome's output cap: the text up to the cut has been delivered, so the
-      // stream ends as a truncated answer. With nothing delivered it is an error.
-      if (isOutputTruncationError(err) && accumulated.length > 0) {
-        truncatedByChrome = true;
-      } else {
+      let stream: ReadableStream<string>;
+      try {
+        stream = session.promptStreaming(prompt, abortSignal ? { signal: abortSignal } : undefined);
+      } catch (err) {
         throw this.mapError(err);
       }
+
+      let accumulated = '';
+      let truncatedByChrome = false;
+
+      try {
+        // Browser ReadableStreams are async-iterable in modern Chrome but the
+        // TS DOM lib does not yet declare `Symbol.asyncIterator` on them.
+        for await (const chunk of stream as unknown as AsyncIterable<string>) {
+          abortSignal?.throwIfAborted();
+
+          // Apply stop-sequence detection on the cumulative text. Compute the
+          // delta to yield and check whether the new content tripped a stop seq.
+          const next = accumulated + chunk;
+          const { text: truncated, stopped } = this.applyStopSequences(next, stopSequences);
+
+          const deltaText = truncated.slice(accumulated.length);
+          accumulated = truncated;
+
+          if (deltaText) {
+            yield { text: deltaText, done: false };
+          }
+
+          if (stopped) {
+            break;
+          }
+        }
+      } catch (err) {
+        // Chrome's output cap: the text up to the cut has been delivered, so the
+        // stream ends as a truncated answer. With nothing delivered it is an error.
+        if (isOutputTruncationError(err) && accumulated.length > 0) {
+          truncatedByChrome = true;
+        } else {
+          throw this.mapError(err);
+        }
+      }
+
+      const durationMs = performance.now() - startTime;
+      const inputUsageAfter = session.inputUsage ?? null;
+      const inputTokens =
+        inputUsageBefore !== null && inputUsageAfter !== null
+          ? Math.max(0, inputUsageAfter - inputUsageBefore)
+          : estimateTokens(prompt) + (systemPrompt ? estimateTokens(systemPrompt) : 0);
+      const outputTokens = estimateTokens(accumulated);
+
+      const finishReason: FinishReason = truncatedByChrome ? 'length' : 'stop';
+      const usage: GenerationUsage = {
+        inputTokens,
+        outputTokens,
+        totalTokens: inputTokens + outputTokens,
+        durationMs,
+      };
+
+      // Before the final chunk: a consumer may never ask for anything after it.
+      this.closeCallSession(session);
+      yield { text: '', done: true, finishReason, usage };
+    } finally {
+      // Also reached when the consumer leaves early, after the stream was cancelled.
+      this.closeCallSession(session);
     }
-
-    const durationMs = performance.now() - startTime;
-    const inputUsageAfter = session.inputUsage ?? null;
-    const inputTokens =
-      inputUsageBefore !== null && inputUsageAfter !== null
-        ? Math.max(0, inputUsageAfter - inputUsageBefore)
-        : estimateTokens(prompt) + (systemPrompt ? estimateTokens(systemPrompt) : 0);
-    const outputTokens = estimateTokens(accumulated);
-
-    const finishReason: FinishReason = truncatedByChrome ? 'length' : 'stop';
-    const usage: GenerationUsage = {
-      inputTokens,
-      outputTokens,
-      totalTokens: inputTokens + outputTokens,
-      durationMs,
-    };
-
-    yield { text: '', done: true, finishReason, usage };
   }
 
   /**
@@ -705,12 +844,18 @@ export class ChromeAILanguageModel implements LanguageModel {
    * ```
    */
   async warmUp(): Promise<void> {
-    await this.loadSession({
+    const base = this.acquireBase({
       systemPrompt: this.settings.systemPrompt,
-      messages: undefined,
       temperature: this.settings.temperature,
       topK: this.settings.topK,
     });
+    base.users += 1;
+    try {
+      await base.promise;
+    } finally {
+      base.users -= 1;
+      this.releaseBaseIfUnused(base);
+    }
   }
 
   /**
@@ -720,11 +865,12 @@ export class ChromeAILanguageModel implements LanguageModel {
    *   instance; `false` otherwise.
    */
   isReady(): boolean {
-    return this.session !== null;
+    return this.base?.session != null;
   }
 
   /**
-   * Destroy the cached session and release resources.
+   * Destroy the cached session and release resources. Calls that are still running, or
+   * waiting for a session, end with an `AbortError`.
    *
    * Idempotent — safe to call multiple times. After `destroy()`, subsequent
    * `doGenerate()` / `doStream()` / `warmUp()` calls will recreate a fresh
@@ -736,15 +882,9 @@ export class ChromeAILanguageModel implements LanguageModel {
    * ```
    */
   destroy(): void {
-    if (this.session) {
-      try {
-        this.session.destroy();
-      } catch {
-        // best-effort
-      }
-      this.session = null;
-    }
-    this.sessionPromise = null;
-    this.sessionKey = null;
+    this.lifetime.abort(new DOMException('The Chrome AI language model was destroyed.', 'AbortError'));
+    this.lifetime = new AbortController();
+    for (const session of [...this.callSessions]) this.closeCallSession(session);
+    if (this.base) this.retireBase(this.base);
   }
 }

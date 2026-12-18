@@ -1,8 +1,10 @@
 /**
  * The llama.cpp lanes' build record and the `wllama-compat` control kind:
  * every llama.cpp cell records `runtimeConfig.wllamaBuild`, the wllama build
- * its worker started on (`memory64` or `compat`, read from the provider's
- * `loadedBuild`, never from the lane's intent), and a `wllama-compat` control
+ * its worker started on (`main` or `compat`, read from the provider's
+ * `loadedBuild`, never from the lane's intent), together with the wllama
+ * release (`wllamaVersion`), the llama.cpp build (`libllamaVersion`) and the
+ * RPC workers wllama started (`rpc_workers_used`), and a `wllama-compat` control
  * run hands both llama.cpp lanes `wasmBuild: 'compat'` so they load through
  * wllama's compatibility build in every browser.
  *
@@ -10,7 +12,7 @@
  * control-to-adapter mapping (`controlAdapterOptions`) run unmodified;
  * `@localmode/wllama` is replaced by a fake whose models behave as the
  * provider's do: nothing loads until the first inference, and `loadedBuild`
- * is then the build the "browser" picks (`memory64` unless a test says
+ * is then the build the "browser" picks (`main` unless a test says
  * otherwise) or `compat` when the settings force it. The runner integration
  * drives the real `runBenchmarkSuite` and validates the run it returns.
  *
@@ -30,14 +32,16 @@ import {
 } from '@localmode/bench';
 import { controlAdapterOptions, controlHarness } from '../src/lib/bench/control';
 
-/** The build the fake runtime picks on its own (wllama 3.5.1: memory64 wherever JSPI and Memory64 exist). */
-let browserBuild: 'memory64' | 'compat' = 'memory64';
+/** The build the fake runtime picks on its own (wllama 4: main wherever JSPI and relaxed SIMD exist). */
+let browserBuild: 'main' | 'compat' = 'main';
 const createdSettings: Array<Record<string, unknown>> = [];
 
 class FakeWllamaModel {
   offloadedLayers: { gpu: number; total: number } | null = null;
   threadPool: { multithread: boolean; threads: number } | null = null;
-  loadedBuild: 'memory64' | 'compat' | null = null;
+  loadedBuild: 'main' | 'compat' | null = null;
+  libllamaVersion: string | null = null;
+  rpcWorkers: number | null = null;
   private loaded = false;
   readonly provider = 'wllama';
   readonly dimensions = 384;
@@ -51,6 +55,8 @@ class FakeWllamaModel {
     if (this.loaded) return;
     this.loaded = true;
     this.loadedBuild = this.settings.wasmBuild === 'compat' ? 'compat' : browserBuild;
+    this.libllamaVersion = 'b13358-08c00f2';
+    this.rpcWorkers = 0;
     this.offloadedLayers = this.settings.nGpuLayers === 0 ? { gpu: 0, total: 31 } : { gpu: 31, total: 31 };
     this.threadPool = { multithread: true, threads: 4 };
   }
@@ -77,6 +83,7 @@ class FakeWllamaModel {
 }
 
 vi.mock('@localmode/wllama', () => ({
+  WLLAMA_VERSION: '4.1.0',
   preloadModel: vi.fn(async () => {}),
   isModelCached: vi.fn(async () => false),
   wllama: {
@@ -107,7 +114,7 @@ function available<T extends LLMRuntimeAdapter | EmbeddingRuntimeAdapter>(adapte
 }
 
 beforeEach(() => {
-  browserBuild = 'memory64';
+  browserBuild = 'main';
   createdSettings.length = 0;
   vi.stubGlobal('navigator', { ...navigator, hardwareConcurrency: 8, gpu: { requestAdapter: async () => ({}) } });
 });
@@ -135,11 +142,20 @@ describe('llama.cpp lanes: runtimeConfig.wllamaBuild', () => {
       const loaded = await llm.get(lane)!.load(ref(LLM_REF, lane), {});
       // Before the engine starts there is no build to record.
       expect(loaded.runtimeConfig && 'wllamaBuild' in loaded.runtimeConfig).toBe(false);
+      expect(loaded.runtimeConfig && 'wllamaVersion' in loaded.runtimeConfig).toBe(false);
       await loaded.model.doGenerate({ prompt: 'hi', maxTokens: 2 });
-      expect(loaded.runtimeConfig?.wllamaBuild, lane).toBe('memory64');
+      expect(loaded.runtimeConfig, lane).toMatchObject({
+        wllamaBuild: 'main',
+        wllamaVersion: '4.1.0',
+        libllamaVersion: 'b13358-08c00f2',
+        rpc_workers_used: 0,
+        // Half the 8 logical processors this page reports, and the cache stays off.
+        n_threads: 4,
+        cache_prompt: false,
+      });
       const e = await embed.get(lane)!.load(ref(EMBED_REF, lane), {});
       await e.model.doEmbed({ values: ['x'] });
-      expect(e.runtimeConfig?.wllamaBuild, lane).toBe('memory64');
+      expect(e.runtimeConfig, lane).toMatchObject({ wllamaBuild: 'main', wllamaVersion: '4.1.0', libllamaVersion: 'b13358-08c00f2', rpc_workers_used: 0 });
     }
     expect(createdSettings).toHaveLength(4);
     for (const settings of createdSettings) expect('wasmBuild' in settings).toBe(false);
@@ -208,18 +224,18 @@ describe('runner: a wllama-compat control run', () => {
   it('a run marked wllama-compat whose lanes were not switched fails validation (the record cannot disagree with the marker)', async () => {
     const control = controlHarness('wllama-compat', 8);
     const result = await run(control, {});
-    expect(result.cells.every((c) => c.runtimeConfig?.wllamaBuild === 'memory64')).toBe(true);
+    expect(result.cells.every((c) => c.runtimeConfig?.wllamaBuild === 'main')).toBe(true);
     const errors = validateRunShape(result);
     expect(errors.length).toBe(result.cells.length);
     expect(errors[0]).toMatch(
-      /^cells\[0\]: runtimeConfig\.wllamaBuild is "memory64" on a wllama-compat control run, which loads every llama\.cpp lane through the compatibility build$/,
+      /^cells\[0\]: runtimeConfig\.wllamaBuild is "main" on a wllama-compat control run, which loads every llama\.cpp lane through the compatibility build$/,
     );
   });
 
-  it('a fixed-order run records the memory64 build the browser picked, and validates', async () => {
+  it('a fixed-order run records the main build the browser picked, and validates', async () => {
     const control = controlHarness('fixed-order', 8);
     const result = await run(control, controlAdapterOptions(control));
-    for (const cell of result.cells) expect(cell.runtimeConfig?.wllamaBuild, cell.cellId).toBe('memory64');
+    for (const cell of result.cells) expect(cell.runtimeConfig?.wllamaBuild, cell.cellId).toBe('main');
     expect(validateRunShape(result)).toEqual([]);
   });
 });

@@ -164,7 +164,7 @@ Errors are `TranslationError`s with a `code`: `chrome-ai-not-supported`, `chrome
 
 ### `chromeAI.languageModel(settings?)`
 
-Creates a `LanguageModel` using Chrome's Prompt API (Gemini Nano). Supports `generateText()`, `streamText()`, `generateObject()`, and the model-warmup protocol via `warmUp()` / `isReady()`.
+Creates a `LanguageModel` using Chrome's Prompt API (Gemini Nano). Supports `generateText()`, `streamText()`, `generateObject()`, and the model-warmup protocol via `warmUp()` / `isReady()`. Calls are independent: each runs in its own conversation, so pass `messages` to continue one.
 
 | Setting | Type | Default | Description |
 |---------|------|---------|-------------|
@@ -193,7 +193,7 @@ const { text } = await generateText({
 |--------|---------|-------------|
 | `warmUp()` | `Promise<void>` | Pre-initialize the Gemini Nano session so the next `doGenerate()` / `doStream()` has zero creation latency. Pairs with `useModelWarmup()` from `@localmode/react`. |
 | `isReady()` | `boolean` | `true` once a session is cached on this instance; `false` otherwise. |
-| `destroy()` | `void` | Release the cached session and free resources. Idempotent. Subsequent calls recreate a fresh session. |
+| `destroy()` | `void` | Release the cached session and free resources; calls still running end with an `AbortError`. Idempotent. Subsequent calls recreate a fresh session. |
 
 ```typescript
 import { ChromeAILanguageModel } from '@localmode/chrome-ai';

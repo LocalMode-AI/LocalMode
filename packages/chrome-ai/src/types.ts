@@ -237,8 +237,11 @@ export interface AILanguageModel {
   readonly inputUsage?: number;
   /** Maximum input budget the session was created with (where exposed) */
   readonly inputQuota?: number;
-  /** Clone the session for branching conversations (where exposed) */
-  clone?(): Promise<AILanguageModel>;
+  /**
+   * Copy the session with its initial prompts and history; the two then go on independently
+   * (where exposed). Aborting `signal` destroys the copy.
+   */
+  clone?(options?: { signal?: AbortSignal }): Promise<AILanguageModel>;
 }
 
 /** Chrome AI Prompt API factory (`window.LanguageModel`) */

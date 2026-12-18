@@ -1,7 +1,7 @@
 /**
  * wllama Reranker Model Implementation
  *
- * Implements RerankerModel interface using wllama v3's createRerank API.
+ * Implements RerankerModel interface using wllama's createRerank API.
  * Uses cross-encoder GGUF models for document relevance scoring.
  *
  * @packageDocumentation
@@ -11,7 +11,7 @@ import type { RerankerModel, DoRerankOptions, DoRerankResult } from '@localmode/
 import { ModelLoadError } from '@localmode/core';
 import type { WllamaRerankerSettings, WllamaLoadProgress } from './types.js';
 import { WLLAMA_MODELS } from './models.js';
-import { isCrossOriginIsolated, resolveModelUrl } from './utils.js';
+import { defaultThreadCount, resolveModelUrl } from './utils.js';
 
 import { importWllama, WLLAMA_CDN_WASM, type WllamaInstance } from './wllama-loader.js';
 import { resolveGpuLayers } from './model.js';
@@ -59,12 +59,7 @@ export class WllamaRerankerModel implements RerankerModel {
           this.settings.modelUrl
         );
 
-        let numThreads = this.settings.numThreads;
-        if (numThreads === undefined) {
-          numThreads = isCrossOriginIsolated()
-            ? (typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : 1)
-            : 1;
-        }
+        const numThreads = this.settings.numThreads ?? defaultThreadCount();
 
         this.settings.onProgress?.({
           status: 'initiate',

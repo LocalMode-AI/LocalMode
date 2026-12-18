@@ -156,9 +156,10 @@ function l2Distance(a: Float32Array, b: Float32Array): number {
  * Calibrate L2 sensitivity by running the model on diverse inputs
  * and computing the maximum pairwise L2 distance.
  *
- * This provides an empirical upper bound on the sensitivity.
- * The theoretical sensitivity for normalized embeddings is 2.0,
- * and empirical values are typically close to this.
+ * For normalized embeddings this returns 2.0, the theoretical bound. Otherwise
+ * the result is an estimate from the samples plus 10%, not a proven bound: an
+ * input outside the samples can exceed it, and noise calibrated to it then
+ * gives less privacy than stated.
  *
  * @param model - The embedding model to calibrate
  * @param samples - Optional custom text samples (defaults to diverse set)

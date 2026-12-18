@@ -51,6 +51,7 @@ export type {
   HarnessSeries,
   HarnessControl,
   HarnessControlWasmLane,
+  HarnessControlArm,
   WllamaBuild,
   ControlKind,
   UserReportedHardware,
@@ -66,6 +67,8 @@ export type {
   OrtOperatorRow,
   LlamaCppDeliveryProfile,
   LlamaCppIterationProfile,
+  WebGpuQueueProfile,
+  WebGpuQueueIteration,
   GapStats,
   TaskKind,
   TaskPhase,
@@ -141,7 +144,9 @@ export {
   CONTROL_WLLAMA_BUILDS,
   createHarnessControl,
   WLLAMA_BUILDS,
+  WLLAMA_VERSION_RECORD_PROTOCOL,
   wllamaBuildError,
+  wllamaVersionError,
   CONTROL_CURRENT_RELEASE_PACKAGES,
   CONTROL_CURRENT_RELEASE_OPTIONAL_PACKAGES,
   CURRENT_RELEASE_LANE_PACKAGES,
@@ -154,8 +159,18 @@ export {
   cellProfileError,
   summarizeGaps,
   isControlRun,
+  CONTROL_ARM_LANES,
+  WLLAMA_ARM_CONTEXT,
+  ORT_WASM_STOCK_ARM,
+  ORT_WASM_MAX_ARMS,
+  ORT_WASM_FILE,
+  controlArms,
+  controlArmRotation,
+  controlArmsError,
+  armCellError,
+  armOrderError,
 } from './protocol.js';
-export type { RunPolicy, CreateHarnessControlOptions, ControlWasmLaneSpec } from './protocol.js';
+export type { RunPolicy, CreateHarnessControlOptions, ControlWasmLaneSpec, ControlArmOptions } from './protocol.js';
 
 // Adapters
 export type {

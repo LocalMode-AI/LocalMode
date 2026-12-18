@@ -1,7 +1,7 @@
 /**
  * wllama Embedding Model Implementation
  *
- * Implements EmbeddingModel interface using wllama v3's createEmbedding() API.
+ * Implements EmbeddingModel interface using wllama's createEmbedding() API.
  * Enables GGUF embedding models (e.g., nomic-embed, mxbai-embed) in the browser.
  *
  * @packageDocumentation
@@ -15,7 +15,7 @@ import type {
 import { ModelLoadError, EmbeddingError } from '@localmode/core';
 import type { WllamaEmbeddingSettings, WllamaLoadProgress } from './types.js';
 import { WLLAMA_MODELS } from './models.js';
-import { isCrossOriginIsolated, resolveModelUrl } from './utils.js';
+import { defaultThreadCount, rpcWorkersParam, resolveModelUrl } from './utils.js';
 import { parseGGUFMetadata } from './gguf.js';
 import { predictGpuAccelerated, resolveGpuLayers, resolveWasmPath } from './model.js';
 
@@ -23,6 +23,7 @@ import {
   createOffloadCapturingLogger,
   hookWasmBuild,
   importWllama,
+  readLibllamaVersion,
   readThreadPool,
   type OffloadedLayers,
   type WllamaWasmBuild,
@@ -32,7 +33,7 @@ import {
 /**
  * wllama Embedding Model implementation.
  *
- * Uses wllama v3's createEmbedding() API with GGUF embedding models.
+ * Uses wllama's createEmbedding() API with GGUF embedding models.
  *
  * @example
  * ```ts
@@ -64,7 +65,7 @@ export class WllamaEmbeddingModel implements EmbeddingModel {
   threadPool: { multithread: boolean; threads: number } | null = null;
 
   /**
-   * The wllama WASM build the model's worker started on: `memory64` (the
+   * The wllama WASM build the model's worker started on: `main` (wllama 4's
    * default build) or `compat` (the compatibility build, `@wllama/wllama-compat`).
    * Known as soon as wllama starts its worker, so a load that fails later
    * still reports it; null before that, or when the runtime does not expose
@@ -73,6 +74,12 @@ export class WllamaEmbeddingModel implements EmbeddingModel {
   get loadedBuild(): WllamaWasmBuild | null {
     return this.wasmBuildHandle?.used ?? null;
   }
+
+  /** The llama.cpp build the loaded runtime bundles (`b13358-08c00f2`); null before load or when not reported. */
+  libllamaVersion: string | null = null;
+
+  /** Extra wasm instances (RPC workers) wllama 4 started for the model: 0 when it fit one instance, null before load. */
+  rpcWorkers: number | null = null;
 
   private wasmBuildHandle: { readonly used: WllamaWasmBuild | null } | null = null;
   private wllamaInstance: WllamaInstance | null = null;
@@ -97,6 +104,8 @@ export class WllamaEmbeddingModel implements EmbeddingModel {
   private async loadModel(): Promise<WllamaInstance> {
     if (this.wllamaInstance) return this.wllamaInstance;
     if (this.loadPromise) return this.loadPromise;
+    // Refused before anything loads.
+    const rpcWorkers = rpcWorkersParam(this.settings.rpcWorkerCount);
 
     this.loadPromise = (async () => {
       try {
@@ -122,12 +131,7 @@ export class WllamaEmbeddingModel implements EmbeddingModel {
           } catch { /* fall back to 0 — will be set after first embed */ }
         }
 
-        let numThreads = this.settings.numThreads;
-        if (numThreads === undefined) {
-          numThreads = isCrossOriginIsolated()
-            ? (typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : 1)
-            : 1;
-        }
+        const numThreads = this.settings.numThreads ?? defaultThreadCount();
 
         this.settings.onProgress?.({
           status: 'initiate',
@@ -137,6 +141,8 @@ export class WllamaEmbeddingModel implements EmbeddingModel {
         const offloadCapture = createOffloadCapturingLogger();
         const wllamaInstance = new Wllama(resolveWasmPath(), { logger: offloadCapture.logger });
         this.wasmBuildHandle = hookWasmBuild(wllamaInstance, this.settings.wasmBuild ?? 'auto');
+        // A property of the runtime class, so a load that fails later still reports it.
+        this.libllamaVersion = readLibllamaVersion(Wllama);
 
         const nGpuLayers = resolveGpuLayers(this.settings);
 
@@ -144,6 +150,7 @@ export class WllamaEmbeddingModel implements EmbeddingModel {
           n_threads: numThreads,
           n_ctx: this.settings.contextLength ?? 512,
           embeddings: true,
+          ...rpcWorkers,
           ...(nGpuLayers !== undefined ? { n_gpu_layers: nGpuLayers } : {}),
           progressCallback: (opts: { loaded: number; total: number }) => {
             if (this.settings.onProgress) {
@@ -167,6 +174,7 @@ export class WllamaEmbeddingModel implements EmbeddingModel {
 
         this.offloadedLayers = offloadCapture.offloaded;
         this.threadPool = readThreadPool(wllamaInstance);
+        this.rpcWorkers = offloadCapture.rpcWorkers;
         this.wllamaInstance = wllamaInstance;
         return wllamaInstance;
       } catch (error) {

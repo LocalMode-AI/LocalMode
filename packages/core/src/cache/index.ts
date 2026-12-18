@@ -11,6 +11,7 @@ export { createSemanticCache, semanticCacheMiddleware } from './semantic-cache.j
 
 export type {
   SemanticCacheConfig,
+  SemanticCacheContext,
   SemanticCache,
   CacheLookupResult,
   CacheStats,

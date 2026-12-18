@@ -16,7 +16,7 @@ import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { computeRunDigest, createHarnessControl, type BenchRunResult } from '@localmode/bench';
+import { BENCH_PROTOCOL_VERSION, computeRunDigest, createHarnessControl, type BenchRunResult } from '@localmode/bench';
 import { collectControlRuns } from './collect-control-runs';
 import { readStoredZip } from './_zip-reader';
 
@@ -41,6 +41,8 @@ async function controlRun(runId: string, createdAt: string, index = 1): Promise<
   const run = JSON.parse(readFileSync(join(FIXTURE, SOURCE_RUN), 'utf8')) as BenchRunResult;
   run.runId = runId;
   run.createdAt = createdAt;
+  // A control page exports a run of the current protocol.
+  run.protocol = BENCH_PROTOCOL_VERSION;
   run.harness = {
     ...run.harness,
     control: createHarnessControl('order-reversed'),

@@ -17,41 +17,48 @@
 /**
  * CDN base pinned to the version range declared in package.json.
  *
- * 3.5.1 is the minimum version that ships `createRerank` — the reranker
- * support 3.2.3 never had (found by real-Chrome verification of `useRerank`:
- * `wllamaInstance.createRerank is not a function` after a full GGUF load).
+ * wllama 4 is the first release whose main build runs llama.cpp's wasm SIMD
+ * and relaxed-SIMD kernels on 32-bit memory; its file layout differs from 3.x
+ * (the wasm ships only under `esm/wasm/`, and the compatibility build embeds
+ * its worker JS in the wasm).
  */
-const WLLAMA_CDN_BASE = 'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.5.1';
+const WLLAMA_CDN_BASE = 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.1.0';
+
+/**
+ * The `@wllama/wllama` release the provider loads, read from the CDN pin (so
+ * a build that rewrites the pin also reports the version it loads).
+ */
+export const WLLAMA_VERSION: string = WLLAMA_CDN_BASE.slice(WLLAMA_CDN_BASE.lastIndexOf('@') + 1);
 
 /** CDN URL of the wllama ESM entry. */
 export const WLLAMA_CDN_ESM = `${WLLAMA_CDN_BASE}/esm/index.js`;
 
-/** CDN URL of the single-thread/multi-thread wllama WASM binary. */
-export const WLLAMA_CDN_WASM = `${WLLAMA_CDN_BASE}/src/wasm/wllama.wasm`;
+/** CDN URL of wllama's main WASM binary (single- and multi-thread), equal to wllama's own `WasmFromCDN`. */
+export const WLLAMA_CDN_WASM = `${WLLAMA_CDN_BASE}/esm/wasm/wllama.wasm`;
 
 /**
- * CDN URLs of wllama's compatibility build (`@wllama/wllama-compat`, the
- * same version as the runtime): the worker glue and the 32-bit, JSPI-free
- * WASM binary. They equal wllama's own `WasmCompatFromCDN`, which the package
- * does not export.
+ * CDN URL of wllama's compatibility build (`@wllama/wllama-compat`, the same
+ * version as the runtime): the 32-bit, JSPI-free WASM binary, whose worker JS
+ * is embedded in the wasm. It equals wllama's own `WasmCompatFromCDN`.
  */
 export const WLLAMA_COMPAT_CDN = {
-  worker: 'https://cdn.jsdelivr.net/npm/@wllama/wllama-compat@3.5.1/wasm/wllama.js',
-  wasm: 'https://cdn.jsdelivr.net/npm/@wllama/wllama-compat@3.5.1/wasm/wllama.wasm',
+  wasm: 'https://cdn.jsdelivr.net/npm/@wllama/wllama-compat@4.1.0/wasm/wllama.wasm',
 } as const;
 
 /**
- * The wllama WASM build a worker runs: `memory64`, the default build (64-bit
- * memory, JSPI where the browser has it), or `compat`, the compatibility
- * build (32-bit memory, no JSPI).
+ * The wllama WASM build a worker runs: `main`, the default build of wllama 4
+ * (32-bit memory, JSPI, wasm SIMD and relaxed-SIMD kernels), `memory64`, the
+ * default build of wllama 3 (64-bit memory; reported only when the provider
+ * is built against a 3.x pin), or `compat`, the compatibility build (32-bit
+ * memory, no JSPI, no relaxed SIMD).
  */
-export type WllamaWasmBuild = 'memory64' | 'compat';
+export type WllamaWasmBuild = 'main' | 'memory64' | 'compat';
 
 /**
  * Which build to start the worker on: `auto` leaves the choice to wllama
- * (3.5.1 starts the compatibility build only where the browser lacks JSPI or
- * Memory64, and never on Firefox); `compat` starts the compatibility build in
- * every browser.
+ * (wllama 4 starts its compatibility build only where the browser lacks JSPI
+ * or wasm relaxed SIMD; on Firefox only without relaxed SIMD); `compat`
+ * starts the compatibility build in every browser.
  */
 export type WllamaWasmBuildSetting = 'auto' | 'compat';
 
@@ -60,6 +67,12 @@ interface WorkerResourcesLike {
   wasmPath: string;
   jsPath?: string | { code: string };
   compat: boolean;
+  noWebGPU?: boolean;
+}
+
+/** The name of the default build of the pinned wllama release (`main` from 4.0, `memory64` before). */
+function defaultBuildName(): WllamaWasmBuild {
+  return Number(WLLAMA_VERSION.split('.')[0]) >= 4 ? 'main' : 'memory64';
 }
 
 /**
@@ -67,12 +80,14 @@ interface WorkerResourcesLike {
  * build its worker starts with and, for `compat`, start the compatibility
  * build wherever wllama would have picked the default one. wllama reads its
  * worker resources from its public `getWorkerResources()` when it loads a
- * model, so the hook wraps that method on this instance only.
+ * model (and again for each RPC worker), so the hook wraps that method on
+ * this instance only.
  *
  * @param instance - A wllama instance that has not loaded a model yet.
  * @param setting - `auto` (record only) or `compat` (force the compatibility build).
  * @returns A handle whose `used` is the build the worker started with, null until wllama read its resources.
- * @throws {Error} For `compat`, when the runtime has no `getWorkerResources()` to hook.
+ * @throws {Error} For `compat`, when the runtime has no `getWorkerResources()` to hook, or when the
+ *   pinned wllama is a 3.x release (its compatibility build needs a separate worker script).
  * @example
  * const build = hookWasmBuild(wllamaInstance, 'compat');
  * await wllamaInstance.loadModelFromUrl(url);
@@ -86,6 +101,11 @@ export function hookWasmBuild(instance: object, setting: WllamaWasmBuildSetting)
       return used;
     },
   };
+  if (setting === 'compat' && defaultBuildName() !== 'main') {
+    throw new Error(
+      `wasmBuild: "compat" needs wllama 4 or later, whose compatibility wasm embeds its worker; this build loads wllama ${WLLAMA_VERSION}`
+    );
+  }
   if (typeof target.getWorkerResources !== 'function') {
     if (setting === 'compat') {
       throw new Error(
@@ -98,9 +118,12 @@ export function hookWasmBuild(instance: object, setting: WllamaWasmBuildSetting)
   target.getWorkerResources = () => {
     let resources = original();
     if (setting === 'compat' && !resources.compat) {
-      resources = { ...resources, wasmPath: WLLAMA_COMPAT_CDN.wasm, jsPath: WLLAMA_COMPAT_CDN.worker, compat: true };
+      // No jsPath: the compatibility wasm carries its own worker JS, and a
+      // jsPath would replace it.
+      const { jsPath: _mainWorker, ...rest } = resources;
+      resources = { ...rest, wasmPath: WLLAMA_COMPAT_CDN.wasm, compat: true };
     }
-    used = resources.compat ? 'compat' : 'memory64';
+    used = resources.compat ? 'compat' : defaultBuildName();
     return resources;
   };
   return handle;
@@ -136,10 +159,24 @@ export interface WllamaLoggerLike {
 }
 
 /** Constructor shape of the wllama runtime class. */
-export type WllamaCtor = new (
+export type WllamaCtor = (new (
   config: { default: string },
   wllamaConfig?: { logger?: WllamaLoggerLike; suppressNativeLog?: boolean },
-) => WllamaInstance;
+) => WllamaInstance) & {
+  /** The llama.cpp build the runtime bundles, e.g. `b13358-08c00f2`. */
+  getLibllamaVersion?: () => string;
+};
+
+/**
+ * The llama.cpp build a wllama runtime bundles (`Wllama.getLibllamaVersion()`,
+ * e.g. `b13358-08c00f2`: build number and commit), or null when the runtime
+ * does not report it.
+ */
+export function readLibllamaVersion(ctor: { getLibllamaVersion?: () => string }): string | null {
+  if (typeof ctor.getLibllamaVersion !== 'function') return null;
+  const version = ctor.getLibllamaVersion();
+  return typeof version === 'string' && version.length > 0 ? version : null;
+}
 
 /** Layers llama.cpp reported offloading to the GPU at load, from its own log line. */
 export interface OffloadedLayers {
@@ -149,22 +186,31 @@ export interface OffloadedLayers {
 
 /**
  * A wllama logger that forwards everything to the console and records what
- * llama.cpp says about GPU offload while a model loads. wllama 3.5 offloads
- * every layer to WebGPU by default when `navigator.gpu` exists, and nothing
- * but this log line says whether it happened.
+ * the runtime says while a model loads: llama.cpp's GPU offload line (wllama
+ * offloads every layer to WebGPU by default when `navigator.gpu` exists, and
+ * nothing but this line says whether it happened), and wllama 4's line naming
+ * the extra wasm instances (RPC workers) it started for a model whose CPU
+ * part does not fit one 4 GiB instance.
  *
  * @example
  * const capture = createOffloadCapturingLogger();
  * new Wllama(paths, { logger: capture.logger });
- * // after loadModelFromUrl(): capture.offloaded -> { gpu: 31, total: 31 }
+ * // after loadModelFromUrl(): capture.offloaded -> { gpu: 31, total: 31 }, capture.rpcWorkers -> 0
  */
-export function createOffloadCapturingLogger(): { logger: WllamaLoggerLike; readonly offloaded: OffloadedLayers | null } {
+export function createOffloadCapturingLogger(): {
+  logger: WllamaLoggerLike;
+  readonly offloaded: OffloadedLayers | null;
+  readonly rpcWorkers: number;
+} {
   let offloaded: OffloadedLayers | null = null;
+  let rpcWorkers = 0;
   const scan = (args: unknown[]) => {
     for (const a of args) {
       if (typeof a !== 'string') continue;
       const m = a.match(/offloaded (\d+)\/(\d+) layers to GPU/);
       if (m) offloaded = { gpu: Number(m[1]), total: Number(m[2]) };
+      const rpc = a.match(/using (\d+) rpc workers/);
+      if (rpc) rpcWorkers = Number(rpc[1]);
     }
   };
   return {
@@ -176,6 +222,9 @@ export function createOffloadCapturingLogger(): { logger: WllamaLoggerLike; read
     },
     get offloaded() {
       return offloaded;
+    },
+    get rpcWorkers() {
+      return rpcWorkers;
     },
   };
 }

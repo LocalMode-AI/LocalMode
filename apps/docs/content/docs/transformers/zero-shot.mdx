@@ -25,6 +25,12 @@ Classify text into any set of labels without needing a fine-tuned model. Provide
 | `Xenova/nli-deberta-v3-xsmall` | ~90MB | ⚡⚡ | Better accuracy, still browser-friendly |
 | `onnx-community/ModernBERT-large-zeroshot-v2.0-ONNX` | ~297MB | ⚡⚡ | Highest accuracy (large download) |
 
+<Callout type="info" title="Long texts">
+  A text longer than the model's token limit is cut at its end, so only the beginning is classified. The
+  candidate labels are always kept whole. To classify all of a long document, split it and classify the
+  parts.
+</Callout>
+
 ## Email Classification Example
 
 Based on the [Text Classifier block](https://localmode.ai/blocks/text-insights/text-classifier):

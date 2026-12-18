@@ -14,6 +14,8 @@ import { describe, expect, it } from 'vitest';
 import { computeRunDigest, validateRunShape, validateSubmission, type BenchRunResult, type TaskIteration } from '../src/index.js';
 
 const FIXTURE = join(__dirname, 'fixtures', 'task-pilot-sizing-error-cells.json');
+// The session was recorded under protocol localmode-bench/5; an archived session is read with `anyProtocol`.
+const ARCHIVE = { anyProtocol: true } as const;
 const load = (): BenchRunResult => JSON.parse(readFileSync(FIXTURE, 'utf8')) as BenchRunResult;
 const cellOf = (run: BenchRunResult, id: string) => {
   const cell = run.cells.find((c) => c.cellId === id);
@@ -33,9 +35,9 @@ describe('itemList.limitedTo with error cells', () => {
 
   it('accepts the session: an error cell counts as 0 items and the planned count comes from the cells that completed its workload', async () => {
     const run = load();
-    expect(validateRunShape(run)).toEqual([]);
+    expect(validateRunShape(run, ARCHIVE)).toEqual([]);
     run.digest = await computeRunDigest(run);
-    const report = validateSubmission(run);
+    const report = validateSubmission(run, ARCHIVE);
     expect(report.shapeErrors).toEqual([]);
     expect((report.flags ?? []).filter((f) => f.severity === 'reject')).toEqual([]);
   });
@@ -45,7 +47,7 @@ describe('itemList.limitedTo with error cells', () => {
     const cell = cellOf(run, 'chrome-ai/chrome-translator/translate-en-de-S');
     expect(cell.status).toBe('ok');
     cell.iterations = (cell.iterations as TaskIteration[]).slice(0, 9);
-    expect(validateRunShape(run)).toEqual([
+    expect(validateRunShape(run, ARCHIVE)).toEqual([
       'cells: cells of workload translate-en-de-S ran different item counts without an error: chrome-ai/chrome-translator/translate-en-de-S ran 9, transformers-wasm/opus-mt-en-de@fp32/translate-en-de-S ran 10',
     ]);
   });
@@ -56,7 +58,7 @@ describe('itemList.limitedTo with error cells', () => {
       expect(cell.status).toBe('ok');
       cell.iterations = (cell.iterations as TaskIteration[]).slice(0, 9);
     }
-    expect(validateRunShape(run)).toEqual(['cells: the workloads ran 239 items; itemList.limitedTo.count is 240']);
+    expect(validateRunShape(run, ARCHIVE)).toEqual(['cells: the workloads ran 239 items; itemList.limitedTo.count is 240']);
   });
 
   it('refuses an error cell that ran more items than its workload', () => {
@@ -66,6 +68,6 @@ describe('itemList.limitedTo with error cells', () => {
     // Eleven Translator items for the en-es workload, whose fallback cell ran 10.
     const donor = cellOf(run, 'chrome-ai/chrome-translator/translate-en-de-S').iterations as TaskIteration[];
     failed.iterations = [...donor, { ...donor[0], index: 10 }].map((it, i) => ({ ...it, index: i, itemId: `extra/${i}/en-es` }));
-    expect(validateRunShape(run)).toEqual(['cells: error cell chrome-ai/chrome-translator/translate-en-es-S ran 11 items, more than the 10 of its workload']);
+    expect(validateRunShape(run, ARCHIVE)).toEqual(['cells: error cell chrome-ai/chrome-translator/translate-en-es-S ran 11 items, more than the 10 of its workload']);
   });
 });

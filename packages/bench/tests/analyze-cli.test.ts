@@ -78,7 +78,7 @@ describe('analyze.ts over a dataset fixture', () => {
     expect(errataTxt).toContain(`errata-run-replaced ${MMLU_CELL_ID}: ${ERRATUM.reason}`);
     // The per-cell export keeps the excluded cell: an exclusion is not a deletion.
     const cells = readFileSync(join(out, 'cells.csv'), 'utf8');
-    expect(cells).toContain(`errata-run-replaced,localmode-bench/5,${MMLU_CELL_ID},`);
+    expect(cells).toContain(`errata-run-replaced,localmode-bench/6,${MMLU_CELL_ID},`);
   });
 
   it('finds the errata file next to runs/ when given the runs directory', () => {

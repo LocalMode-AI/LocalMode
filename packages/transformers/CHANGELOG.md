@@ -1,5 +1,11 @@
 # @localmode/transformers
 
+## 4.2.1
+
+### Patch Changes
+
+- fix: zero-shot classification of a text longer than the model's token limit no longer fails or gives every candidate label the same score. A tokenizer that declares no real limit (a placeholder near 1e30, as in `Xenova/mobilebert-uncased-mnli`) made Transformers.js pass the whole text, and ONNX Runtime threw on any text over the model's 512 positions. With a real limit, Transformers.js cut the text and the label sentence as one sequence at its end, which removed the label. The text is now shortened first, to the smaller of the tokenizer's limit and the model's `max_position_embeddings`, so that the longest label always fits; only the beginning of a long text is classified.
+
 ## 4.2.0
 
 ### Minor Changes

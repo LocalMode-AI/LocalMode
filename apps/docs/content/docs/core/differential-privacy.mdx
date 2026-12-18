@@ -1,6 +1,6 @@
 ---
 title: Differential Privacy
-description: Add mathematical privacy guarantees to embeddings and classification with calibrated noise mechanisms.
+description: Add calibrated noise to embeddings and classification labels, with a stated privacy guarantee.
 icon: ShieldCheck
 ---
 
@@ -9,7 +9,7 @@ import { Card, Cards } from 'fumadocs-ui/components/card';
 import { Tab, Tabs } from 'fumadocs-ui/components/tabs';
 import { TypeTable } from 'fumadocs-ui/components/type-table';
 
-Differential privacy (DP) adds calibrated mathematical noise to outputs so that no single input can be identified from the result. LocalMode provides DP for both embeddings and classification, using cryptographically secure noise and privacy budget tracking.
+Differential privacy (DP) adds calibrated random noise to outputs, which limits how much a result reveals about its input. LocalMode provides DP for both embeddings and classification, using cryptographically secure noise and privacy budget tracking.
 
 <Callout type="info" title="See it in action">
   Try the [PII Redactor block](https://localmode.ai/blocks/privacy/pii-redactor) for a working demo of these APIs — its differential-privacy demonstration wires `dpEmbeddingMiddleware` and `createPrivacyBudget` live in the browser.
@@ -17,12 +17,18 @@ Differential privacy (DP) adds calibrated mathematical noise to outputs so that 
 
 ## Threat Model
 
-Embedding vectors encode semantic meaning of their inputs. Research has demonstrated that **embedding inversion attacks** can reconstruct original text from vectors with up to 92% fidelity. This means even if raw text is never stored, the vectors in IndexedDB expose user data.
+Embedding vectors encode semantic meaning of their inputs. Research has demonstrated that **embedding inversion attacks** can reconstruct original text from vectors with up to 92% fidelity. This means even if raw text is never stored, the vectors in IndexedDB can expose user data.
 
-Differential privacy mitigates this by adding noise calibrated to a privacy parameter **epsilon**. The guarantee: for any two inputs that differ by one record, the probability of producing any particular output changes by at most a factor of e^epsilon. Lower epsilon means stronger privacy (more noise), higher epsilon means weaker privacy (less noise).
+Differential privacy mitigates this by adding noise calibrated to a privacy parameter **epsilon**. The guarantee: for any two input texts, the probability of producing any particular output differs by at most a factor of e^epsilon (with the Gaussian mechanism, up to an additional delta). Lower epsilon means stronger privacy (more noise), higher epsilon means weaker privacy (less noise).
+
+What the guarantee does not cover:
+
+- **Text or metadata stored next to the vector.** Use [encryption](/docs/core/security#encrypting-stored-documents) or redaction for those.
+- **Repeated releases.** Embedding the same or related texts n times costs n times epsilon. Use a [budget](#privacy-budget) to limit the total.
+- **A sensitivity that is too small.** The noise is calibrated from the configured [sensitivity](#sensitivity-calibration), which is not checked against the model's actual output.
 
 <Callout type="info" title="Complementary with PII Redaction">
-  DP noise is **probabilistic** protection on the output vectors. PII redaction is **deterministic** protection on the input text. For maximum security, combine both via `composeEmbeddingMiddleware()`.
+  DP noise is **probabilistic** protection on the output vectors. PII redaction is **deterministic** protection on the input text. Combine both via `composeEmbeddingMiddleware()`.
 </Callout>
 
 ## Noise Mechanisms
@@ -31,8 +37,12 @@ Two noise mechanisms are available, each with different privacy guarantees:
 
 | Mechanism | Guarantee | Calibration | Best For |
 |-----------|-----------|-------------|----------|
-| **Gaussian** (default) | (epsilon, delta)-DP | sigma = (sensitivity * sqrt(2 * ln(1.25 / delta))) / epsilon | General use, high-dimensional embeddings |
-| **Laplacian** | Pure epsilon-DP (no delta) | scale = sensitivity / epsilon | When delta=0 is required |
+| **Gaussian** (default) | (epsilon, delta)-DP | sigma = (sensitivity * sqrt(2 * ln(1.25 / delta))) / epsilon, raised where this is not sufficient | General use, high-dimensional embeddings |
+| **Laplacian** | Pure epsilon-DP (no delta) | scale = sensitivity * sqrt(dimensions) / epsilon | When delta=0 is required |
+
+`sensitivity` is an L2 bound in both rows. Laplacian noise needs an L1 bound, which for an L2 bound `s` in `d` dimensions is at most `s * sqrt(d)`. For a 384-dimensional embedding that makes the Laplacian scale about 20 times `sensitivity / epsilon`, so the Gaussian mechanism adds far less noise.
+
+The Gaussian formula is proven for epsilon below 1 only. LocalMode checks its result against the exact condition for Gaussian noise, which holds for every epsilon, and uses the smallest sufficient sigma where the formula falls short (at delta = 1e-5, for epsilon above about 8).
 
 Both mechanisms use `crypto.getRandomValues()` for cryptographically secure randomness. `Math.random()` is never used.
 
@@ -114,7 +124,7 @@ const privateModel = wrapEmbeddingModel({
   middleware: dpEmbeddingMiddleware({ epsilon: 1.0 }, budget),
 });
 
-// Each call consumes 1.0 epsilon
+// Each embedded text consumes 1.0 epsilon
 await embed({ model: privateModel, value: 'record 1' }); // 9.0 remaining
 await embed({ model: privateModel, value: 'record 2' }); // 8.0 remaining
 ```
@@ -132,12 +142,12 @@ await embed({ model: privateModel, value: 'record 2' }); // 8.0 remaining
       required: true,
     },
     delta: {
-      description: 'Probability of privacy failure (Gaussian mechanism only). Must be less than 1/n where n is dataset size.',
+      description: 'Additive slack of the (epsilon, delta) guarantee (Gaussian mechanism only). Between 0 and 1; keep it well below 1/n for n records.',
       type: 'number',
       default: '1e-5',
     },
     sensitivity: {
-      description: "L2 sensitivity of the embedding function. Set to a number for explicit control, or 'auto' for lookup/default.",
+      description: "L2 sensitivity: the largest distance between any two embeddings of the model. 'auto' uses the lookup table, else 2.0, which is only valid for normalized embeddings.",
       type: "number | 'auto'",
       default: "'auto'",
     },
@@ -153,11 +163,11 @@ await embed({ model: privateModel, value: 'record 2' }); // 8.0 remaining
   }}
 />
 
-The second argument to `dpEmbeddingMiddleware()` is an optional `PrivacyBudget` instance. When provided, `budget.consume(epsilon)` is called before each embed operation.
+The second argument to `dpEmbeddingMiddleware()` is an optional `PrivacyBudget` instance. When provided, every batch is charged before the model runs, with epsilon for each text in it: `budget.consume(epsilon * values.length)`. With the `'block'` policy, a batch that does not fit in the remaining budget is refused as a whole.
 
 ## Privacy Budget
 
-Sequential composition states that total privacy loss is the sum of per-query epsilons. The privacy budget tracker enforces an upper bound on cumulative epsilon across operations.
+Sequential composition states that total privacy loss is the sum of per-query epsilons. The privacy budget tracker adds up epsilon across operations and, with the `'block'` policy, enforces an upper bound. It does not track delta, which adds up the same way: n texts at delta cost n times delta.
 
 ### createPrivacyBudget()
 
@@ -213,7 +223,7 @@ await budget.destroy();
 <TypeTable
   type={{
     'consume(epsilon)': {
-      description: 'Consume epsilon from the budget. Throws PrivacyBudgetExhaustedError if policy is block and budget is exceeded.',
+      description: 'Consume epsilon from the budget. With the block policy, throws PrivacyBudgetExhaustedError if the total would reach maxEpsilon; the failed charge is rolled back.',
       type: '(epsilon: number) => void',
     },
     'remaining()': {
@@ -267,14 +277,14 @@ const budget = await createPrivacyBudget({
   onExhausted: 'block',
 });
 
-budget.consume(5.0);
+budget.consume(4.5);
 
 try {
-  budget.consume(1.0); // Throws!
+  budget.consume(0.5); // Throws: the total would reach maxEpsilon
 } catch (error) {
   if (error instanceof PrivacyBudgetExhaustedError) {
     console.log(error.maxEpsilon);      // 5.0
-    console.log(error.consumedEpsilon); // 5.0 (the failed consume is rolled back)
+    console.log(budget.consumed());     // 4.5 (the failed consume is rolled back)
     // Handle: reset budget, switch to non-DP mode, or show UI notification
   }
 }
@@ -309,7 +319,7 @@ When `persistKey` is omitted, the budget is tracked in memory only and resets on
 
 ## Sensitivity Calibration
 
-Sensitivity is the maximum change in embedding output (L2 norm) when a single input changes. It determines how much noise is needed for a given epsilon.
+Sensitivity is the maximum change in embedding output (L2 norm) when the input text is replaced by any other. It determines how much noise is needed for a given epsilon.
 
 ### Lookup Table
 
@@ -343,6 +353,8 @@ const sensitivity2 = await calibrateSensitivity(model, [
 ]);
 ```
 
+The result is an estimate, not a bound: texts outside the sample can be further apart, and for those the stated epsilon does not hold. Prefer a model with normalized embeddings, or an embedding you normalize yourself, where 2.0 is exact.
+
 `calibrateSensitivity()` embeds a diverse set of texts (10 built-in samples or custom ones), computes all pairwise L2 distances, and returns the maximum distance with a 10% safety margin. If all embeddings are unit-normalized, it short-circuits and returns 2.0.
 
 ### Auto Sensitivity in Middleware
@@ -351,7 +363,7 @@ When `sensitivity` is set to `'auto'` (the default), `dpEmbeddingMiddleware` res
 
 1. **Explicit `modelId`** in config -- looked up in the known sensitivities table
 2. **Wrapped model's `modelId`** -- looked up in the known sensitivities table
-3. **Default 2.0** -- safe upper bound for normalized embeddings
+3. **Default 2.0** -- exact upper bound for normalized embeddings, not valid for others
 
 ```ts
 // Auto-detect from the wrapped model's ID
@@ -409,7 +421,12 @@ const middleware = dpClassificationMiddleware({
 });
 ```
 
-When the randomized response flips a label, the `score` is set to `1 / labels.length` (uniform prior) and `allScores` is cleared to prevent leaking the original distribution. When the label is preserved, scores remain unchanged.
+Every result has the same form whether or not its label was changed:
+
+- `label` -- the released label.
+- `score` -- the probability that a label is kept, `e^epsilon / (e^epsilon + k - 1)`. It is the same constant for every result and says nothing about the model's confidence in this one.
+
+The model's own `score` and `allScores` are not returned. They are computed from the input without noise, so they would reveal both the prediction and whether it was changed. If the model returns a label that is not in `labels`, a random label from `labels` is released.
 
 ### DPClassificationConfig
 
@@ -434,37 +451,34 @@ Choosing epsilon is a tradeoff between privacy and utility. Here is a practical 
 
 ### Epsilon Ranges
 
-| Epsilon | Privacy Level | Noise Impact | Use Case |
-|---------|--------------|-------------|----------|
-| 0.1 - 0.5 | Strong | High noise, significant recall loss | Highly sensitive data (medical, legal) |
-| 1.0 - 3.0 | Moderate | Moderate noise, less than 15% recall degradation | General privacy-sensitive applications |
-| 3.0 - 10.0 | Weak | Low noise, minimal recall impact | Compliance or audit requirements |
+Noise for a normalized 384-dimensional embedding (length 1, sensitivity 2.0, delta 1e-5) with the Gaussian mechanism:
 
-### Epsilon vs Recall Tradeoff
+| Epsilon | Factor e^epsilon | Sigma per component | Typical length of the noise vector |
+|---------|------------------|---------------------|------------------------------------|
+| 0.5 | 1.6 | 19.4 | 380 |
+| 1.0 | 2.7 | 9.7 | 190 |
+| 3.0 | 20 | 3.2 | 63 |
+| 10.0 | 22,000 | 1.0 | 20 |
 
-At **epsilon 1.0** with Gaussian mechanism and 384-dimensional embeddings:
-- Sigma is approximately 0.1 for normalized embeddings (sensitivity=2.0, delta=1e-5)
-- Top-10 recall typically drops less than 10%
-- Cosine similarity ordering is largely preserved for well-separated clusters
+The embedding itself has length 1, so across this whole range the noise is much larger than the signal, and the similarity between any two released vectors is mostly random. This is the cost of a guarantee that covers **any** two input texts.
 
-At **epsilon 0.5**, noise doubles and recall may drop 15-25%. At **epsilon 3.0**, noise is minimal and recall loss is typically under 5%.
-
-<Callout type="tip" title="Start with epsilon=1.0">
-  A good starting point is epsilon=1.0 with the Gaussian mechanism. Measure your search recall on a test set,
-  then adjust: decrease epsilon if privacy is paramount, increase if utility is too degraded.
+<Callout type="warn" title="Measure retrieval quality first">
+  Measure search quality on a test set from your own data before using private embeddings for retrieval.
+  If it is too low at an epsilon you can accept, keep the embeddings private by other means: redact the
+  text before embedding and encrypt stored metadata and exported snapshots.
 </Callout>
 
 ### Delta Guidelines
 
-Delta represents the probability that the (epsilon, delta)-DP guarantee fails. Standard practice:
+Delta is the additive slack of the (epsilon, delta)-DP guarantee: the part of the output probability that the factor e^epsilon does not bound. Standard practice:
 
-- Set delta < 1/n where n is the number of records in your dataset
-- The default `1e-5` is suitable for datasets up to ~100,000 records
-- For larger datasets, consider `1e-7` or smaller
+- Set delta well below 1/n, where n is the number of records in your dataset
+- The default `1e-5` suits datasets well below 100,000 records
+- For larger datasets, use `1e-7` or smaller
 
 ## Composing with Other Middleware
 
-For maximum privacy, compose PII redaction (deterministic, on input text) with DP noise (probabilistic, on output vectors):
+Compose PII redaction (deterministic, on input text) with DP noise (probabilistic, on output vectors):
 
 ```ts {7-10}
 import {
@@ -477,7 +491,7 @@ import {
 const secureModel = wrapEmbeddingModel({
   model: baseModel,
   middleware: composeEmbeddingMiddleware([
-    piiRedactionMiddleware({ patterns: ['email', 'phone', 'ssn'] }),
+    piiRedactionMiddleware({ emails: true, phones: true, ssn: true }),
     dpEmbeddingMiddleware({ epsilon: 1.0 }),
   ]),
 });
@@ -518,7 +532,7 @@ const budget = await createPrivacyBudget({
 const secureModel = wrapEmbeddingModel({
   model: transformers.embedding('Xenova/bge-small-en-v1.5'),
   middleware: composeEmbeddingMiddleware([
-    piiRedactionMiddleware({ patterns: ['email', 'phone', 'ssn'] }),
+    piiRedactionMiddleware({ emails: true, phones: true, ssn: true }),
     dpEmbeddingMiddleware({ epsilon: 1.0, mechanism: 'gaussian' }, budget),
   ]),
 });
@@ -541,7 +555,7 @@ console.log(`Budget remaining: ${budget.remaining()}`); // 49.0
 
 ### PrivacyBudgetExhaustedError
 
-Thrown when a budget with `onExhausted: 'block'` is exceeded:
+Thrown when a charge would bring a budget with `onExhausted: 'block'` to or past its maximum:
 
 ```ts
 import { PrivacyBudgetExhaustedError } from '@localmode/core';
@@ -576,7 +590,7 @@ The failed `consume()` call is rolled back -- `consumedEpsilon` reflects the sta
 | `getSensitivity` | `(modelId?: string) => number` | Look up model sensitivity (returns 2.0 for unknown models) |
 | `calibrateSensitivity` | `(model: EmbeddingModel, samples?: string[]) => Promise<number>` | Estimate sensitivity empirically from sample embeddings |
 | `computeGaussianSigma` | `(sensitivity: number, epsilon: number, delta: number) => number` | Compute Gaussian noise sigma from DP parameters |
-| `computeLaplacianScale` | `(sensitivity: number, epsilon: number) => number` | Compute Laplacian noise scale from DP parameters |
+| `computeLaplacianScale` | `(sensitivity: number, epsilon: number, dimensions?: number) => number` | Compute Laplacian noise scale from an L2 sensitivity and the vector size. Without `dimensions`, `sensitivity` is taken as an L1 bound |
 
 ### Types
 

@@ -16,7 +16,7 @@ Middleware lets you extend and modify the behavior of embedding models and vecto
 | Kind | Wrap with | Built-in middleware |
 | --- | --- | --- |
 | Embedding model middleware | `wrapEmbeddingModel({ model, middleware })` | `retryMiddleware`, `rateLimitMiddleware`, `piiRedactionMiddleware`, `dpEmbeddingMiddleware` |
-| VectorDB middleware | `wrapVectorDB({ db, middleware })` | `cachingMiddleware`, `loggingMiddleware`, `validationMiddleware`, `encryptionMiddleware` |
+| VectorDB middleware | `wrapVectorDB({ db, middleware })` | `cachingMiddleware`, `loggingMiddleware`, `validationMiddleware`, `encryptionMiddleware`, `piiRedactionVectorDBMiddleware` |
 
 <Callout type="info" title="See it in action">
   Try the [PII Redactor block](https://localmode.ai/blocks/privacy/pii-redactor) for a working demo of these APIs.
@@ -277,7 +277,7 @@ const r2 = await db.search(queryVector, { k: 5 });
   }}
 />
 
-The search cache key covers the full query vector plus `k`, `filter`, `threshold`, and `includeVectors`, so different searches never share an entry. The cache only sees writes made through the wrapped database; writes made directly on the unwrapped instance are not observed.
+The search cache key covers the full query vector plus `k`, `filter`, `threshold`, and `includeVectors`, so different searches never share an entry. Databases from `collection()` share the cache but never each other's entries, and a write in one collection invalidates all of them. The cache only sees writes made through the wrapped database; writes made directly on the unwrapped instance are not observed.
 
 <Callout type="info">
   To cache embeddings or LLM responses instead of vector searches, see [Semantic Cache](/docs/core/semantic-cache).
@@ -337,7 +337,7 @@ const db = wrapVectorDB({
 
 <Accordion title="Validation Middleware">
 
-Reject malformed documents before they are stored:
+Reject malformed documents before `add()`, `addMany()`, `update()`, or `import()` stores them. If one document of an import is rejected, nothing is imported:
 
 ```ts
 import { wrapVectorDB, validationMiddleware } from '@localmode/core';
@@ -379,7 +379,7 @@ const db = wrapVectorDB({
       default: '102400 (100KB)',
     },
     customValidator: {
-      description: 'Return true to accept, or a string error message to reject',
+      description: 'Return true to accept, or a string error message to reject. On update() it receives the stored document with the changes applied',
       type: '(document: Document) => boolean | string',
     },
   }}
@@ -412,7 +412,26 @@ const db = wrapVectorDB({
   Store the key securely: if it is lost, encrypted metadata cannot be decrypted.
 </Callout>
 
-See [Security](/docs/core/security) for key derivation and the full option list.
+It covers `add()`, `addMany()`, `update()`, `import()`, and databases from `collection()`. `export()` returns ciphertext, which `import()` accepts back without encrypting it again.
+
+See [Security](/docs/core/security#encrypting-stored-documents) for key derivation, the full option list, and how to encrypt records that were stored in plaintext.
+
+</Accordion>
+
+<Accordion title="PII Redaction Middleware for Stored Documents">
+
+Redact sensitive information in metadata before it is stored, including strings inside nested objects and arrays. It takes the same options as `piiRedactionMiddleware`:
+
+```ts
+import { wrapVectorDB, piiRedactionVectorDBMiddleware } from '@localmode/core';
+
+const db = wrapVectorDB({
+  db: baseDB,
+  middleware: piiRedactionVectorDBMiddleware({ emails: true, phones: true }),
+});
+```
+
+Put it before `encryptionMiddleware` when you use both: encrypted values cannot be redacted.
 
 </Accordion>
 
@@ -424,7 +443,7 @@ Every hook is optional:
 
 ```typescript
 interface VectorDBMiddleware {
-  beforeAdd?: (document: Document) => Document | Promise<Document>;
+  beforeAdd?: (document: Document) => Document | Promise<Document>; // add(), addMany()
   afterAdd?: (document: Document) => void | Promise<void>;
   wrapGet?: (options: {
     doGet: () => Promise<Document | null>;
@@ -443,14 +462,30 @@ interface VectorDBMiddleware {
     options: SearchOptions;
   }) => Promise<SearchResult[]>;
   afterSearch?: (results: SearchResult[]) => SearchResult[] | Promise<SearchResult[]>;
+  beforeUpdate?: (
+    updates: Partial<Omit<Document, 'id'>>,
+    context: { id: string; getDocument: () => Promise<Document | null> }
+  ) => Partial<Omit<Document, 'id'>> | Promise<Partial<Omit<Document, 'id'>>>;
   afterUpdate?: (id: string) => void | Promise<void>;
   afterDeleteWhere?: (deletedCount: number) => void | Promise<void>;
+  beforeImport?: (document: ImportedDocument) => ImportedDocument | Promise<ImportedDocument>;
   afterImport?: () => void | Promise<void>;
   beforeClear?: () => boolean | Promise<boolean>; // false cancels
   afterClear?: () => void | Promise<void>;
   onError?: (error: Error, operation: string) => boolean | void | Promise<boolean | void>;
+  forCollection?: (name: string) => VectorDBMiddleware;
 }
 ```
+
+A document can be written in three ways, and each has its own hook. A middleware that changes or checks what is stored needs all three:
+
+| Hook | Runs for | Receives |
+| --- | --- | --- |
+| `beforeAdd` | `add()`, `addMany()` (and `ingest()`, `importFrom()`, which call them) | The complete document |
+| `beforeUpdate` | `update()` | Only the changed fields. `context.getDocument()` reads the stored document |
+| `beforeImport` | `import()`, for every document of every collection in the payload, before anything is written | The document as exported. `vector` is missing if the export left vectors out, and metadata is ciphertext if the export came from an encrypted database |
+
+Databases from `collection()` run the same middleware as the database they come from. A middleware that keeps state by document ID or query, such as a cache, must keep collections apart: implement `forCollection(name)` to return the middleware to use there.
 
 `wrapSearch` and `wrapGet` wrap the operation itself: call `doSearch()` / `doGet()` to run it (through any inner middleware), or return a value without calling it to answer from elsewhere, such as a cache. For a search the order is `beforeSearch` → `wrapSearch` → `afterSearch`; for a get it is `wrapGet` → `afterGet`. `afterUpdate`, `afterDeleteWhere`, and `afterImport` fire after `update()`, `deleteWhere()`, and `import()` complete, which is where a middleware that keeps derived state (like the caching middleware) invalidates it.
 

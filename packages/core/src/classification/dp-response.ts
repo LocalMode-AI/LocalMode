@@ -1,12 +1,12 @@
 /**
  * Differential Privacy for Classification (Randomized Response)
  *
- * Implements the randomized response mechanism for providing differential
- * privacy guarantees on classification outputs.
+ * Implements k-ary randomized response over classification labels.
  *
  * Given the true label, with probability p = e^epsilon / (e^epsilon + k - 1)
  * we return the true label, otherwise we return a uniformly random label
- * from the remaining k-1 labels.
+ * from the remaining k-1 labels. The probability of any one output then
+ * changes by at most a factor e^epsilon when the true label changes.
  *
  * @packageDocumentation
  */
@@ -24,10 +24,16 @@ import type { DPClassificationConfig } from '../security/dp-types.js';
  * With probability p = e^epsilon / (e^epsilon + k - 1), returns the true label.
  * Otherwise, returns a uniformly random label from the other k-1 labels.
  *
- * This provides epsilon-differential privacy for the classification output.
+ * The returned label is epsilon-differentially private with respect to the true
+ * label. That covers this label alone: a score, or anything else derived from
+ * the same input, released next to it is not covered, and answering for the
+ * same input n times costs n * epsilon.
+ *
+ * A true label that is not in `allLabels` is replaced with a uniformly random
+ * label from `allLabels`, so the output never leaves the declared set.
  *
  * @param trueLabel - The actual classification label
- * @param allLabels - All possible labels (must include trueLabel)
+ * @param allLabels - All possible labels (duplicates are ignored)
  * @param epsilon - Privacy parameter (higher = less randomization)
  * @returns The (possibly randomized) label
  *
@@ -51,20 +57,24 @@ export function randomizedResponse(
     throw new Error('allLabels must not be empty');
   }
 
-  if (epsilon <= 0) {
+  if (!(epsilon > 0)) {
     throw new Error('Epsilon must be positive');
   }
 
-  const k = allLabels.length;
+  const labels = [...new Set(allLabels)];
+  const k = labels.length;
 
   // If only one label, must return it
   if (k === 1) {
-    return allLabels[0];
+    return labels[0];
+  }
+
+  if (!labels.includes(trueLabel)) {
+    return labels[secureIndex(k)];
   }
 
   // Probability of returning the true label
-  const eEpsilon = Math.exp(epsilon);
-  const pTrue = eEpsilon / (eEpsilon + k - 1);
+  const pTrue = 1 / (1 + (k - 1) * Math.exp(-epsilon));
 
   // Generate a cryptographically secure random number in [0, 1)
   const buffer = new Uint32Array(1);
@@ -77,18 +87,15 @@ export function randomizedResponse(
   }
 
   // Return a uniformly random label from the other labels
-  const otherLabels = allLabels.filter((l) => l !== trueLabel);
-  if (otherLabels.length === 0) {
-    // trueLabel not in allLabels — return random from all
-    const idx = Math.floor(rand * allLabels.length) % allLabels.length;
-    return allLabels[idx];
-  }
+  const otherLabels = labels.filter((l) => l !== trueLabel);
+  return otherLabels[secureIndex(otherLabels.length)];
+}
 
-  // Pick uniformly from other labels using crypto random
-  const buffer2 = new Uint32Array(1);
-  crypto.getRandomValues(buffer2);
-  const idx = buffer2[0] % otherLabels.length;
-  return otherLabels[idx];
+/** Cryptographically secure random index in [0, length). */
+function secureIndex(length: number): number {
+  const buffer = new Uint32Array(1);
+  crypto.getRandomValues(buffer);
+  return buffer[0] % length;
 }
 
 // ============================================================================
@@ -98,8 +105,16 @@ export function randomizedResponse(
 /**
  * Create a classification model middleware that applies randomized response.
  *
- * Each classification result's label is independently subjected to randomized
- * response, providing epsilon-differential privacy for the classification output.
+ * Each result's label goes through {@link randomizedResponse} independently, and
+ * the result is reduced to `{ label, score }`. The model's own scores are
+ * dropped: they would show whether the label was changed. `score` is the
+ * probability with which the mechanism keeps the model's label,
+ * e^epsilon / (e^epsilon + k - 1). It is the same for every result and says
+ * nothing about the individual input.
+ *
+ * Each returned label is epsilon-differentially private with respect to the
+ * text it was computed from. Classifying the same text n times costs
+ * n * epsilon. `usage` is passed through and reflects the size of the input.
  *
  * @param config - Differential privacy classification configuration
  * @returns Classification model middleware
@@ -121,13 +136,17 @@ export function dpClassificationMiddleware(
 ): ClassificationModelMiddleware {
   const { epsilon, labels } = config;
 
-  if (epsilon <= 0) {
+  if (!(epsilon > 0)) {
     throw new Error('Epsilon must be positive');
   }
 
   if (labels.length === 0) {
     throw new Error('Labels must not be empty');
   }
+
+  // Public constant: depends on epsilon and the label count, never on the input
+  const k = new Set(labels).size;
+  const keepProbability = 1 / (1 + (k - 1) * Math.exp(-epsilon));
 
   return {
     wrapClassify: async <T>({
@@ -150,23 +169,11 @@ export function dpClassificationMiddleware(
         usage: unknown;
       };
 
-      // Apply randomized response to each result's label
-      const randomizedResults = typedResult.results.map((item) => {
-        const newLabel = randomizedResponse(item.label, labels, epsilon);
-
-        // If label changed, adjust scores to reflect the randomized label
-        if (newLabel !== item.label) {
-          return {
-            ...item,
-            label: newLabel,
-            // Score is not meaningful after randomization, set to indicate uncertainty
-            score: 1 / labels.length,
-            allScores: undefined,
-          };
-        }
-
-        return item;
-      });
+      // Build each result from scratch so no field of the original survives
+      const randomizedResults = typedResult.results.map((item) => ({
+        label: randomizedResponse(item.label, labels, epsilon),
+        score: keepProbability,
+      }));
 
       return {
         ...typedResult,

@@ -26,6 +26,7 @@ const eslintConfig = defineConfig([
     'src/lib/block-source.generated.ts',
     // Emitted by scripts/build-current-release-providers.ts; never hand-edited.
     'src/lib/bench/current-releases/*.generated.js',
+    'src/lib/bench/arm-releases/*.generated.js',
   ]),
 ]);
 

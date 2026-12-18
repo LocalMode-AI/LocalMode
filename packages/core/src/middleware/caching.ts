@@ -127,6 +127,9 @@ export function cachingMiddleware(options: CachingMiddlewareOptions = {}): Vecto
   const searchCache = new LRUCache<string, SearchResult[]>(maxSearchResults, ttlMs);
   const documentCache = new LRUCache<string, Document>(maxEmbeddings, ttlMs);
 
+  // Key prefixes in use: one for the wrapped database, one per collection.
+  const scopes = new Set<string>();
+
   const invalidateAll = (): void => {
     searchCache.clear();
     documentCache.clear();
@@ -134,53 +137,65 @@ export function cachingMiddleware(options: CachingMiddlewareOptions = {}): Vecto
 
   const invalidateDocument = (id: string): void => {
     // Any change can alter search results, so the search cache always goes.
+    // Document IDs are unique across collections in storage, so a write in one
+    // collection can displace the document another one has cached.
     searchCache.clear();
-    documentCache.delete(id);
+    for (const scope of scopes) {
+      documentCache.delete(`${scope}${id}`);
+    }
   };
 
-  return {
-    // Answer repeated searches from the cache
-    wrapSearch: async ({ doSearch, query, options: searchOptions }) => {
-      if (!cacheSearchResults) {
-        return doSearch();
-      }
+  const createScope = (scope: string): VectorDBMiddleware => {
+    scopes.add(scope);
+    return {
+      // Answer repeated searches from the cache
+      wrapSearch: async ({ doSearch, query, options: searchOptions }) => {
+        if (!cacheSearchResults) {
+          return doSearch();
+        }
 
-      const key = createSearchCacheKey(query, searchOptions);
-      const cached = searchCache.get(key);
-      if (cached) {
-        return copyResults(cached);
-      }
+        const key = `${scope}${createSearchCacheKey(query, searchOptions)}`;
+        const cached = searchCache.get(key);
+        if (cached) {
+          return copyResults(cached);
+        }
 
-      const results = await doSearch();
-      searchCache.set(key, copyResults(results));
-      return results;
-    },
+        const results = await doSearch();
+        searchCache.set(key, copyResults(results));
+        return results;
+      },
 
-    // Answer repeated gets from the cache
-    wrapGet: async ({ doGet, id }) => {
-      if (!cacheDocuments) {
-        return doGet();
-      }
+      // Answer repeated gets from the cache
+      wrapGet: async ({ doGet, id }) => {
+        if (!cacheDocuments) {
+          return doGet();
+        }
 
-      const cached = documentCache.get(id);
-      if (cached) {
-        return { ...cached };
-      }
+        const key = `${scope}${id}`;
+        const cached = documentCache.get(key);
+        if (cached) {
+          return { ...cached };
+        }
 
-      const doc = await doGet();
-      if (doc) {
-        documentCache.set(id, { ...doc });
-      }
-      return doc;
-    },
+        const doc = await doGet();
+        if (doc) {
+          documentCache.set(key, { ...doc });
+        }
+        return doc;
+      },
 
-    afterAdd: async (doc: Document) => invalidateDocument(doc.id),
-    afterUpdate: async (id: string) => invalidateDocument(id),
-    afterDelete: async (id: string) => invalidateDocument(id),
-    afterDeleteWhere: async () => invalidateAll(),
-    afterImport: async () => invalidateAll(),
-    afterClear: async () => invalidateAll(),
+      afterAdd: async (doc: Document) => invalidateDocument(doc.id),
+      afterUpdate: async (id: string) => invalidateDocument(id),
+      afterDelete: async (id: string) => invalidateDocument(id),
+      afterDeleteWhere: async () => invalidateAll(),
+      afterImport: async () => invalidateAll(),
+      afterClear: async () => invalidateAll(),
+
+      forCollection: (name: string) => createScope(`${JSON.stringify(name)}:`),
+    };
   };
+
+  return createScope(':');
 }
 
 /**

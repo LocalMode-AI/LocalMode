@@ -212,4 +212,5 @@ await generateText({
 - **`topP` is silently ignored.** Chrome's Prompt API does not accept it. The first call with `topP` set logs a one-time `console.warn`; gate this with `providerOptions.chromeAI.warnOnUnsupported`.
 - **`stopSequences` is post-processed.** Chrome's API has no stop-token field, so the result text is truncated at the first stop sequence client-side.
 - **`maxTokens` is informational.** Chrome controls the real cap via the model's input quota (`session.inputQuota`).
-- **Sessions are cached.** `ChromeAILanguageModel` reuses one session per `{ systemPrompt, messages, temperature, topK }` cache key. Changing any of those between calls destroys the previous session before creating a new one.
+- **Calls are independent.** A call sees the system prompt, the `messages` it was given and its own prompt, never an earlier call's prompt or answer. Pass `messages` to continue a conversation.
+- **One clean session is kept.** `ChromeAILanguageModel` keeps one unused session for the current `{ systemPrompt, messages, temperature, topK }` and runs each call on a `clone()` of it, destroyed when the call ends (a newly created session where `clone()` is missing). Changing any of those between calls replaces the kept session. A call never starts a model download to get its own session.

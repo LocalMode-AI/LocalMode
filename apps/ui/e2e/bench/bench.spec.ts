@@ -188,7 +188,7 @@ test.describe('bench shell (zero model bytes)', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: /localmode bench methodology/i }),
     ).toBeVisible();
-    await expect(page.getByText('localmode-bench/5').first()).toBeVisible();
+    await expect(page.getByText('localmode-bench/6').first()).toBeVisible();
     for (const section of ['Metric definitions', 'Run policy', 'Statistics', 'Submission integrity']) {
       await expect(page.getByRole('heading', { name: section })).toBeVisible();
     }
@@ -716,7 +716,7 @@ test.describe('bench real run (WASM lanes)', () => {
         decodeCharsPerSec?: { median: number };
       }>;
     };
-    expect(exported.protocol).toBe('localmode-bench/5');
+    expect(exported.protocol).toBe('localmode-bench/6');
     expect(exported.digest).toMatch(/^[0-9a-f]{64}$/);
     // The dataset row carries a 12-hex SHA-256 prefix of the participant id, never the id.
     expect(exported.environment.userReportedDevice).toMatch(/^prolific:[0-9a-f]{12}$/);
@@ -904,7 +904,7 @@ test.describe('bench real run (WASM lanes)', () => {
       cells: Array<{ cellId: string; status: string; memory?: { postRun?: number } }>;
     };
     expect(partial.partial).toBe(true);
-    expect(partial.protocol).toBe('localmode-bench/5');
+    expect(partial.protocol).toBe('localmode-bench/6');
     expect(partial.suite).toBe('quick');
     expect(partial.harness.version).toBe(BENCH_PACKAGE_VERSION);
     // The environment landed before the first cell, so a crash during the first
@@ -2126,7 +2126,7 @@ test.describe('control run: reversed and fixed runtime order, WASM lane at runti
 
     expect(run.harness.control).toEqual({ kind: 'fixed-order', runtimeOrder: PROTOCOL_ORDER });
     expect(run.harness.series).toBeUndefined();
-    expect(run.protocol).toBe('localmode-bench/5');
+    expect(run.protocol).toBe('localmode-bench/6');
     expect(run.digest).toMatch(/^[0-9a-f]{64}$/);
     expect(run.nonce).toBeUndefined();
     // Every quick cell is present exactly once, in the protocol runtime order (catalog order within a runtime).
@@ -2142,10 +2142,16 @@ test.describe('control run: reversed and fixed runtime order, WASM lane at runti
     expect(run.cells.find((c) => c.cellId === 'wllama/smollm2-135m/chat-pp128-tg128')?.status).toBe('ok');
     expect(run.cells.find((c) => c.cellId === 'transformers-wasm/bge-small-en/embed-single')?.status).toBe('ok');
     expect(run.cells.find((c) => c.cellId === 'wllama-webgpu/smollm2-135m/chat-pp128-tg128')?.status).toBe('skipped');
-    // The llama.cpp lane records the build wllama picked here: memory64 (Chromium has JSPI and Memory64).
+    // The llama.cpp lane records the build wllama picked here: main (Chromium has JSPI and relaxed SIMD),
+    // and the wllama release and llama.cpp build that ran it.
     const llamaCells = run.cells.filter((c) => c.runtimeId === 'wllama' && c.status === 'ok');
     expect(llamaCells.length).toBeGreaterThan(0);
-    for (const cell of llamaCells) expect(cell.runtimeConfig?.wllamaBuild, cell.cellId).toBe('memory64');
+    for (const cell of llamaCells) {
+      expect(cell.runtimeConfig?.wllamaBuild, cell.cellId).toBe('main');
+      expect(cell.runtimeConfig?.wllamaVersion, cell.cellId).toBe('4.1.0');
+      expect(cell.runtimeConfig?.libllamaVersion, cell.cellId).toBe('b13358-08c00f2');
+      expect(cell.runtimeConfig?.rpc_workers_used, cell.cellId).toBe(0);
+    }
     // The WASM lane runs at the protocol's configuration: the provider's fp32
     // embedding files and ONNX Runtime's own thread count, min(4, ceil(cores / 2))
     // on this cross-origin-isolated page, read back from the runtime env.
@@ -2216,7 +2222,7 @@ test.describe('control run: reversed and fixed runtime order, WASM lane at runti
       runtimeOrder: PROTOCOL_ORDER,
       wasmLane: { dtype: 'q8', numThreads: cores, simd: true },
     });
-    expect(run.protocol).toBe('localmode-bench/5');
+    expect(run.protocol).toBe('localmode-bench/6');
     expect(run.digest).toMatch(/^[0-9a-f]{64}$/);
     expect(run.nonce).toBeUndefined();
     // Protocol runtime order, every cell once.
@@ -2291,7 +2297,7 @@ test.describe('control run: reversed and fixed runtime order, WASM lane at runti
       const [run] = (await Promise.all(downloads)) as Array<ExportedRun & { protocol?: string; nonce?: string; digest?: string }>;
 
       expect(run.harness.control).toEqual({ kind: spec.kind, runtimeOrder: PROTOCOL_ORDER, wasmLane: spec.wasmLane(cores) });
-      expect(run.protocol).toBe('localmode-bench/5');
+      expect(run.protocol).toBe('localmode-bench/6');
       expect(run.digest).toMatch(/^[0-9a-f]{64}$/);
       expect(run.nonce).toBeUndefined();
       const ids = run.cells.map((c) => c.cellId);
@@ -2370,7 +2376,7 @@ test.describe('control run: reversed and fixed runtime order, WASM lane at runti
     const [run] = (await Promise.all(downloads)) as Array<ExportedRun & { protocol?: string; nonce?: string; digest?: string }>;
 
     expect(run.harness.control).toEqual({ kind: 'wllama-compat', runtimeOrder: PROTOCOL_ORDER, wllamaBuild: 'compat' });
-    expect(run.protocol).toBe('localmode-bench/5');
+    expect(run.protocol).toBe('localmode-bench/6');
     expect(run.digest).toMatch(/^[0-9a-f]{64}$/);
     expect(run.nonce).toBeUndefined();
     const ranks = run.cells.map((c) => PROTOCOL_ORDER.indexOf(c.runtimeId));
@@ -2388,8 +2394,8 @@ test.describe('control run: reversed and fixed runtime order, WASM lane at runti
       n_ctx: 2048,
       wllamaBuild: 'compat',
     });
-    // The worker started on @wllama/wllama-compat, and never on the memory64 binary.
-    expect(wllamaAssets.some((u) => u.includes('/@wllama/wllama-compat@3.5.1/wasm/wllama.wasm')), wllamaAssets.join('\n')).toBe(true);
+    // The worker started on @wllama/wllama-compat, and never on the main binary.
+    expect(wllamaAssets.some((u) => u.includes('/@wllama/wllama-compat@4.1.0/wasm/wllama.wasm')), wllamaAssets.join('\n')).toBe(true);
     expect(wllamaAssets.filter((u) => u.includes('/@wllama/wllama@'))).toEqual([]);
     // Every other lane is the protocol's: the WASM lane at its protocol configuration.
     const cores = await page.evaluate(() => navigator.hardwareConcurrency);
@@ -2463,7 +2469,7 @@ test.describe('control run: reversed and fixed runtime order, WASM lane at runti
     for (const run of [first, second] as Array<ExportedRun & { protocol?: string; nonce?: string; digest?: string }>) {
       expect(run.harness.control).toEqual({ kind: 'order-reversed', runtimeOrder: REVERSED });
       expect(run.harness.series).toMatchObject({ count: 2 });
-      expect(run.protocol).toBe('localmode-bench/5');
+      expect(run.protocol).toBe('localmode-bench/6');
       expect(run.digest).toMatch(/^[0-9a-f]{64}$/);
       // Never uploaded, so it never fetched an upload token.
       expect(run.nonce).toBeUndefined();
@@ -2830,7 +2836,7 @@ test.describe('control run: current releases, ONNX Runtime operator profile, lla
     expect(run.cells.find((c) => c.cellId === 'wllama/smollm2-135m/chat-pp128-tg128')?.status).toBe('ok');
     // The page fetched the current wllama release and the ONNX Runtime Web build Transformers.js 4.3.1 ships.
     expect(assets.some((u) => u.includes('/@wllama/wllama@3.8.1/')), assets.join('\n')).toBe(true);
-    expect(assets.filter((u) => u.includes('/@wllama/wllama@3.5.1/'))).toEqual([]);
+    expect(assets.filter((u) => u.includes('/@wllama/wllama@4.1.0/'))).toEqual([]);
     expect(assets.some((u) => u.includes(`/onnxruntime-web@${versions['onnxruntime-web']}/`)), assets.join('\n')).toBe(true);
     expect(benchApi).toEqual([]);
     expect(consoleErrors).toEqual([]);

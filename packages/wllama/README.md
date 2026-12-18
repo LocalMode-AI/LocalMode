@@ -349,7 +349,7 @@ const model = wllama.languageModel('my-repo/my-vlm-GGUF:model.gguf', {
 });
 ```
 
-To use a vision model for text only, pass `vision: false`. The language model then loads alone: no projector download (557 MB for Gemma 4 E2B), no projector memory (a 3.46 GB GGUF plus its projector does not fit on the CPU under the 4 GiB link-time memory cap of wllama's memory64 build (the compatibility build for browsers without JSPI or Memory64, such as Safari, is 32-bit)), and wllama's model cache stays enabled (it is switched off for multi-file sources, which otherwise re-downloads the weights on every load). `supportsVision` reports false and image parts are rejected.
+To use a vision model for text only, pass `vision: false`. The language model then loads alone: no projector download (557 MB for Gemma 4 E2B), no projector memory (both of wllama's builds use 32-bit memory, so one wasm instance holds at most 4 GiB, and a 3.46 GB GGUF plus its projector did not fit on the CPU in one), and wllama's model cache stays enabled (it is switched off for multi-file sources, which otherwise re-downloads the weights on every load). `supportsVision` reports false and image parts are rejected.
 
 ```typescript
 const textOnly = wllama.languageModel('Gemma-4-E2B-IT-Q4_K_M', { vision: false });
@@ -381,7 +381,7 @@ const { text } = await generateText({
 
 ## WebGPU Acceleration
 
-wllama 3.5 offloads every transformer layer to WebGPU **by default** whenever
+wllama offloads every transformer layer to WebGPU **by default** whenever
 the browser exposes `navigator.gpu`; a page that never mentions WebGPU is
 already running llama.cpp's WebGPU backend on a WebGPU-capable browser. The
 settings decide, and the model reports what llama.cpp actually did:
@@ -421,7 +421,7 @@ const embedModel = wllama.embedding('nomic-embed-text-v1.5-Q4_K_M', {
 
 ## Jinja Chat Templates
 
-wllama v3 uses the model's built-in Jinja chat template for accurate prompt formatting. This is enabled by default (`useJinja: true`). If a model's template causes errors, wllama automatically falls back to raw completion mode.
+wllama uses the model's built-in Jinja chat template for accurate prompt formatting. This is enabled by default (`useJinja: true`). If a model's template causes errors, wllama automatically falls back to raw completion mode.
 
 ```typescript
 const model = wllama.languageModel('Llama-3.2-1B-Instruct-Q4_K_M', {
@@ -657,19 +657,34 @@ Cross-Origin-Embedder-Policy: require-corp
 
 Without these headers, wllama falls back to single-threaded mode automatically.
 
+### Thread count
+
+On a cross-origin-isolated page every model (language, embedding and reranker) loads with half the logical processors the browser reports, `floor(navigator.hardwareConcurrency / 2)` and at least 1, which is also wllama's own default; without isolation it loads with 1 thread. `hardwareConcurrency` counts every logical processor, including the second hardware thread of an SMT core and the efficiency cores of a hybrid CPU, and a llama.cpp thread pool over all of them runs slower and less steadily than one over half. `defaultThreadCount()` returns the value the provider uses. Pass `numThreads` on the provider or on a model to choose another count; the thread pool is sized when the model loads and cannot change afterwards, so load the model again to change it:
+
+```typescript
+import { createWllama, defaultThreadCount } from '@localmode/wllama';
+
+defaultThreadCount(); // 5 on an isolated page that reports 10 logical processors
+
+const provider = createWllama({ numThreads: 4 }); // every model of this provider
+const model = provider.languageModel('Qwen3-0.6B-Q4_K_M', { numThreads: 6 }); // this model only
+```
+
+`threadPool` on a loaded language or embedding model reports the pool wllama built (`{ multithread, threads }`).
+
 ## Safari / iOS Compatibility
 
-wllama v3 requires the WebAssembly Memory64 proposal, which is not yet available in Safari or iOS browsers. To support Safari users, install the optional compatibility package:
+wllama 4's main build uses JSPI and wasm relaxed SIMD, which Safari and iOS browsers do not support. wllama then starts its compatibility build (`@wllama/wllama-compat`: no JSPI, no relaxed SIMD) by itself; the provider loads it from the jsDelivr CDN, pinned to the same version as the runtime, so no code change and no install is needed. To bundle it instead, install the package at the same version as `@wllama/wllama`:
 
 ```bash
 pnpm add @wllama/wllama-compat
 ```
 
-This package provides a fallback WASM build that works without Memory64. No code changes needed — wllama detects and uses the compat build automatically when available (the provider's pinned CDN build already enables the compat resources by default).
+Both builds use 32-bit wasm memory, so one wasm instance holds at most 4 GiB (weights and KV cache). This is why the default context length inferred from the catalog or the GGUF metadata is capped at 8192 (an explicit `contextLength` is never capped). For a GGUF file of 2.5 GiB or more that does not fit one instance with its context, wllama 4 starts extra wasm instances (RPC workers) on a cross-origin-isolated page with JSPI or the compatibility build; each runs its own thread pool of the same size, and `rpcWorkers` on the loaded model reports how many it started (0 when the model fit one instance). `rpcWorkerCount` on `languageModel()` or `embedding()` pins the count instead (`0`: one instance, never RPC workers). `libllamaVersion` reports the llama.cpp build the runtime bundles (for example `b13358-08c00f2`).
 
 Two further WebKit requirements, verified 2026-09-19: the page must be cross-origin isolated (both WASM builds import a shared 4 GB WebAssembly memory, which needs SharedArrayBuffer; Safari does not implement `COEP: credentialless`, so serve `require-corp` to WebKit), and the Origin Private File System must be available (wllama's model cache lives there; a WebKit context that cannot open it fails with `DOMException UnknownError: The operation failed for an unknown transient reason (e.g. out of memory)` before any WASM runs). Probe `navigator.storage.getDirectory()` and `new WebAssembly.Memory({ initial: 16, maximum: 65536, shared: true })` up front to report the lane as unavailable instead of failing every request.
 
-wllama 3.5.1 starts the compatibility build only where the browser lacks JSPI or Memory64, and never on Firefox (its constructor clears the compat resources there). To start it in any browser, for example to measure the difference, pass `wasmBuild: 'compat'` to `languageModel()` or `embedding()`; the provider then starts the worker on `@wllama/wllama-compat` from the jsDelivr CDN, pinned to the runtime's version (`WLLAMA_COMPAT_CDN`). The compatibility build is slower. Either way, `loadedBuild` on the model reports the build the worker started on (`'memory64'` or `'compat'`; null before load):
+wllama 4 starts the compatibility build only where the browser lacks JSPI or relaxed SIMD (on Firefox, only without relaxed SIMD). To start it in any browser, for example to measure the difference, pass `wasmBuild: 'compat'` to `languageModel()` or `embedding()`; the provider then starts the worker on `@wllama/wllama-compat` from the jsDelivr CDN, pinned to the runtime's version (`WLLAMA_COMPAT_CDN`). The compatibility build is slower. Either way, `loadedBuild` on the model reports the build the worker started on (`'main'` or `'compat'`; null before load):
 
 ```typescript
 const model = wllama.languageModel('Qwen3-0.6B-Q4_K_M', { wasmBuild: 'compat' });
@@ -685,6 +700,8 @@ console.log(model.loadedBuild); // 'compat'
 | Safari | Requires `@wllama/wllama-compat` |
 | iOS Safari | Requires `@wllama/wllama-compat` |
 
+Known issue: on Firefox, unloading a model on the main build logs `uncaught exception: undefined` once per extra worker thread (`numThreads - 1`). Firefox reports this when it terminates a worker that is waiting inside a JSPI call, and wllama 4.1 leaves its thread pool waiting at unload. It is console output only; loading, generation and unloading work. The compatibility build and Chrome log nothing.
+
 ## Chrome Extension Support (MV3)
 
 The wllama WASM binaries can be bundled in Chrome Manifest V3 extensions. When `chrome.runtime.getURL` is available, the provider automatically resolves WASM paths via the extension runtime instead of fetching from a CDN (which would be blocked by MV3's "no remotely hosted code" rule).
@@ -697,11 +714,11 @@ your-extension/
     wllama.wasm
 ```
 
-No additional configuration is needed -- the provider detects the extension context automatically.
+No additional configuration is needed -- the provider detects the extension context automatically. Bundle the `esm/wasm/wllama.wasm` file of the same `@wllama/wllama` release the provider loads (`WLLAMA_VERSION`): wllama 4 refuses a wasm built from a different llama.cpp commit.
 
 ## Output Token IDs
 
-> **Note:** As of wllama v3, per-token IDs are no longer exposed via the OAI-compatible API. The `outputTokenIds` extension is not available. If you need raw token access for cross-modal use cases (e.g., Orpheus TTS), consider using a provider that exposes token-level output.
+> **Note:** Since wllama v3, per-token IDs are no longer exposed via the OAI-compatible API. The `outputTokenIds` extension is not available. If you need raw token access for cross-modal use cases (e.g., Orpheus TTS), consider using a provider that exposes token-level output.
 
 ## Documentation
 

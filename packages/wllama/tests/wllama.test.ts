@@ -2,7 +2,7 @@
  * @localmode/wllama Tests — Provider & Model
  *
  * Unit tests for the wllama provider package.
- * All tests mock @wllama/wllama v3 since actual model inference requires browser + WASM.
+ * All tests mock the @wllama/wllama 4 runtime since actual model inference requires browser + WASM.
  *
  * @packageDocumentation
  */
@@ -12,7 +12,7 @@ import type { LanguageModel } from '@localmode/core';
 import { ModelLoadError, GenerationError } from '@localmode/core';
 
 // ═══════════════════════════════════════════════════════════════
-// MOCKS — v3 OAI-compatible API shape
+// MOCKS: wllama OAI-compatible API shape
 // ═══════════════════════════════════════════════════════════════
 
 const mockState: {
@@ -26,7 +26,7 @@ const mockState: {
   multithread: boolean | undefined;
   numThreads: number | undefined;
   /**
-   * What the mock runtime's own `getWorkerResources()` picks (wllama 3.5's
+   * What the mock runtime's own `getWorkerResources()` picks (wllama 4's
    * build choice: `compat: true` only where it needs and has the
    * compatibility build); undefined = method absent.
    */
@@ -82,8 +82,8 @@ async function* streamOf(chunks: Array<Record<string, unknown>>) {
 
 vi.mock('../src/wllama-loader.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/wllama-loader.js')>()),
-  WLLAMA_CDN_ESM: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.5.1/esm/index.js',
-  WLLAMA_CDN_WASM: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.5.1/src/wasm/wllama.wasm',
+  WLLAMA_CDN_ESM: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.1.0/esm/index.js',
+  WLLAMA_CDN_WASM: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.1.0/esm/wasm/wllama.wasm',
   importWllama: async () => ({ Wllama: MockWllama }),
 }));
 
@@ -549,8 +549,9 @@ describe('@localmode/wllama', () => {
     it('caps the catalog-inferred context length at 8192 for n_ctx', async () => {
       // Regression: the DeepSeek-R1 distills advertise a 131072-token native
       // window in the catalog. Passing that straight to n_ctx asks llama.cpp
-      // for a ~3.5GiB KV cache, which cannot fit under the 4 GiB link-time
-      // memory cap of wllama's memory64 build alongside the weights, so the load
+      // for a ~3.5GiB KV cache, which cannot fit beside the weights in one
+      // 4 GiB wasm instance (wllama 4's builds are both 32-bit, and its RPC
+      // workers are used only for files of 2.5 GiB or more), so the load
       // aborts with "ggml_aligned_malloc: insufficient memory". The DEFAULT inferred from
       // the catalog must be capped; found by the blocks-chat reasoning E2E lane.
       const model = new WllamaLanguageModel('DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M');
@@ -802,7 +803,7 @@ describe('@localmode/wllama', () => {
     // Catalog vision models attach their projector by default; a text-only
     // caller (a benchmark lane, a chat app without image input) can opt out.
     // Without the opt-out, Gemma 4 E2B's 3.46 GB GGUF plus its 557 MB projector
-    // did not fit on the CPU under the 4 GiB link-time memory cap of wllama's
+    // did not fit on the CPU under the 4 GiB memory cap of wllama 3's
     // memory64 build, and wllama disabled its model cache
     // for the multi-file source, re-downloading the weights on every load.
     describe('vision: false (text-only)', () => {
@@ -943,52 +944,52 @@ describe('@localmode/wllama', () => {
   });
 
   // ─────────────────────────────────────────────────────────────
-  // WASM build (memory64 vs the compatibility build)
+  // WASM build (main vs the compatibility build)
   // ─────────────────────────────────────────────────────────────
   describe('WASM build', () => {
-    // wllama 3.5.1 picks its compatibility build only where the browser lacks
-    // JSPI or Memory64 AND compat resources are set, and its constructor
-    // clears them on Firefox, so Firefox always ran the memory64 build. The
+    // wllama 4 starts its compatibility build only where the browser lacks
+    // JSPI or wasm relaxed SIMD (Firefox: only without relaxed SIMD). The
     // provider records the build the worker started with, and `wasmBuild:
-    // 'compat'` forces the compatibility build in every browser.
-    const MEMORY64 = { wasmPath: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.5.1/src/wasm/wllama.wasm', compat: false };
+    // 'compat'` forces the compatibility build in every browser. The 4.x
+    // compatibility build carries its worker JS inside the wasm, so no worker
+    // path is passed.
+    const MAIN = { wasmPath: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.1.0/esm/wasm/wllama.wasm', compat: false };
 
     afterEach(() => {
       mockState.workerResources = undefined;
       mockState.usedResources = null;
     });
 
-    it('records memory64 when wllama starts its worker on the default build, leaving the resources untouched', async () => {
-      mockState.workerResources = MEMORY64;
+    it('records main when wllama starts its worker on the main build, leaving the resources untouched', async () => {
+      mockState.workerResources = MAIN;
       const model = new WllamaLanguageModel('test-model', { modelUrl: 'https://example.com/test.gguf' });
       expect(model.loadedBuild).toBeNull();
       await model.doGenerate({ prompt: 'hi' });
-      expect(mockState.usedResources).toEqual(MEMORY64);
-      expect(model.loadedBuild).toBe('memory64');
+      expect(mockState.usedResources).toEqual(MAIN);
+      expect(model.loadedBuild).toBe('main');
     });
 
     it('records compat when wllama picks the compatibility build itself (Safari)', async () => {
-      mockState.workerResources = { wasmPath: 'https://example.com/compat.wasm', jsPath: 'https://example.com/compat.js', compat: true };
+      mockState.workerResources = { wasmPath: 'https://example.com/compat.wasm', compat: true };
       const model = new WllamaLanguageModel('test-model', { modelUrl: 'https://example.com/test.gguf' });
       await model.doGenerate({ prompt: 'hi' });
       expect(mockState.usedResources?.compat).toBe(true);
       expect(model.loadedBuild).toBe('compat');
     });
 
-    it("wasmBuild: 'compat' starts the worker on the pinned compatibility build where wllama would pick memory64", async () => {
-      mockState.workerResources = MEMORY64;
+    it("wasmBuild: 'compat' starts the worker on the pinned compatibility build where wllama would pick main", async () => {
+      mockState.workerResources = MAIN;
       const model = new WllamaLanguageModel('test-model', { modelUrl: 'https://example.com/test.gguf', wasmBuild: 'compat' });
       await model.doGenerate({ prompt: 'hi' });
       expect(mockState.usedResources).toEqual({
-        wasmPath: 'https://cdn.jsdelivr.net/npm/@wllama/wllama-compat@3.5.1/wasm/wllama.wasm',
-        jsPath: 'https://cdn.jsdelivr.net/npm/@wllama/wllama-compat@3.5.1/wasm/wllama.js',
+        wasmPath: 'https://cdn.jsdelivr.net/npm/@wllama/wllama-compat@4.1.0/wasm/wllama.wasm',
         compat: true,
       });
       expect(model.loadedBuild).toBe('compat');
     });
 
     it("wasmBuild: 'compat' keeps wllama's own compat resources where it already picked them", async () => {
-      const own = { wasmPath: 'https://example.com/compat.wasm', jsPath: 'https://example.com/compat.js', compat: true };
+      const own = { wasmPath: 'https://example.com/compat.wasm', compat: true };
       mockState.workerResources = own;
       const model = new WllamaLanguageModel('test-model', { modelUrl: 'https://example.com/test.gguf', wasmBuild: 'compat' });
       await model.doGenerate({ prompt: 'hi' });
@@ -1012,16 +1013,45 @@ describe('@localmode/wllama', () => {
     });
 
     it('the embedding model records and forces the build the same way', async () => {
-      mockState.workerResources = MEMORY64;
+      mockState.workerResources = MAIN;
       const auto = new WllamaEmbeddingModel('test-embed', { modelUrl: 'https://example.com/e.gguf' });
       expect(auto.loadedBuild).toBeNull();
       await auto.doEmbed({ values: ['a'] });
-      expect(auto.loadedBuild).toBe('memory64');
+      expect(auto.loadedBuild).toBe('main');
       const forced = new WllamaEmbeddingModel('test-embed', { modelUrl: 'https://example.com/e.gguf', wasmBuild: 'compat' });
       await forced.doEmbed({ values: ['a'] });
-      expect(mockState.usedResources?.compat).toBe(true);
-      expect(mockState.usedResources?.jsPath).toBe('https://cdn.jsdelivr.net/npm/@wllama/wllama-compat@3.5.1/wasm/wllama.js');
+      expect(mockState.usedResources).toEqual({
+        wasmPath: 'https://cdn.jsdelivr.net/npm/@wllama/wllama-compat@4.1.0/wasm/wllama.wasm',
+        compat: true,
+      });
       expect(forced.loadedBuild).toBe('compat');
+    });
+  });
+
+  // ─────────────────────────────────────────────────────────────
+  // logit_bias (wllama 4.1 changed its shape)
+  // ─────────────────────────────────────────────────────────────
+  describe('logit_bias', () => {
+    // wllama 4.1 takes `[[token, bias]]` or `{ [token]: bias }` and silently
+    // ignores the old `{ token, bias }[]` shape, so the provider converts it.
+    it('converts the legacy { token, bias }[] shape to [token, bias] pairs', async () => {
+      mockState.getChatTemplate.mockReturnValue('{{ messages }}');
+      const model = new WllamaLanguageModel('test-model', { modelUrl: 'https://example.com/test.gguf' });
+      await model.doGenerate({
+        prompt: 'hi',
+        providerOptions: { wllama: { logit_bias: [{ token: 15, bias: -100 }, { token: 7, bias: 2.5 }] } },
+      });
+      const params = mockState.createChatCompletion.mock.calls[0][0] as { logit_bias: unknown };
+      expect(params.logit_bias).toEqual([[15, -100], [7, 2.5]]);
+    });
+
+    it('passes the wllama 4.1 shapes through unchanged', async () => {
+      mockState.getChatTemplate.mockReturnValue('{{ messages }}');
+      const model = new WllamaLanguageModel('test-model', { modelUrl: 'https://example.com/test.gguf' });
+      await model.doGenerate({ prompt: 'a', providerOptions: { wllama: { logit_bias: [[15, false], ['hello', 1]] } } });
+      await model.doGenerate({ prompt: 'b', providerOptions: { wllama: { logit_bias: { '15': -1 } } } });
+      expect((mockState.createChatCompletion.mock.calls[0][0] as { logit_bias: unknown }).logit_bias).toEqual([[15, false], ['hello', 1]]);
+      expect((mockState.createChatCompletion.mock.calls[1][0] as { logit_bias: unknown }).logit_bias).toEqual({ '15': -1 });
     });
   });
 

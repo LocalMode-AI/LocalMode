@@ -37,18 +37,20 @@ export interface DPEmbeddingConfig {
   epsilon: number;
 
   /**
-   * Privacy parameter delta (probability of privacy failure).
-   * Only used with Gaussian mechanism.
-   * Must be less than 1/n where n is the dataset size.
+   * Privacy parameter delta: the additive slack of (epsilon, delta)-DP.
+   * Only used with Gaussian mechanism. Must be between 0 and 1 (exclusive);
+   * choose it well below 1/n where n is the number of records protected.
    * Default: 1e-5.
    */
   delta?: number;
 
   /**
-   * L2 sensitivity of the embedding function.
-   * For normalized embeddings (unit norm), the maximum change
-   * in output when one input changes is 2.0.
-   * Set to 'auto' to use model-specific lookup or runtime calibration.
+   * L2 sensitivity of the embedding function: the largest L2 distance between
+   * the embeddings of any two inputs. 2.0 for unit-norm embeddings.
+   * 'auto' uses the model lookup table and falls back to 2.0, so it is valid
+   * only for models that return unit-norm embeddings. The middleware does not
+   * check or enforce the bound: if the model can exceed it, the stated privacy
+   * level does not hold. The Laplacian mechanism converts it to an L1 bound.
    * Default: 'auto'.
    */
   sensitivity?: number | 'auto';
@@ -62,7 +64,8 @@ export interface DPEmbeddingConfig {
   /**
    * Noise mechanism to use.
    * - 'gaussian': Gaussian (normal) noise, requires delta parameter
-   * - 'laplacian': Laplacian noise, pure epsilon-DP (no delta needed)
+   * - 'laplacian': Laplacian noise, pure epsilon-DP (no delta needed). Its
+   *   per-component scale grows with the square root of the dimension count.
    * Default: 'gaussian'.
    */
   mechanism?: 'gaussian' | 'laplacian';
@@ -75,8 +78,8 @@ export interface DPEmbeddingConfig {
 /**
  * Configuration for differential privacy on classification outputs.
  *
- * Uses randomized response to provide plausible deniability for
- * classification results.
+ * Uses randomized response on the predicted label. Results carry the randomized
+ * label and a constant score; the model's own scores are dropped.
  *
  * @example
  * ```ts
@@ -98,7 +101,8 @@ export interface DPClassificationConfig {
 
   /**
    * All possible labels for randomized response.
-   * Must include every label the model can output.
+   * Should include every label the model can output: one that is missing here
+   * is replaced with a uniformly random label from this list.
    */
   labels: string[];
 }
@@ -110,8 +114,9 @@ export interface DPClassificationConfig {
 /**
  * Configuration for privacy budget tracking.
  *
- * Tracks cumulative epsilon across operations to enforce
- * a total privacy budget.
+ * Tracks cumulative epsilon across operations (sequential composition) to
+ * enforce a total privacy budget. Delta is not tracked: with the Gaussian
+ * mechanism, n released embeddings also add up to n * delta.
  *
  * @example
  * ```ts

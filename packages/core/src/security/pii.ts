@@ -9,6 +9,7 @@
 
 import type { EmbeddingModelMiddleware } from '../embeddings/types.js';
 import type { VectorDBMiddleware } from '../middleware/types.js';
+import { isEncryptionEnvelope } from './encryption-middleware.js';
 
 // ============================================================================
 // Types
@@ -364,7 +365,56 @@ export function piiRedactionMiddleware(
 }
 
 /**
- * Create a VectorDB middleware that redacts PII from document text before storage.
+ * Redact every string inside a metadata value: arrays, objects, `Map`s and
+ * `Set`s are copied with their strings redacted, at any depth. Object keys and
+ * other values (numbers, dates, binary data) are returned unchanged.
+ */
+function redactValue(
+  value: unknown,
+  options: PIIRedactionOptions,
+  seen: Map<object, unknown>
+): unknown {
+  if (typeof value === 'string') return redactPII(value, options);
+  // Digits inside base64 ciphertext can look like a phone number
+  if (value === null || typeof value !== 'object' || isEncryptionEnvelope(value)) return value;
+  if (seen.has(value)) return seen.get(value);
+
+  if (Array.isArray(value)) {
+    const copy: unknown[] = [];
+    seen.set(value, copy);
+    for (const item of value) copy.push(redactValue(item, options, seen));
+    return copy;
+  }
+  if (value instanceof Map) {
+    const copy = new Map<unknown, unknown>();
+    seen.set(value, copy);
+    for (const [key, item] of value) copy.set(key, redactValue(item, options, seen));
+    return copy;
+  }
+  if (value instanceof Set) {
+    const copy = new Set<unknown>();
+    seen.set(value, copy);
+    for (const item of value) copy.add(redactValue(item, options, seen));
+    return copy;
+  }
+  if (Object.prototype.toString.call(value) === '[object Object]') {
+    const copy: Record<string, unknown> = {};
+    seen.set(value, copy);
+    for (const [key, item] of Object.entries(value)) copy[key] = redactValue(item, options, seen);
+    return copy;
+  }
+  return value;
+}
+
+/**
+ * Create a VectorDB middleware that redacts PII from document metadata before storage.
+ *
+ * Redacts every string in the metadata, including strings nested in objects
+ * and arrays, on `add()`, `addMany()`, `update()` and `import()`, and on the
+ * same calls of databases from `collection()`. Document IDs, object keys and
+ * numbers are not changed, and neither is the vector: use
+ * `piiRedactionMiddleware()` on the embedding model for that. Place it before
+ * `encryptionMiddleware()`, because it cannot read encrypted values.
  *
  * @param options - PII redaction options
  * @returns VectorDB middleware
@@ -383,23 +433,18 @@ export function piiRedactionMiddleware(
 export function piiRedactionVectorDBMiddleware(
   options: PIIRedactionOptions = {}
 ): VectorDBMiddleware {
-  return {
-    beforeAdd: (document) => {
-      // Redact PII from metadata text fields
-      if (document.metadata) {
-        const redactedMetadata = { ...document.metadata };
-
-        for (const [key, value] of Object.entries(redactedMetadata)) {
-          if (typeof value === 'string') {
-            redactedMetadata[key] = redactPII(value, options);
-          }
+  const redactMetadata = <T extends { metadata?: Record<string, unknown> }>(target: T): T =>
+    target.metadata
+      ? {
+          ...target,
+          metadata: redactValue(target.metadata, options, new Map()) as Record<string, unknown>,
         }
+      : target;
 
-        return { ...document, metadata: redactedMetadata };
-      }
-
-      return document;
-    },
+  return {
+    beforeAdd: (document) => redactMetadata(document),
+    beforeUpdate: (updates) => redactMetadata(updates),
+    beforeImport: (document) => redactMetadata(document),
   };
 }
 

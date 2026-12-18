@@ -13,6 +13,7 @@ export default defineConfig({
     include: [
       'packages/transformers/tests/v4-migration-validation.integration.ts',
       'packages/transformers/tests/opus-mt-target-token.integration.ts',
+      'packages/transformers/tests/zero-shot-long-text.integration.ts',
     ],
     testTimeout: 300_000,
   },

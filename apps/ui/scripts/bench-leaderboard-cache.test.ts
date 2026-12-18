@@ -155,7 +155,9 @@ describe('computeLeaderboardSnapshot() over an index larger than 2 MB', () => {
     );
     expect(snapshot.entries).toBe(371);
     expect(snapshot.runs).toBe(expectedRuns.length);
-    expect(snapshot.runs).toBeGreaterThan(300);
+    // The leaderboard protocols (v6, v5) cover the 293 v5 entries of the mix less the flagged ones;
+    // the v4 entries left the leaderboard when protocol 6 became current.
+    expect(snapshot.runs).toBeGreaterThan(280);
     expect(snapshot.rows).toEqual(store.aggregateIndex(entries));
     expect(snapshot.protocols).toEqual(LEADERBOARD_PROTOCOL_VERSIONS);
     // Newest 25 current runs for the submissions table, without their cells.

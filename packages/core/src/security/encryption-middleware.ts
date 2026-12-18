@@ -18,10 +18,17 @@ import { ValidationError } from '../errors/index.js';
  * Create a VectorDB middleware that encrypts/decrypts documents.
  *
  * Uses AES-GCM encryption via the Web Crypto API. Metadata fields are
- * encrypted before they reach storage and decrypted on `get()` and in search
- * results. Vectors stay in plaintext: the index computes distances over them,
- * so ciphertext vectors could be neither stored (their length differs from the
- * collection's dimensions) nor searched.
+ * encrypted before they reach storage on every write path (`add`, `addMany`,
+ * `update`, `import`, and the same calls on databases from `collection()`) and
+ * decrypted on `get()` and in search results. Vectors stay in plaintext: the
+ * index computes distances over them, so ciphertext vectors could be neither
+ * stored (their length differs from the collection's dimensions) nor searched.
+ *
+ * `export()` returns documents as stored, i.e. with encrypted metadata.
+ * Importing such an export keeps the values that decrypt with `key` and
+ * encrypts plaintext ones, so `db.import(await db.export())` on the wrapped
+ * database encrypts records that were stored in plaintext. A value encrypted
+ * with another key rejects the whole import.
  *
  * @param options - Encryption options including the CryptoKey
  * @returns VectorDB middleware
@@ -67,111 +74,103 @@ export function encryptionMiddleware(options: EncryptionMiddlewareOptions): Vect
     );
   }
 
-  return {
-    beforeAdd: async (document: Document): Promise<Document> => {
-      const result: Document = {
-        id: document.id,
-        vector: document.vector,
-        metadata: document.metadata ? { ...document.metadata } : undefined,
-      };
+  if (!encryptMetadata) return {};
 
-      // Encrypt metadata fields
-      if (encryptMetadata && result.metadata) {
-        const encryptedMetadata: Record<string, unknown> = {};
+  /** Encrypt one metadata value (strings as text, everything else as JSON). */
+  const encryptValue = async (value: unknown): Promise<unknown> => {
+    if (typeof value === 'string') {
+      // String fields stay plaintext when text encryption is disabled.
+      return encryptText ? encryptString(value, key) : value;
+    }
+    return encryptJSON(value, key);
+  };
 
-        for (const [field, value] of Object.entries(result.metadata)) {
-          if (excludeFields.includes(field)) {
-            encryptedMetadata[field] = value;
-          } else if (typeof value === 'string') {
-            // String fields stay plaintext when text encryption is disabled.
-            encryptedMetadata[field] = encryptText ? await encryptString(value, key) : value;
-          } else if (value !== null && typeof value === 'object') {
-            encryptedMetadata[field] = await encryptJSON(value, key);
-          } else {
-            // Primitives (numbers, booleans) - encrypt as string
-            encryptedMetadata[field] = await encryptString(JSON.stringify(value), key);
-          }
-        }
+  const encryptFields = async (
+    metadata: Record<string, unknown>
+  ): Promise<Record<string, unknown>> => {
+    const encrypted: Record<string, unknown> = {};
+    for (const [field, value] of Object.entries(metadata)) {
+      encrypted[field] = excludeFields.includes(field) ? value : await encryptValue(value);
+    }
+    return encrypted;
+  };
 
-        result.metadata = encryptedMetadata;
+  const decryptFields = async (
+    metadata: Record<string, unknown>
+  ): Promise<Record<string, unknown>> => {
+    const decrypted: Record<string, unknown> = {};
+    for (const [field, value] of Object.entries(metadata)) {
+      if (excludeFields.includes(field) || !isEncryptedString(value)) {
+        decrypted[field] = value;
+        continue;
       }
+      try {
+        const text = await decryptString(value, key);
+        // Try to parse as JSON for complex types
+        try {
+          decrypted[field] = JSON.parse(text);
+        } catch {
+          decrypted[field] = text;
+        }
+      } catch {
+        // Decryption failed, keep original
+        decrypted[field] = value;
+      }
+    }
+    return decrypted;
+  };
 
-      return result;
+  return {
+    beforeAdd: async (document: Document): Promise<Document> => ({
+      id: document.id,
+      vector: document.vector,
+      metadata: document.metadata ? await encryptFields(document.metadata) : undefined,
+    }),
+
+    beforeUpdate: async (updates) =>
+      updates.metadata ? { ...updates, metadata: await encryptFields(updates.metadata) } : updates,
+
+    beforeImport: async (document) => {
+      if (!document.metadata) return document;
+
+      const metadata: Record<string, unknown> = {};
+      for (const [field, value] of Object.entries(document.metadata)) {
+        if (excludeFields.includes(field)) {
+          metadata[field] = value;
+        } else if (isEncryptedString(value)) {
+          // An export of an encrypted database carries ciphertext. AES-GCM
+          // authenticates it, so a value that opens with this key is kept.
+          try {
+            await decryptString(value, key);
+          } catch {
+            throw new ValidationError(
+              `Cannot import document "${document.id}": metadata field "${field}" is encrypted with a different key`,
+              'Wrap the database with encryptionMiddleware() using the key the export was made with. Nothing was imported.'
+            );
+          }
+          metadata[field] = value;
+        } else {
+          metadata[field] = await encryptValue(value);
+        }
+      }
+      return { ...document, metadata };
     },
 
     afterGet: async (document: Document | undefined): Promise<Document | undefined> => {
       if (!document) return undefined;
-
-      const result: Document = {
+      return {
         id: document.id,
         vector: document.vector,
-        metadata: document.metadata ? { ...document.metadata } : undefined,
+        metadata: document.metadata ? await decryptFields(document.metadata) : undefined,
       };
-
-      // Decrypt metadata fields
-      if (encryptMetadata && result.metadata) {
-        const decryptedMetadata: Record<string, unknown> = {};
-
-        for (const [field, value] of Object.entries(result.metadata)) {
-          if (excludeFields.includes(field)) {
-            decryptedMetadata[field] = value;
-          } else if (isEncryptedString(value)) {
-            try {
-              const decrypted = await decryptString(value as EncryptedString, key);
-              // Try to parse as JSON for complex types
-              try {
-                decryptedMetadata[field] = JSON.parse(decrypted);
-              } catch {
-                decryptedMetadata[field] = decrypted;
-              }
-            } catch {
-              // Decryption failed, keep original
-              decryptedMetadata[field] = value;
-            }
-          } else {
-            decryptedMetadata[field] = value;
-          }
-        }
-
-        result.metadata = decryptedMetadata;
-      }
-
-      return result;
     },
 
-    afterSearch: async (results) => {
-      // Decrypt metadata in search results
-      if (!encryptMetadata) return results;
-
-      return Promise.all(
-        results.map(async (result) => {
-          if (!result.metadata) return result;
-
-          const decryptedMetadata: Record<string, unknown> = {};
-
-          for (const [field, value] of Object.entries(result.metadata)) {
-            if (excludeFields.includes(field)) {
-              decryptedMetadata[field] = value;
-            } else if (isEncryptedString(value)) {
-              try {
-                const decrypted = await decryptString(value as EncryptedString, key);
-                try {
-                  decryptedMetadata[field] = JSON.parse(decrypted);
-                } catch {
-                  decryptedMetadata[field] = decrypted;
-                }
-              } catch {
-                decryptedMetadata[field] = value;
-              }
-            } else {
-              decryptedMetadata[field] = value;
-            }
-          }
-
-          return { ...result, metadata: decryptedMetadata };
-        })
-      );
-    },
+    afterSearch: (results) =>
+      Promise.all(
+        results.map(async (result) =>
+          result.metadata ? { ...result, metadata: await decryptFields(result.metadata) } : result
+        )
+      ),
   };
 }
 
@@ -197,6 +196,21 @@ function isEncryptedString(value: unknown): value is EncryptedString {
     value !== null &&
     '__encrypted' in value &&
     (value as EncryptedString).__encrypted === true
+  );
+}
+
+/**
+ * Check if a value has the exact shape this middleware writes, so that other
+ * middleware can leave ciphertext alone. It does not prove the value decrypts.
+ */
+export function isEncryptionEnvelope(value: unknown): boolean {
+  if (!isEncryptedString(value) || Object.keys(value).length !== 3) return false;
+  const base64 = /^[A-Za-z0-9+/]+={0,2}$/;
+  return (
+    typeof value.ciphertext === 'string' &&
+    typeof value.iv === 'string' &&
+    base64.test(value.ciphertext) &&
+    base64.test(value.iv)
   );
 }
 

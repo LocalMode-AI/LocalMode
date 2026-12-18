@@ -52,12 +52,12 @@ under `quarantine/` instead of `runs/`.
 
 ## Protocol
 
-The current protocol is `localmode-bench/5` (`BENCH_PROTOCOL_VERSION`),
+The current protocol is `localmode-bench/6` (`BENCH_PROTOCOL_VERSION`),
 result schema 3, plausibility rule set 2. Any change to a prompt, budget,
 policy number or integrity rule bumps the protocol version; archived runs
 stay published under the version they were measured with and are never
 re-scored. The leaderboard shows the versions in
-`LEADERBOARD_PROTOCOL_VERSIONS` (v5 and v4) in separate rows that never mix.
+`LEADERBOARD_PROTOCOL_VERSIONS` (v6 and v5) in separate rows that never mix.
 
 Metric definitions (TTFT, decode rate, prefill, stream coherence, the
 end-to-end rate), run policy, validity gates and statistics are on the
@@ -116,6 +116,9 @@ or scored (`aggregateRuns` skips it and the submit route answers 422
 | `ort-profile` | protocol order | protocol files | ONNX Runtime default | wllama's choice | 0.9.14 |
 | `llamacpp-profile` | protocol order | protocol files | ONNX Runtime default | wllama's choice | 0.9.14 |
 | `chrome-ai-tasks` | the session's `systemOrder` | per system (`runtimeConfig.dtype`) | ONNX Runtime default | not used | 0.10.0 |
+| `wllama-cpu-ladder` | `wllama` lane only, per arm | not used | not used | per arm | 0.12.0 |
+| `wllama-webgpu-idle` | `wllama` lane only, per arm | not used | not used | per arm | 0.12.0 |
+| `ort-wasm-binaries` | `transformers-wasm` lane only, per arm | protocol files | ONNX Runtime default | not used | 0.12.0 |
 
 `current-releases` runs the Transformers.js, WebLLM, wllama and LiteRT-LM
 lanes on the runtimes' current npm releases instead of the pinned ones
@@ -127,6 +130,15 @@ token delivery stamps (worker receipt and reply, page send and receipt,
 chunk) summarized per request. The host supplies the profiler through
 `LoadedLLM.profiler`.
 
+The paired-arm kinds run one lane under several arms within one execution,
+in an order rotated per execution of a series (`controlArms()`,
+`controlArmRotation()`; the host passes one adapter per arm as
+`armAdapters`, and each cell id ends in `@<arm>`): a ladder of wllama
+releases, builds and thread counts on the llama.cpp CPU lane; wllama 3.5.1,
+3.6.0 and 4.1.0 on that lane with WebGPU queue counts; and swapped ONNX
+Runtime binaries on the Transformers.js WASM lane. See
+[NOTES.md](./NOTES.md#paired-arm-kinds).
+
 `chrome-ai-tasks` is not a suite run: `runTaskSession()` runs one task
 (`summarize`, `translate` or `detect-language`) over one item list, one item
 per call, on Chrome's built-in Summarizer, Translator or Language Detector
@@ -134,10 +146,12 @@ and on-device fallbacks, recording the `tasks/2` session on
 `harness.control.tasks` and a `task` record on each cell.
 `runBenchmarkSuite` refuses the kind.
 
-wllama's choice is the memory64 build wherever the browser has JSPI and
-Memory64, and on Firefox; the compatibility build elsewhere (Safari). Every
-llama.cpp cell records the build its worker started on as
-`runtimeConfig.wllamaBuild` (`memory64` or `compat`). The `wasmLane` and
+wllama's choice (wllama 4) is the main build wherever the browser has JSPI
+and relaxed SIMD (on Firefox, relaxed SIMD alone); the compatibility build
+elsewhere (Safari). Every llama.cpp cell records the build its worker
+started on as `runtimeConfig.wllamaBuild` (`main` or `compat`; `memory64`
+on wllama 3 runs up to protocol 5), and since protocol 6 the wllama
+release and llama.cpp build beside it (`wllamaVersion`, `libllamaVersion`). The `wasmLane` and
 `wllamaBuild` records, the localmode.ai runner links and series guidance
 are in [NOTES.md, Control runs](https://github.com/LocalMode-AI/LocalMode/blob/main/packages/bench/NOTES.md#control-runs).
 

@@ -112,6 +112,14 @@ const hash = await hashPassphrase('user-password');
 const isValid = await verifyPassphrase('user-password', hash); // true
 ```
 
+The hash is salted and slow to compute (PBKDF2-SHA256 with 600,000 iterations by default), and has the form `pbkdf2-sha256$<iterations>$<salt>$<hash>`. Two hashes of the same passphrase differ, so compare with `verifyPassphrase()`, never with `===`.
+
+<Callout type="warn" title="Hashes from earlier versions">
+  Before `@localmode/core` 2.8.0, `hashPassphrase()` returned an unsalted SHA-256 hash, which is fast to
+  guess against. `verifyPassphrase()` still accepts those. If you store hashes yourself, replace them
+  with a new `hashPassphrase()` result after the next successful check.
+</Callout>
+
 ## Key Management
 
 The `Keystore` class manages encryption keys in IndexedDB, handling passphrase verification, lock/unlock lifecycle, and metadata tracking:
@@ -136,6 +144,8 @@ if (valid) {
 keystore.lock();
 ```
 
+The stored record holds a salted PBKDF2 hash to check the passphrase against, never the passphrase or a key. A record written before `@localmode/core` 2.8.0 holds an unsalted SHA-256 hash instead; the first successful `unlock()` replaces it. Earlier versions of the package cannot read a replaced record.
+
 ### Keystore Methods
 
 | Method | Signature | Description |
@@ -159,7 +169,7 @@ keystore.lock();
 interface KeyMetadata {
   /** Database this key is for */
   dbName: string;
-  /** Hash of the passphrase for verification */
+  /** Salted PBKDF2 hash of the passphrase for verification */
   passphraseHash: string;
   /** When the key was created */
   createdAt: number;
@@ -173,13 +183,14 @@ interface KeyMetadata {
 ```
 
 <Callout type="warn" title="Key Storage">
-  Keys stored in IndexedDB are accessible to JavaScript. For sensitive applications, consider using
+  Everything in IndexedDB is accessible to JavaScript on the same origin. A slow hash limits how fast
+  a copied record can be guessed against; a weak passphrase can still be found. For sensitive applications, consider using
   hardware-backed keys via WebAuthn.
 </Callout>
 
 ## Encrypting Stored Documents
 
-`encryptionMiddleware` is a VectorDB middleware: wrap the database with `wrapVectorDB`. It encrypts each document's metadata before it reaches storage and decrypts it on `get()` and in search results:
+`encryptionMiddleware` is a VectorDB middleware: wrap the database with `wrapVectorDB`. It encrypts each document's metadata before it reaches storage and decrypts it on `get()` and in search results. This covers every write: `add()`, `addMany()`, `update()`, `import()`, the functions that write through them (`ingest()`, `importFrom()`), and the same calls on databases from `collection()`:
 
 ```typescript
 import { createVectorDB, wrapVectorDB, encryptionMiddleware, deriveEncryptionKey } from '@localmode/core';
@@ -206,6 +217,24 @@ const results = await db.search(queryVector, { k: 5 }); // metadata decrypted
 | `encryptText` | `boolean` | `true` | Encrypt string metadata values. With `false`, strings stay plaintext (and filterable) while numbers, booleans, and objects are still encrypted |
 | `excludeFields` | `string[]` | `[]` | Metadata fields left in plaintext |
 | `encryptVectors` | `boolean` | `false` | Must be omitted or `false`; `true` throws a `ValidationError` |
+
+### Export and Import
+
+`export()` on the wrapped database returns the stored ciphertext, so the file is as protected as the database (vectors are in plaintext in both). `import()` accepts it back:
+
+- Values already encrypted with the same key are stored as they are, not encrypted a second time.
+- Plaintext values are encrypted.
+- If a value was encrypted with a different key, `import()` throws a `ValidationError` and changes nothing. Import such a file through a database wrapped with the old key.
+
+### Encrypting Existing Records
+
+Records written without the middleware stay in plaintext until they are written again, and read normally next to encrypted ones. This includes records written with `update()`, `import()`, or through `collection()` before `@localmode/core` 2.8.0, where the middleware did not cover those calls. To encrypt everything that is still in plaintext, in all collections, import the database's own export once:
+
+```typescript
+await db.import(await db.export()); // db is the wrapped database
+```
+
+The browser's storage engine may keep the replaced bytes on disk until it compacts its files.
 
 <Callout type="warn" title="Vectors stay in plaintext">
   The index computes distances over the stored vectors, so it can neither store nor search ciphertext.
@@ -276,6 +305,28 @@ const { embedding } = await embed({
 // Actually embeds: 'Email me at [EMAIL_REDACTED]'
 ```
 
+### PII Middleware for Stored Documents
+
+`piiRedactionVectorDBMiddleware` redacts document metadata before it is stored, on the same writes as `encryptionMiddleware`. Strings are redacted wherever they are, including inside nested objects and arrays. Object keys, numbers, and dates are left alone:
+
+```typescript
+import { wrapVectorDB, piiRedactionVectorDBMiddleware } from '@localmode/core';
+
+const db = wrapVectorDB({
+  db: baseDB,
+  middleware: piiRedactionVectorDBMiddleware({ emails: true, phones: true }),
+});
+
+await db.add({
+  id: 'm1',
+  vector: embedding,
+  metadata: { text: 'From ana@example.com', to: [{ address: 'bo@example.com' }] },
+});
+// Stored: { text: 'From [EMAIL_REDACTED]', to: [{ address: '[EMAIL_REDACTED]' }] }
+```
+
+To use both, put redaction first: `middleware: [piiRedactionVectorDBMiddleware(), encryptionMiddleware({ key })]`. Values that are already encrypted cannot be redacted and are stored as they are.
+
 ## Feature Detection
 
 Check security feature availability:
@@ -336,11 +387,11 @@ await db.add({ id: crypto.randomUUID(), vector: embedding, metadata: { text: use
 
 ## Differential Privacy
 
-Add mathematical privacy guarantees to embeddings and classification outputs using calibrated noise mechanisms.
+Add random noise to embeddings and classification outputs, calibrated to a chosen privacy parameter. The [Differential Privacy](/docs/core/differential-privacy) page states what the guarantee covers and what it does not.
 
 ### DP Embeddings
 
-Add noise to embedding vectors so that no single input can be identified:
+Add noise to embedding vectors to limit what a vector reveals about the text it was computed from:
 
 ```typescript
 import { embed, wrapEmbeddingModel, dpEmbeddingMiddleware } from '@localmode/core';
@@ -350,7 +401,7 @@ const privateModel = wrapEmbeddingModel({
   model: transformers.embedding('Xenova/all-MiniLM-L6-v2'),
   middleware: dpEmbeddingMiddleware({
     epsilon: 1.0,        // Privacy parameter (lower = more private)
-    delta: 1e-5,         // Probability of privacy failure
+    delta: 1e-5,         // Additive slack of the guarantee (Gaussian only)
     mechanism: 'gaussian', // or 'laplacian'
   }),
 });
@@ -364,7 +415,8 @@ const { embedding } = await embed({
 
 <Callout type="info" title="Choosing Epsilon">
   Typical values range from 0.1 (strong privacy, more noise) to 10.0 (weak privacy, less noise).
-  Start with epsilon=1.0 and adjust based on your privacy/utility tradeoff.
+  The noise is large: for normalized embeddings it outweighs the embedding itself across this whole
+  range. Measure retrieval quality on your own data before relying on private embeddings for search.
 </Callout>
 
 ### Privacy Budget
@@ -385,7 +437,7 @@ const privateModel = wrapEmbeddingModel({
   middleware: dpEmbeddingMiddleware({ epsilon: 1.0 }, budget),
 });
 
-// Each embed call consumes 1.0 epsilon from the budget
+// Each embedded text consumes 1.0 epsilon (a batch of 3 consumes 3.0)
 await embed({ model: privateModel, value: 'query 1' }); // 9.0 remaining
 await embed({ model: privateModel, value: 'query 2' }); // 8.0 remaining
 
@@ -395,7 +447,7 @@ console.log(budget.isExhausted()); // false
 
 ### DP Classification (Randomized Response)
 
-Apply randomized response to classification outputs for plausible deniability:
+Apply randomized response to classification outputs, so that a released label may or may not be the predicted one:
 
 ```typescript
 import { randomizedResponse, dpClassificationMiddleware } from '@localmode/core';
@@ -414,13 +466,15 @@ const middleware = dpClassificationMiddleware({
 });
 ```
 
+The middleware returns the label and a constant `score`, the same for every result. It does not return the model's own scores, because they would show whether the label was changed.
+
 ### Noise Mechanisms
 
 Two noise mechanisms are available:
 
 | Mechanism | Privacy Guarantee | Best For |
 |-----------|------------------|----------|
-| Gaussian | (epsilon, delta)-DP | General use, continuous data |
+| Gaussian | (epsilon, delta)-DP | General use; far less noise on high-dimensional vectors |
 | Laplacian | Pure epsilon-DP | When delta=0 is required |
 
 ```typescript
@@ -436,7 +490,7 @@ const noisyEmbedding = addNoise(embedding, gNoise);
 
 ### Combining PII Redaction with DP
 
-For maximum privacy, combine PII redaction (deterministic) with differential privacy (probabilistic):
+PII redaction removes known patterns from the text; differential privacy adds noise to the vector. They can be combined:
 
 ```typescript
 import {

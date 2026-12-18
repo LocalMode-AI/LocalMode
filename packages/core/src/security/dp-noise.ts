@@ -87,7 +87,7 @@ export function gaussianNoise(dimensions: number, sigma: number): Float32Array {
  * X = -b * sign(U - 0.5) * ln(1 - 2|U - 0.5|) is Laplace(0, b).
  *
  * @param dimensions - Number of noise values to generate
- * @param scale - Scale parameter b of the Laplace distribution (b = sensitivity / epsilon)
+ * @param scale - Scale parameter b of the Laplace distribution (b = L1 sensitivity / epsilon)
  * @returns Float32Array of Laplacian noise values
  *
  * @example

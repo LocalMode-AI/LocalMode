@@ -47,8 +47,8 @@ vi.mock('@huggingface/gguf', () => ({
 // can never intercept (the root cause of 23 long-standing failures).
 vi.mock('../src/wllama-loader.js', async (importOriginal) => ({
   ...(await importOriginal<typeof import('../src/wllama-loader.js')>()),
-  WLLAMA_CDN_ESM: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.5.1/esm/index.js',
-  WLLAMA_CDN_WASM: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.5.1/src/wasm/wllama.wasm',
+  WLLAMA_CDN_ESM: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.1.0/esm/index.js',
+  WLLAMA_CDN_WASM: 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.1.0/esm/wasm/wllama.wasm',
   importWllama: async () => ({ Wllama: MockWllama }),
 }));
 

@@ -68,7 +68,7 @@ export class TransformersWorkerLane {
     modelId: string,
     device: Device,
     options: { onProgress?: (pct: number | undefined) => void; abortSignal?: AbortSignal; settings?: WorkerLaneSettings },
-  ): Promise<{ dimensions?: number; numThreads?: number }> {
+  ): Promise<{ dimensions?: number; numThreads?: number; ortWasmUrl?: string; ortWasmSha256?: string }> {
     const id = this.nextId++;
     const queue = this.send({
       id,
@@ -84,7 +84,14 @@ export class TransformersWorkerLane {
       for (;;) {
         const msg = await queue.next();
         if (msg.type === 'progress') options.onProgress?.(msg.pct);
-        else if (msg.type === 'loaded') return { dimensions: msg.dimensions, numThreads: msg.numThreads };
+        else if (msg.type === 'loaded') {
+          return {
+            dimensions: msg.dimensions,
+            numThreads: msg.numThreads,
+            ...(msg.ortWasmUrl !== undefined ? { ortWasmUrl: msg.ortWasmUrl } : {}),
+            ...(msg.ortWasmSha256 !== undefined ? { ortWasmSha256: msg.ortWasmSha256 } : {}),
+          };
+        }
         else if (msg.type === 'error') throw toError(msg);
       }
     } finally {

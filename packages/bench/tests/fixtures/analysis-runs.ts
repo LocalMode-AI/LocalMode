@@ -1,5 +1,5 @@
 /**
- * Analysis-export fixtures: two complete protocol-v5 runs whose CSV values
+ * Analysis-export fixtures: two complete runs (the first at the current protocol, the second at v4) whose CSV values
  * are hand-computable. The first run carries one cell of every shape the
  * archive holds: a llama.cpp LLM cell with its runtime configuration and a
  * coherent trace, a Transformers.js embedding cell, a quality cell that

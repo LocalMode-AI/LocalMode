@@ -2,7 +2,8 @@
  * Control runs on /bench/run (`?control=order-reversed`, `?control=fixed-order`,
  * `?control=wasm-default`, `?control=wasm-q8`, `?control=wasm-threads`,
  * `?control=wllama-compat`, `?control=current-releases`, `?control=ort-profile`,
- * `?control=llamacpp-profile`), a control
+ * `?control=llamacpp-profile`; the paired-arm kinds are in
+ * bench-paired-arms.test.ts), a control
  * experiment for the methodology: the query parsing and its refusals, the
  * series state that carries the control kind across reloads, the preset link,
  * the upload guard and the completion-code guard. The page wiring (banner,
@@ -97,7 +98,7 @@ describe('parseControlRequest()', () => {
     expect(unknown).toEqual({
       status: 'refused',
       message:
-        'Unknown control run kind "order-shuffled"; the supported kinds are order-reversed, fixed-order, wasm-default, wasm-q8, wasm-threads, wllama-compat, current-releases, ort-profile, llamacpp-profile. Remove the control parameter for a protocol run.',
+        'Unknown control run kind "order-shuffled"; the supported kinds are order-reversed, fixed-order, wasm-default, wasm-q8, wasm-threads, wllama-compat, current-releases, ort-profile, llamacpp-profile, wllama-cpu-ladder, wllama-webgpu-idle, ort-wasm-binaries. Remove the control parameter for a protocol run.',
     });
     expect(parseControlRequest('?control=').status).toBe('refused');
     expect(parseControlRequest('?control=Fixed-Order').status).toBe('refused');
@@ -389,11 +390,11 @@ describe('the current-releases, ort-profile and llamacpp-profile kinds', () => {
     expect(mayUpload(makeRun({ harness: { name: 'n', version: 'v', control: controlHarness(kind, 8) } }))).toBe(false);
   });
 
-  it('a mistyped kind is refused, naming all nine kinds', () => {
+  it('a mistyped kind is refused, naming every suite kind', () => {
     const refused = parseControlRequest('?control=current-release');
     expect(refused.status).toBe('refused');
     expect(refused.status === 'refused' && refused.message).toContain(
-      'order-reversed, fixed-order, wasm-default, wasm-q8, wasm-threads, wllama-compat, current-releases, ort-profile, llamacpp-profile',
+      'order-reversed, fixed-order, wasm-default, wasm-q8, wasm-threads, wllama-compat, current-releases, ort-profile, llamacpp-profile, wllama-cpu-ladder, wllama-webgpu-idle, ort-wasm-binaries',
     );
   });
 

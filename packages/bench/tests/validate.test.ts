@@ -36,7 +36,7 @@ describe('archived-protocol analysis', () => {
   // dataset (every archived version, each row labelled) must not.
   it('validateSubmission({ anyProtocol: true }) validates an archived run instead of rejecting its version', () => {
     const archived = makeRun({ protocol: 'localmode-bench/4' });
-    expect(validateSubmission(archived).shapeErrors).toEqual(['protocol must be "localmode-bench/5"']);
+    expect(validateSubmission(archived).shapeErrors).toEqual(['protocol must be "localmode-bench/6"']);
     const report = validateSubmission(archived, { anyProtocol: true });
     expect(report.shapeErrors).toEqual([]);
     expect(report.summaries.length).toBeGreaterThan(0);

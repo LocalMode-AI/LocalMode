@@ -176,7 +176,7 @@ import { hashPassphrase, verifyPassphrase } from '@localmode/core';
 
 // On vault creation: hash and store
 const hash = await hashPassphrase('user-password');
-// SHA-256 hash, base64-encoded
+// Salted PBKDF2-SHA256 hash: pbkdf2-sha256$600000$<salt>$<hash>
 
 // On unlock: verify before attempting decryption
 const isValid = await verifyPassphrase('user-password', storedHash);
@@ -187,8 +187,8 @@ The `verifyPassphrase()` function uses a constant-time comparison loop to preven
 ```typescript
 // Constant-time comparison (from crypto.ts)
 let result = 0;
-for (let i = 0; i < newHash.length; i++) {
-  result |= newHash.charCodeAt(i) ^ hash.charCodeAt(i);
+for (let i = 0; i < a.length; i++) {
+  result |= a.charCodeAt(i) ^ b.charCodeAt(i);
 }
 return result === 0;
 ```
@@ -225,7 +225,7 @@ The Keystore persists key metadata in a dedicated IndexedDB database (`vectordb_
 | Field | Purpose |
 |-------|---------|
 | `dbName` | Which database this key belongs to |
-| `passphraseHash` | SHA-256 hash for password verification |
+| `passphraseHash` | Salted PBKDF2-SHA256 hash for password verification (at least 600,000 iterations) |
 | `iterations` | PBKDF2 iteration count used during initialization |
 | `createdAt` | Timestamp for audit trails |
 | `lastUsedAt` | Timestamp updated on every unlock |

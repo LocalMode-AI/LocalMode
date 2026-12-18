@@ -3,7 +3,13 @@
  * Handles secure storage of encryption keys in IndexedDB.
  */
 
-import { hashPassphrase, verifyPassphrase, isCryptoSupported } from './crypto.js';
+import {
+  hashPassphrase,
+  isCryptoSupported,
+  isLegacyPassphraseHash,
+  PASSPHRASE_HASH_ITERATIONS,
+  verifyPassphrase,
+} from './crypto.js';
 
 /**
  * Key metadata stored in IndexedDB.
@@ -11,7 +17,10 @@ import { hashPassphrase, verifyPassphrase, isCryptoSupported } from './crypto.js
 export interface KeyMetadata {
   /** Database this key is for */
   dbName: string;
-  /** Hash of the passphrase for verification */
+  /**
+   * Salted PBKDF2 hash of the passphrase for verification. A record written by
+   * an earlier version holds an unsalted SHA-256 digest until its next unlock.
+   */
   passphraseHash: string;
   /** When the key was created */
   createdAt: number;
@@ -29,6 +38,14 @@ export interface KeyMetadata {
 const KEYSTORE_DB_NAME = 'vectordb_keystore';
 const KEYSTORE_VERSION = 1;
 const KEY_STORE_NAME = 'keys';
+
+/**
+ * Hash a passphrase for a record. Never cheaper to check than the data key is
+ * to derive, so the record is not the easier target for guessing.
+ */
+async function hashForRecord(passphrase: string, iterations: number): Promise<string> {
+  return hashPassphrase(passphrase, Math.max(iterations, PASSPHRASE_HASH_ITERATIONS));
+}
 
 /**
  * Open the keystore database.
@@ -66,7 +83,7 @@ export class Keystore {
 
   /**
    * Initialize encryption for a database with a passphrase.
-   * This stores the passphrase hash for verification.
+   * This stores a salted, slow passphrase hash for verification.
    */
   async initialize(dbName: string, passphrase: string, iterations: number = 100000): Promise<void> {
     if (!Keystore.isSupported()) {
@@ -76,7 +93,7 @@ export class Keystore {
     const db = await openKeystore();
 
     try {
-      const hash = await hashPassphrase(passphrase);
+      const hash = await hashForRecord(passphrase, iterations);
 
       const metadata: KeyMetadata = {
         dbName,
@@ -105,6 +122,10 @@ export class Keystore {
 
   /**
    * Unlock encryption for a database by verifying the passphrase.
+   *
+   * A record that still holds an unsalted SHA-256 digest is accepted and its
+   * hash replaced with a salted PBKDF2 one, which earlier versions of this
+   * package cannot read.
    */
   async unlock(dbName: string, passphrase: string): Promise<boolean> {
     if (!Keystore.isSupported()) {
@@ -122,7 +143,15 @@ export class Keystore {
     if (isValid) {
       this.passphrase = passphrase;
       this.iterations = metadata.iterations;
-      await this.updateLastUsed(dbName);
+      await this.updateLastUsed(
+        dbName,
+        isLegacyPassphraseHash(metadata.passphraseHash)
+          ? {
+              from: metadata.passphraseHash,
+              to: await hashForRecord(passphrase, metadata.iterations),
+            }
+          : undefined
+      );
     }
 
     return isValid;
@@ -188,9 +217,13 @@ export class Keystore {
   }
 
   /**
-   * Update the last used timestamp.
+   * Update the last used timestamp, and the passphrase hash when `rehash` is
+   * given and the record still holds the hash that was verified.
    */
-  private async updateLastUsed(dbName: string): Promise<void> {
+  private async updateLastUsed(
+    dbName: string,
+    rehash?: { from: string; to: string }
+  ): Promise<void> {
     const db = await openKeystore();
 
     try {
@@ -203,6 +236,10 @@ export class Keystore {
         getRequest.onsuccess = () => {
           const metadata = getRequest.result as KeyMetadata | undefined;
           if (metadata) {
+            // Another tab may have changed the passphrase since the check
+            if (rehash && metadata.passphraseHash === rehash.from) {
+              metadata.passphraseHash = rehash.to;
+            }
             metadata.lastUsedAt = Date.now();
             store.put(metadata);
           }
@@ -234,7 +271,7 @@ export class Keystore {
     const db = await openKeystore();
 
     try {
-      const newHash = await hashPassphrase(newPassphrase);
+      const newHash = await hashForRecord(newPassphrase, this.iterations);
 
       await new Promise<void>((resolve, reject) => {
         const tx = db.transaction(KEY_STORE_NAME, 'readwrite');

@@ -6,6 +6,7 @@
  * @packageDocumentation
  */
 
+import { ValidationError } from '@localmode/core';
 import type { WllamaLoadProgress } from './types.js';
 import { importWllama } from './wllama-loader.js';
 import { WLLAMA_MODELS, type WllamaModelId } from './models.js';
@@ -40,6 +41,37 @@ export function isCrossOriginIsolated(): boolean {
   }
   // Fallback: check if SharedArrayBuffer is defined
   return typeof SharedArrayBuffer !== 'undefined';
+}
+
+/**
+ * The thread count a model loads with when its settings give no `numThreads`:
+ * half the logical processors the browser reports
+ * (`floor(navigator.hardwareConcurrency / 2)`, at least 1), the default
+ * wllama itself applies, on a cross-origin-isolated page; 1 otherwise, since
+ * the multi-threaded build needs `SharedArrayBuffer`.
+ *
+ * `hardwareConcurrency` counts logical processors (SMT siblings, and the
+ * efficiency cores of a hybrid CPU), and a llama.cpp thread pool over all of
+ * them runs slower and with more variance than one over half, so the default
+ * is half. Pass `numThreads` on the provider or on a model to choose another
+ * count (for example the number of performance cores, which the browser does
+ * not expose).
+ *
+ * @returns The default thread count for a wllama model load.
+ *
+ * @example
+ * ```ts
+ * import { defaultThreadCount } from '@localmode/wllama';
+ *
+ * defaultThreadCount(); // 5 on a cross-origin-isolated page reporting 10 logical processors
+ * ```
+ *
+ * @see isCrossOriginIsolated
+ */
+export function defaultThreadCount(): number {
+  if (!isCrossOriginIsolated()) return 1;
+  const logical = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : undefined;
+  return Math.max(1, Math.floor((logical || 1) / 2));
 }
 
 /**
@@ -103,10 +135,35 @@ async function urlToOPFSFileName(url: string): Promise<string> {
   return `${hashHex}_${url.split('/').pop()}`;
 }
 
+/** Prefix of the metadata wllama writes beside a cached file once its download completed. */
+const METADATA_PREFIX = '__metadata__';
+
+/** Prefix (after `METADATA_PREFIX`) of the metadata wllama 4 keeps while a download can still resume. */
+const PARTIAL_PREFIX = '__partial__';
+
+/**
+ * Whether a cached file is complete: wllama writes `__metadata__<name>` (with
+ * the file's `originalSize`) only once a download finished, while wllama 4
+ * leaves the bytes of an interrupted download in place under the same name so
+ * it can resume them.
+ * @internal
+ */
+async function isCompleteCacheEntry(cacheDir: FileSystemDirectoryHandle, name: string, size: number): Promise<boolean> {
+  try {
+    const metaHandle = await cacheDir.getFileHandle(`${METADATA_PREFIX}${name}`);
+    const metadata = JSON.parse(await (await metaHandle.getFile()).text()) as { originalSize?: unknown };
+    return typeof metadata.originalSize !== 'number' || metadata.originalSize === size;
+  } catch {
+    return false;
+  }
+}
+
 /**
  * Check if a GGUF model is cached in the browser.
  *
  * wllama stores models in OPFS (Origin Private File System), not the Cache API.
+ * A model counts as cached only once its download completed: wllama 4 keeps
+ * the bytes of an interrupted download under the same name, to resume it.
  *
  * @param modelId - The model ID to check
  * @returns Promise<boolean> indicating if the model is cached
@@ -131,7 +188,7 @@ export async function isModelCached(modelId: string): Promise<boolean> {
     const cacheDir = await opfsRoot.getDirectoryHandle('cache', { create: false });
     const fileHandle = await cacheDir.getFileHandle(fileName);
     const file = await fileHandle.getFile();
-    return file.size > 0;
+    return file.size > 0 && (await isCompleteCacheEntry(cacheDir, fileName, file.size));
   } catch {
     return false;
   }
@@ -211,16 +268,18 @@ export async function deleteModelCache(modelId: string): Promise<void> {
     const fileName = await urlToOPFSFileName(url);
     const opfsRoot = await navigator.storage.getDirectory();
     const cacheDir = await opfsRoot.getDirectoryHandle('cache', { create: false });
-    // Delete both the model file and its metadata file
+    // Delete the model file, its metadata, and the metadata of an interrupted download
     await cacheDir.removeEntry(fileName).catch(() => {});
-    await cacheDir.removeEntry(`__metadata__${fileName}`).catch(() => {});
+    await cacheDir.removeEntry(`${METADATA_PREFIX}${fileName}`).catch(() => {});
+    await cacheDir.removeEntry(`${METADATA_PREFIX}${PARTIAL_PREFIX}${fileName}`).catch(() => {});
   } catch (error) {
     console.warn(`Failed to delete cache for ${modelId}:`, error);
   }
 }
 
 /**
- * List all cached GGUF models in the browser.
+ * List all cached GGUF models in the browser (completed downloads only; the
+ * bytes of an interrupted wllama 4 download are left out).
  *
  * @returns Array of cached model metadata (url, size)
  *
@@ -241,10 +300,10 @@ export async function listCachedModels(): Promise<Array<{ name: string; size: nu
     const cacheDir = await opfsRoot.getDirectoryHandle('cache', { create: false });
     const entries: Array<{ name: string; size: number }> = [];
     for await (const [name, handle] of (cacheDir as unknown as AsyncIterable<[string, FileSystemFileHandle]>)) {
-      if (name.startsWith('__metadata__')) continue;
+      if (name.startsWith(METADATA_PREFIX)) continue;
       if (handle.kind === 'file') {
         const file = await (handle as FileSystemFileHandle).getFile();
-        entries.push({ name, size: file.size });
+        if (await isCompleteCacheEntry(cacheDir, name, file.size)) entries.push({ name, size: file.size });
       }
     }
     return entries;
@@ -302,4 +361,24 @@ export async function refreshModel(
 ): Promise<void> {
   await deleteModelCache(modelId);
   await preloadModel(modelId, options);
+}
+
+/**
+ * The `rpc_workers` load parameter for a model's `rpcWorkerCount` setting:
+ * nothing when unset (wllama decides), the count otherwise.
+ *
+ * @param count - The `rpcWorkerCount` setting.
+ * @returns `{ rpc_workers }`, or an empty object.
+ * @throws {ValidationError} When the count is not an integer from 0.
+ * @internal
+ */
+export function rpcWorkersParam(count: number | undefined): { rpc_workers?: number } {
+  if (count === undefined) return {};
+  if (!Number.isInteger(count) || count < 0) {
+    throw new ValidationError(
+      `rpcWorkerCount must be an integer from 0, got ${String(count)}`,
+      'Omit rpcWorkerCount to let wllama decide, or pass 0 to load the model into one wasm instance.',
+    );
+  }
+  return { rpc_workers: count };
 }

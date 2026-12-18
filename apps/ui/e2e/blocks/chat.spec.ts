@@ -513,7 +513,10 @@ const CHIP_LITERT = /^LiteRT\s?\d+$/;
 
 /* ── fixed lane prompts ── */
 
-/** Cache lane prompt — sent twice verbatim; the exact-match path guarantees the hit. */
+/**
+ * Cache lane prompt — sent twice verbatim, each time as the first turn of a
+ * conversation: an answer is reused only after an equal history.
+ */
 const CACHE_PROMPT = 'In one short sentence, what is the capital of France?';
 
 /** Vision lane prompt over the committed fixture image. */
@@ -849,15 +852,19 @@ test.describe('blocks/chat extended lanes (6.3–6.12)', () => {
     });
 
     await test.step('6.7: first send is a miss and gets stored', async () => {
+      await page.getByRole('button', { name: 'Clear conversation' }).click();
+      await expect(page.locator('[data-slot="message"]')).toHaveCount(0);
       firstCachedReply = await completeChatTurn(page, CACHE_PROMPT, {
-        turn: 2,
+        turn: 1,
         replyTimeoutMs: 4 * 60_000,
       });
     });
 
-    await test.step('6.7: the SAME prompt again is a cache hit', async () => {
+    await test.step('6.7: the SAME prompt in a new conversation is a cache hit', async () => {
+      await page.getByRole('button', { name: 'Clear conversation' }).click();
+      await expect(page.locator('[data-slot="message"]')).toHaveCount(0);
       const hitReply = await completeChatTurn(page, CACHE_PROMPT, {
-        turn: 3,
+        turn: 1,
         replyTimeoutMs: 4 * 60_000,
       });
       // Witness 1: the answering message carries the cache-hit badge.

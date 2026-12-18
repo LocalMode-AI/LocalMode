@@ -8,7 +8,7 @@ import { Callout } from 'fumadocs-ui/components/callout';
 import { TypeTable } from 'fumadocs-ui/components/type-table';
 import { Tab, Tabs } from 'fumadocs-ui/components/tabs';
 
-Cache LLM responses based on prompt embedding similarity. When a user asks a question that is semantically similar to a previously answered question, the cached response is returned in under 50ms instead of waiting 5-30 seconds for model inference.
+Cache LLM responses based on prompt embedding similarity. When a user asks a question that is semantically similar to a previously answered question, in the same context, the cached response is returned in under 50ms instead of waiting 5-30 seconds for model inference.
 
 <Callout type="info" title="See it in action">
   Try the [Knowledge Base block](https://localmode.ai/blocks/knowledge/rag-chat) and [Chat block](https://localmode.ai/blocks/chat) for working demos of these APIs.
@@ -60,6 +60,35 @@ if (result.hit) {
 }
 ```
 
+Pass a `context` when the response depends on more than the prompt. Only an entry stored with an equal context can match:
+
+```typescript
+const result = await cache.lookup({
+  prompt: 'What should I do next?',
+  modelId: 'llama-3.2',
+  context: { systemPrompt: 'You are a travel agent.', messages: history },
+});
+```
+
+### SemanticCacheContext
+
+All fields are optional. Contexts are compared by value; `{ temperature: 0.7 }` and `{}` are different contexts, and no context equals an empty one.
+
+<TypeTable
+  type={{
+    systemPrompt: { type: 'string', description: 'System prompt of the call.' },
+    messages: { type: 'ChatMessage[]', description: 'Messages of the call. A last user message that repeats the prompt counts as the prompt, so a similar question still matches.' },
+    maxTokens: { type: 'number', description: 'Maximum tokens to generate.' },
+    temperature: { type: 'number', description: 'Sampling temperature.' },
+    topP: { type: 'number', description: 'Top-p sampling.' },
+    stopSequences: { type: 'string[]', description: 'Stop sequences.' },
+    providerOptions: { type: 'Record<string, Record<string, unknown>>', description: 'Provider-specific options of the call.' },
+    modelSettings: { type: 'object', description: 'Settings the model was created with, e.g. its default system prompt.' },
+  }}
+/>
+
+The cache keeps a SHA-256 digest of the context, not its text (the text itself where the Web Crypto API is not available). Prompts and responses are kept in plain form.
+
 ### CacheLookupResult
 
 <TypeTable
@@ -74,9 +103,9 @@ if (result.hit) {
 
 ### Lookup behavior
 
-1. **Exact match fast path** -- If the normalized prompt exactly matches a cached entry, the response is returned without embedding.
-2. **Embedding similarity** -- The prompt is embedded and compared against all cached entries via HNSW index.
-3. **Model filtering** -- Only entries from the same `modelId` are considered.
+1. **Model and context filtering** -- Only entries with the same `modelId` and an equal `context` are considered.
+2. **Exact match fast path** -- If the normalized prompt exactly matches such an entry, the response is returned without embedding.
+3. **Embedding similarity** -- The prompt is embedded and compared against the cached entries via HNSW index.
 4. **TTL check** -- Expired entries are removed lazily and treated as misses.
 
 ## store()
@@ -90,6 +119,8 @@ const { entryId } = await cache.store({
   modelId: 'llama-3.2',
 });
 ```
+
+Pass the same `context` as for `lookup()` when the response depends on it.
 
 When the cache reaches `maxEntries`, the least-recently-accessed entry is evicted before the new entry is stored.
 
@@ -177,6 +208,14 @@ const result2 = await generateText({ model: cachedModel, prompt: 'Explain AI' })
 |-----------|-----------|------------|
 | `doGenerate` | Returns cached text with `finishReason: 'stop'` and zero-token usage | Calls model, stores result, returns normally |
 | `doStream` | Yields single chunk with full cached text and `done: true` | Streams from model, buffers text, stores after completion |
+
+### When an answer is reused
+
+A cached response is reused only for a similar prompt to the same model with an equal system prompt, equal earlier messages, and equal settings (`maxTokens`, `temperature`, `topP`, `stopSequences`, `providerOptions`, and the settings the model was created with). Consequences:
+
+- **In a chat, every turn has its own history.** A question repeated later in the same conversation is generated again; the same question at the start of a new conversation is a hit.
+- **Entries you store yourself need the call's context.** `generateText()` and `streamText()` send `maxTokens: 256`, `temperature: 0.7`, and `topP: 1.0` unless told otherwise, so a pre-warmed entry needs `context: { maxTokens: 256, temperature: 0.7, topP: 1.0 }` plus anything else the call sets.
+- **Custom models** should expose the settings they were created with as a `settings` property, or use a different `modelId` for each configuration.
 
 ## TTL and LRU Behavior
 

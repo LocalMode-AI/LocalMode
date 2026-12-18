@@ -79,6 +79,12 @@ function setupMockSession(opts: {
       return streamFrom(streamingResult);
     }),
     destroy: vi.fn(),
+    // As in Chrome: a copy is a session of its own, with its own destroy().
+    clone: vi.fn().mockImplementation(async () => ({
+      prompt: session.prompt,
+      promptStreaming: session.promptStreaming,
+      destroy: vi.fn(),
+    })),
     inputUsage: opts.inputUsageBefore,
     inputQuota: opts.inputQuota,
   } as unknown as MockSetup['session'];

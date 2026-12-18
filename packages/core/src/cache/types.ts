@@ -7,6 +7,7 @@
  */
 
 import type { EmbeddingModel } from '../embeddings/types.js';
+import type { ChatMessage } from '../generation/types.js';
 import type { Storage } from '../storage/index.js';
 
 // ═══════════════════════════════════════════════════════════════
@@ -49,6 +50,46 @@ export interface SemanticCacheConfig {
 
   /** Whether to normalize prompts before embedding (default: true) */
   normalize?: boolean;
+}
+
+// ═══════════════════════════════════════════════════════════════
+// SEMANTIC CACHE CONTEXT
+// ═══════════════════════════════════════════════════════════════
+
+/**
+ * Everything besides the prompt that can change an answer.
+ *
+ * An entry is reused only for a lookup whose context is equal, value by value;
+ * similarity applies to the prompt alone. Leave fields out when they were not
+ * set: `{ temperature: 0.7 }` and `{}` are different contexts.
+ */
+export interface SemanticCacheContext {
+  /** System prompt of the call */
+  systemPrompt?: string;
+
+  /**
+   * Messages of the call. A last user message that repeats the prompt counts as
+   * the prompt, not as context, so a similar question still matches.
+   */
+  messages?: ChatMessage[];
+
+  /** Maximum tokens to generate */
+  maxTokens?: number;
+
+  /** Sampling temperature */
+  temperature?: number;
+
+  /** Top-p sampling */
+  topP?: number;
+
+  /** Stop sequences */
+  stopSequences?: string[];
+
+  /** Provider-specific options of the call */
+  providerOptions?: Record<string, Record<string, unknown>>;
+
+  /** Settings the model was created with, e.g. its default system prompt */
+  modelSettings?: object;
 }
 
 // ═══════════════════════════════════════════════════════════════
@@ -138,6 +179,8 @@ export interface SemanticCache {
   lookup(options: {
     prompt: string;
     modelId: string;
+    /** Only entries stored with an equal context match (default: no context) */
+    context?: SemanticCacheContext;
     abortSignal?: AbortSignal;
   }): Promise<CacheLookupResult>;
 
@@ -151,6 +194,8 @@ export interface SemanticCache {
     prompt: string;
     response: string;
     modelId: string;
+    /** What else the response depends on (default: no context) */
+    context?: SemanticCacheContext;
     abortSignal?: AbortSignal;
   }): Promise<{ entryId: string }>;
 

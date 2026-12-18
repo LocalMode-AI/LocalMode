@@ -47,10 +47,12 @@ const myMiddleware: LanguageModelMiddleware = {
 <TypeTable
   type={{
     transformParams: { type: '(params) => params', description: 'Transform prompt, systemPrompt, and messages before they reach the model. Called before doGenerate and doStream.' },
-    wrapGenerate: { type: '({ doGenerate, prompt, model }) => Promise<DoGenerateResult>', description: 'Wrap the generation call. Controls whether the model is called at all. Used for caching, retry, logging.' },
-    wrapStream: { type: '({ doStream, prompt, model }) => AsyncIterable<StreamChunk>', description: 'Wrap the streaming call. Controls the stream output. Used for caching, filtering, logging.' },
+    wrapGenerate: { type: '({ doGenerate, prompt, model, params }) => Promise<DoGenerateResult>', description: 'Wrap the generation call. Controls whether the model is called at all. Used for caching, retry, logging.' },
+    wrapStream: { type: '({ doStream, prompt, model, params }) => AsyncIterable<StreamChunk>', description: 'Wrap the streaming call. Controls the stream output. Used for caching, filtering, logging.' },
   }}
 />
+
+`params` holds everything the model receives after `transformParams`: `prompt`, `systemPrompt`, `messages`, `maxTokens`, `temperature`, `topP`, `stopSequences`, and `providerOptions`. A middleware that reuses answers must compare all of it, not only `prompt`.
 
 All hooks are optional. An empty object `{}` is a valid passthrough middleware.
 

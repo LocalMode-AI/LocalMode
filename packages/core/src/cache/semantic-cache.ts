@@ -10,29 +10,33 @@
 import type {
   SemanticCacheConfig,
   SemanticCache,
+  SemanticCacheContext,
 } from './types.js';
 import type {
   LanguageModelMiddleware,
   DoGenerateResult,
   StreamChunk,
   LanguageModel,
+  LanguageModelCallParams,
 } from '../generation/types.js';
 import { createVectorDB } from '../db.js';
 import type { VectorDB } from '../types.js';
 import { embed } from '../embeddings/embed.js';
 import { SemanticCacheError } from '../errors/index.js';
 import { globalEventBus } from '../events/index.js';
+import { isWrappedLanguageModel } from '../generation/middleware.js';
+import { createContextKey } from './context-key.js';
 
 /** Internal metadata stored alongside each cache entry in the VectorDB */
 interface CacheEntryMetadata {
   /** The normalized prompt text */
   prompt: string;
-  /** The raw (un-normalized) prompt text */
-  rawPrompt: string;
   /** The cached response text */
   response: string;
   /** The model ID that generated this response */
   modelId: string;
+  /** Key of the context the response was generated in ('' for none) */
+  contextKey: string;
   /** Timestamp when the entry was created */
   createdAt: number;
   /** Timestamp of the most recent access (for LRU) */
@@ -133,7 +137,7 @@ export async function createSemanticCache(
     storage: dbStorage,
   });
 
-  // Exact match map: normalized prompt -> entry ID
+  // Exact match map: model, context and normalized prompt -> entry ID
   const exactMatchMap = new Map<string, string>();
 
   // Entry metadata map: entry ID -> metadata (kept in memory for fast access)
@@ -167,6 +171,25 @@ export async function createSemanticCache(
   }
 
   /**
+   * Get the exact-match key of an entry.
+   */
+  function getExactKey(
+    entry: Pick<CacheEntryMetadata, 'modelId' | 'contextKey' | 'prompt'>
+  ): string {
+    return JSON.stringify([entry.modelId, entry.contextKey, entry.prompt]);
+  }
+
+  /**
+   * Whether any entry could answer for this model and context.
+   */
+  function hasCandidates(modelId: string, contextKey: string): boolean {
+    for (const entry of entryMetadataMap.values()) {
+      if (entry.modelId === modelId && entry.contextKey === contextKey) return true;
+    }
+    return false;
+  }
+
+  /**
    * Evict the least-recently-accessed entry.
    */
   async function evictLRU(): Promise<void> {
@@ -187,7 +210,7 @@ export async function createSemanticCache(
 
       // Remove from exact match map
       if (metadata) {
-        const key = getPromptKey(metadata.rawPrompt);
+        const key = getExactKey(metadata);
         if (exactMatchMap.get(key) === oldestId) {
           exactMatchMap.delete(key);
         }
@@ -209,7 +232,7 @@ export async function createSemanticCache(
     entryMetadataMap.delete(entryId);
 
     if (metadata) {
-      const key = getPromptKey(metadata.rawPrompt);
+      const key = getExactKey(metadata);
       if (exactMatchMap.get(key) === entryId) {
         exactMatchMap.delete(key);
       }
@@ -225,19 +248,22 @@ export async function createSemanticCache(
     async lookup(options) {
       ensureNotDestroyed();
 
-      const { prompt, modelId, abortSignal } = options;
+      const { prompt, modelId, context, abortSignal } = options;
       const startTime = performance.now();
 
       abortSignal?.throwIfAborted();
 
       try {
         const promptKey = getPromptKey(prompt);
+        const contextKey = await createContextKey(prompt, context);
 
         // Fast path: exact string match
-        const exactEntryId = exactMatchMap.get(promptKey);
+        const exactEntryId = exactMatchMap.get(
+          getExactKey({ modelId, contextKey, prompt: promptKey })
+        );
         if (exactEntryId) {
           const metadata = entryMetadataMap.get(exactEntryId);
-          if (metadata && metadata.modelId === modelId) {
+          if (metadata) {
             // Check TTL
             if (Date.now() - metadata.createdAt > ttlMs) {
               await removeExpired(exactEntryId);
@@ -265,8 +291,8 @@ export async function createSemanticCache(
           }
         }
 
-        // If the cache is empty, skip the embedding step
-        if (entryMetadataMap.size === 0) {
+        // If no entry can match, skip the embedding step
+        if (!hasCandidates(modelId, contextKey)) {
           misses++;
           globalEventBus.emit('cacheMiss' as never, { prompt: promptKey, modelId } as never);
           return { hit: false, durationMs: performance.now() - startTime };
@@ -283,10 +309,11 @@ export async function createSemanticCache(
 
         abortSignal?.throwIfAborted();
 
-        // Search VectorDB with modelId filter
+        // Search entries of the same model and context. The filter applies to
+        // the nearest 10 * k entries, so k leaves room for other contexts.
         const results = await db.search(embedding, {
-          k: 1,
-          filter: { modelId },
+          k: 10,
+          filter: { modelId, contextKey },
         });
 
         if (results.length === 0) {
@@ -356,12 +383,13 @@ export async function createSemanticCache(
     async store(options) {
       ensureNotDestroyed();
 
-      const { prompt, response, modelId, abortSignal } = options;
+      const { prompt, response, modelId, context, abortSignal } = options;
 
       abortSignal?.throwIfAborted();
 
       try {
         const promptKey = getPromptKey(prompt);
+        const contextKey = await createContextKey(prompt, context);
 
         // Evict LRU if at capacity
         if (entryMetadataMap.size >= maxEntries) {
@@ -385,9 +413,9 @@ export async function createSemanticCache(
         const now = Date.now();
         const metadata: CacheEntryMetadata = {
           prompt: promptKey,
-          rawPrompt: prompt,
           response,
           modelId,
+          contextKey,
           createdAt: now,
           accessedAt: now,
         };
@@ -396,14 +424,14 @@ export async function createSemanticCache(
         await db.add({
           id: entryId,
           vector: embedding,
-          metadata: { modelId, prompt: promptKey } as Record<string, unknown>,
+          metadata: { modelId, contextKey, prompt: promptKey } as Record<string, unknown>,
         });
 
         // Store metadata in memory
         entryMetadataMap.set(entryId, metadata);
 
         // Update exact match map
-        exactMatchMap.set(promptKey, entryId);
+        exactMatchMap.set(getExactKey(metadata), entryId);
 
         globalEventBus.emit('cacheStore' as never, {
           prompt: promptKey,
@@ -450,7 +478,7 @@ export async function createSemanticCache(
           entryMetadataMap.delete(id);
 
           if (metadata) {
-            const key = getPromptKey(metadata.rawPrompt);
+            const key = getExactKey(metadata);
             if (exactMatchMap.get(key) === id) {
               exactMatchMap.delete(key);
             }
@@ -514,11 +542,58 @@ export async function createSemanticCache(
 }
 
 /**
+ * Collect everything besides the prompt that can change the answer of a call.
+ */
+function getCallContext(
+  model: LanguageModel,
+  params: LanguageModelCallParams
+): SemanticCacheContext {
+  return {
+    systemPrompt: params.systemPrompt,
+    // Copied: callers append to the same array while a response streams
+    messages: params.messages?.map((message) => ({ ...message })),
+    maxTokens: params.maxTokens,
+    temperature: params.temperature,
+    topP: params.topP,
+    stopSequences: params.stopSequences,
+    providerOptions: params.providerOptions,
+    modelSettings: getModelSettings(model),
+  };
+}
+
+/**
+ * The settings a model was created with. Providers keep them on `settings`;
+ * callbacks in them (progress handlers) do not affect answers and are left out.
+ * Inner middleware can change a wrapped model in ways that cannot be read, so a
+ * wrapped model stands for itself and shares no entries with another one.
+ */
+function getModelSettings(model: LanguageModel): object | undefined {
+  if (isWrappedLanguageModel(model)) return model;
+
+  const settings = (model as { settings?: unknown }).settings;
+  if (settings === null || typeof settings !== 'object') return undefined;
+  return Object.fromEntries(
+    Object.entries(settings).filter(
+      ([, value]) => value !== undefined && typeof value !== 'function'
+    )
+  );
+}
+
+/**
  * Create a LanguageModelMiddleware that uses a semantic cache.
  *
  * The middleware intercepts `doGenerate` and `doStream` calls:
  * - On cache hit: returns the cached response without calling the model
  * - On cache miss: calls the model normally and stores the result
+ *
+ * A cached response is reused only for a similar prompt to the same model with
+ * an equal system prompt, equal earlier messages and equal settings (including
+ * provider options and the settings the model was created with). In a chat,
+ * every turn has its own history, so a question repeated later in the same
+ * conversation is generated again.
+ *
+ * Providers expose creation settings on a `settings` property. For a custom
+ * model without one, give models that behave differently different `modelId`s.
  *
  * @param cache - The semantic cache instance to use
  * @returns A LanguageModelMiddleware
@@ -554,13 +629,20 @@ export function semanticCacheMiddleware(cache: SemanticCache): LanguageModelMidd
       doGenerate: () => Promise<DoGenerateResult>;
       prompt: string;
       model: LanguageModel;
+      params?: LanguageModelCallParams;
     }): Promise<DoGenerateResult> => {
-      const { doGenerate, prompt, model } = options;
+      const { doGenerate, prompt, model, params } = options;
+
+      // Without the call parameters, equal prompts cannot be told apart
+      if (!params) return doGenerate();
+
+      const context = getCallContext(model, params);
 
       // Lookup in cache
       const lookupResult = await cache.lookup({
         prompt,
         modelId: model.modelId,
+        context,
       });
 
       if (lookupResult.hit && lookupResult.response !== undefined) {
@@ -585,6 +667,7 @@ export function semanticCacheMiddleware(cache: SemanticCache): LanguageModelMidd
         prompt,
         response: result.text,
         modelId: model.modelId,
+        context,
       }).catch(() => {
         // Silently ignore cache store errors — caching is best-effort
       });
@@ -596,14 +679,21 @@ export function semanticCacheMiddleware(cache: SemanticCache): LanguageModelMidd
       doStream: () => AsyncIterable<StreamChunk>;
       prompt: string;
       model: LanguageModel;
+      params?: LanguageModelCallParams;
     }): AsyncIterable<StreamChunk> => {
-      const { doStream, prompt, model } = options;
+      const { doStream, prompt, model, params } = options;
+
+      // Without the call parameters, equal prompts cannot be told apart
+      if (!params) return doStream();
+
+      const context = getCallContext(model, params);
 
       async function* cachedStream(): AsyncIterable<StreamChunk> {
         // Lookup in cache
         const lookupResult = await cache.lookup({
           prompt,
           modelId: model.modelId,
+          context,
         });
 
         if (lookupResult.hit && lookupResult.response !== undefined) {
@@ -634,6 +724,7 @@ export function semanticCacheMiddleware(cache: SemanticCache): LanguageModelMidd
             prompt,
             response: accumulatedText,
             modelId: model.modelId,
+            context,
           }).catch(() => {
             // Silently ignore cache store errors — caching is best-effort
           });

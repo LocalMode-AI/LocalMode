@@ -16,6 +16,16 @@ import type {
   StreamChunk,
 } from './types.js';
 
+/** Models returned by wrapLanguageModel(). */
+const wrappedModels = new WeakSet<LanguageModel>();
+
+/**
+ * Check whether a model was returned by `wrapLanguageModel()`.
+ */
+export function isWrappedLanguageModel(model: LanguageModel): boolean {
+  return wrappedModels.has(model);
+}
+
 /**
  * Wrap a language model with middleware.
  *
@@ -31,11 +41,12 @@ import type {
  * const cache = new Map<string, DoGenerateResult>();
  *
  * const cachingMiddleware: LanguageModelMiddleware = {
- *   wrapGenerate: async ({ doGenerate, prompt }) => {
- *     const cached = cache.get(prompt);
+ *   wrapGenerate: async ({ doGenerate, params }) => {
+ *     const key = JSON.stringify(params); // prompt, system prompt, messages, settings
+ *     const cached = cache.get(key);
  *     if (cached) return cached;
  *     const result = await doGenerate();
- *     cache.set(prompt, result);
+ *     cache.set(key, result);
  *     return result;
  *   },
  * };
@@ -110,6 +121,16 @@ export function wrapLanguageModel(options: {
           doGenerate,
           prompt,
           model,
+          params: {
+            prompt,
+            systemPrompt,
+            messages,
+            maxTokens,
+            temperature,
+            topP,
+            stopSequences,
+            providerOptions,
+          },
         });
       }
 
@@ -164,6 +185,16 @@ export function wrapLanguageModel(options: {
             doStream: doStreamFn,
             prompt,
             model,
+            params: {
+              prompt,
+              systemPrompt,
+              messages,
+              maxTokens,
+              temperature,
+              topP,
+              stopSequences,
+              providerOptions,
+            },
           });
         } else {
           yield* doStreamFn();
@@ -174,6 +205,7 @@ export function wrapLanguageModel(options: {
     };
   }
 
+  wrappedModels.add(wrapped);
   return wrapped;
 }
 
@@ -224,7 +256,7 @@ export function composeLanguageModelMiddleware(
     },
 
     // Chain wrapGenerate: first middleware wraps outermost
-    wrapGenerate: async ({ doGenerate, prompt, model }) => {
+    wrapGenerate: async ({ doGenerate, prompt, model, params }) => {
       // Build the chain from inside out
       let currentDoGenerate = doGenerate;
 
@@ -239,6 +271,7 @@ export function composeLanguageModelMiddleware(
               doGenerate: prevDoGenerate,
               prompt,
               model,
+              params,
             });
         }
       }
@@ -247,7 +280,7 @@ export function composeLanguageModelMiddleware(
     },
 
     // Chain wrapStream: first middleware wraps outermost
-    wrapStream: ({ doStream, prompt, model }) => {
+    wrapStream: ({ doStream, prompt, model, params }) => {
       // Build the chain from inside out
       let currentDoStream = doStream;
 
@@ -262,6 +295,7 @@ export function composeLanguageModelMiddleware(
               doStream: prevDoStream,
               prompt,
               model,
+              params,
             });
         }
       }

@@ -14,7 +14,32 @@ import type { Document, SearchOptions, SearchResult } from '../types.js';
 // ============================================================================
 
 /**
+ * A document inside an `import()` payload. The vector is missing when the
+ * export was made with `includeVectors: false`.
+ */
+export type ImportedDocument = Omit<Document, 'vector'> & { vector?: Float32Array };
+
+/**
+ * Context passed to `beforeUpdate`.
+ */
+export interface BeforeUpdateContext {
+  /** ID of the document being updated */
+  id: string;
+
+  /**
+   * Read the stored document as `get()` on the wrapped database returns it
+   * (after `afterGet`), or `null` when there is none. Nothing is read unless
+   * this is called.
+   */
+  getDocument: () => Promise<Document | null>;
+}
+
+/**
  * Middleware for VectorDB operations.
+ *
+ * A middleware that must see every write implements `beforeAdd`,
+ * `beforeUpdate` and `beforeImport`: each hook covers only its own write path.
+ * Hooks also run on databases returned by `collection()`.
  *
  * Allows intercepting and modifying VectorDB operations for:
  * - Encryption/decryption of vectors and metadata
@@ -43,8 +68,9 @@ import type { Document, SearchOptions, SearchResult } from '../types.js';
  */
 export interface VectorDBMiddleware {
   /**
-   * Transform document before adding to the database.
-   * Return modified document or throw to reject.
+   * Transform document before adding to the database (`add`, `addMany`).
+   * Return modified document or throw to reject. Does not run for `update()`
+   * or `import()`; see `beforeUpdate` and `beforeImport`.
    */
   beforeAdd?: (document: Document) => Document | Promise<Document>;
 
@@ -105,6 +131,16 @@ export interface VectorDBMiddleware {
   afterSearch?: (results: SearchResult[]) => SearchResult[] | Promise<SearchResult[]>;
 
   /**
+   * Transform the changed fields before `update()` writes them. Only the fields
+   * passed to `update()` are present; `metadata` replaces the stored metadata as
+   * a whole. Return modified updates or throw to reject.
+   */
+  beforeUpdate?: (
+    updates: Partial<Omit<Document, 'id'>>,
+    context: BeforeUpdateContext
+  ) => Partial<Omit<Document, 'id'>> | Promise<Partial<Omit<Document, 'id'>>>;
+
+  /**
    * Called after a document is updated.
    */
   afterUpdate?: (id: string) => void | Promise<void>;
@@ -113,6 +149,16 @@ export interface VectorDBMiddleware {
    * Called after `deleteWhere()` with the number of documents it deleted.
    */
   afterDeleteWhere?: (deletedCount: number) => void | Promise<void>;
+
+  /**
+   * Transform each document of an `import()` payload, in every collection it
+   * contains. Runs for the whole payload before anything is written (or, with
+   * `mode: 'replace'`, cleared), so throwing leaves the database unchanged.
+   *
+   * `export()` returns documents as stored, so a payload can already carry this
+   * middleware's own output: transform only what still needs it.
+   */
+  beforeImport?: (document: ImportedDocument) => ImportedDocument | Promise<ImportedDocument>;
 
   /**
    * Called after `import()` completes.
@@ -129,6 +175,14 @@ export interface VectorDBMiddleware {
    * Called after database clear operation.
    */
   afterClear?: () => void | Promise<void>;
+
+  /**
+   * Return the middleware to use for the database `collection(name)` returns.
+   * Without it, this same middleware object serves every collection. Implement
+   * it when the middleware keeps state by document ID or by query (a cache, for
+   * example), so that one collection is never answered from another.
+   */
+  forCollection?: (name: string) => VectorDBMiddleware;
 
   /**
    * Error handler for any wrapped operation (`add`, `addMany`, `get`, `update`,
@@ -252,7 +306,10 @@ export interface ValidationMiddlewareOptions {
   /** Maximum text content length (default: 100KB) */
   maxTextLength?: number;
 
-  /** Custom validator function */
+  /**
+   * Custom validator function. Runs on `add()`, `addMany()`, `update()` (on the
+   * stored document with the changes applied) and `import()`.
+   */
   customValidator?: (document: Document) => boolean | string;
 }
 

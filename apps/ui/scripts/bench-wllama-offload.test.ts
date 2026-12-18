@@ -80,6 +80,7 @@ class FakeWllamaModel {
 }
 
 vi.mock('@localmode/wllama', () => ({
+  WLLAMA_VERSION: '4.1.0',
   preloadModel: vi.fn(async () => {}),
   isModelCached: vi.fn(async () => false),
   wllama: {

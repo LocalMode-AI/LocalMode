@@ -19,8 +19,11 @@ import {
   type BenchProfileCollection,
   type BenchRuntimeId,
   type EmbeddingRuntimeAdapter,
+  type HarnessControl,
+  type HarnessControlArm,
   type HarnessControlWasmLane,
   type LlamaCppIterationProfile,
+  type WebGpuQueueIteration,
   type LLMRuntimeAdapter,
   type LoadedEmbedder,
   type LoadedLLM,
@@ -31,6 +34,7 @@ import { TransformersWorkerLane } from './transformers-worker-client';
 import type { WorkerLaneSettings } from './transformers-worker';
 import { CURRENT_RELEASE_RUNTIME_VERSIONS } from './current-releases/versions.generated';
 import { createDeliveryProbe, deliveryIterationProfile, type RequestStamps } from './llamacpp-delivery';
+import { createWebGpuQueueProbe, queueIterationProfile, QUEUE_BIN_EDGES_MS, type WebGpuQueueProbe } from './webgpu-queue';
 import { gzipText } from './ort-profile';
 import {
   chromeAIDownloadInFlight,
@@ -196,8 +200,8 @@ export interface BenchAdapterOptions {
    * (`harness.control.wllamaBuild`): both llama.cpp lanes, language and
    * embedding, load through wllama's compatibility build
    * (`@wllama/wllama-compat`) in every browser. Absent, wllama picks the
-   * build itself (memory64 wherever the browser has JSPI and Memory64, and
-   * on Firefox). No other lane reads it.
+   * build itself (wllama 4: `main` wherever the browser has JSPI and wasm
+   * relaxed SIMD, and on Firefox with relaxed SIMD). No other lane reads it.
    */
   wllamaBuild?: 'compat';
   /**
@@ -220,6 +224,13 @@ export interface BenchAdapterOptions {
    * delivery stamps), which the page keeps beside the run's saved export.
    */
   onProfileFile?: (file: ProfileFile) => void;
+  /**
+   * An arm of an `ort-wasm-binaries` control run (set by `createArmAdapters`
+   * only): the Transformers.js WASM lane loads ONNX Runtime's binaries from
+   * `base` (null: the binaries Transformers.js loads by default) and records
+   * the URL and sha256 of the `.wasm` it ran.
+   */
+  ortWasm?: { base: string | null };
 }
 
 /** A raw profile file a profile control run hands to the page. */
@@ -512,11 +523,12 @@ function wllamaBuildSettings(options: BenchAdapterOptions): { wasmBuild?: 'compa
  */
 function wasmLaneSettings(options: BenchAdapterOptions): WorkerLaneSettings | undefined {
   const wasmLane: HarnessControlWasmLane | undefined = options.wasmLane;
-  if (!wasmLane && options.runtimeSet !== 'current') return undefined;
+  if (!wasmLane && options.runtimeSet !== 'current' && !options.ortWasm) return undefined;
   return {
     ...(wasmLane?.dtype === 'q8' ? { dtype: 'q8' as const } : {}),
     ...(wasmLane && wasmLane.numThreads !== null ? { numThreads: wasmLane.numThreads } : {}),
     ...(options.runtimeSet === 'current' ? { runtime: 'current' as const } : {}),
+    ...(options.ortWasm ? { ortWasm: options.ortWasm } : {}),
   };
 }
 
@@ -560,8 +572,9 @@ function makeTransformersLLMAdapter(device: 'webgpu' | 'wasm', options: BenchAda
         const settings = wasmLaneSettings(options);
         const lane = new TransformersWorkerLane();
         let numThreads: number | undefined;
+        let ortRecord: { ortWasmUrl?: string; ortWasmSha256?: string } = {};
         try {
-          ({ numThreads } = await lane.load('llm', model.providerModelId, device, {
+          ({ numThreads, ...ortRecord } = await lane.load('llm', model.providerModelId, device, {
             onProgress: (pct) => onProgress?.({ pct }),
             abortSignal,
             ...(settings ? { settings } : {}),
@@ -575,7 +588,11 @@ function makeTransformersLLMAdapter(device: 'webgpu' | 'wasm', options: BenchAda
         return {
           model: (ort ? observeRequests(languageModel, ort.hooks) : languageModel) as unknown as LoadedLLM['model'],
           resolvedBackend: device,
-          runtimeConfig: wasmRuntimeConfig(settings?.dtype ?? model.quantization ?? 'default', numThreads, versionConfig),
+          runtimeConfig: wasmRuntimeConfig(settings?.dtype ?? model.quantization ?? 'default', numThreads, {
+            ...versionConfig,
+            ...(ortRecord.ortWasmUrl !== undefined ? { ortWasmUrl: ortRecord.ortWasmUrl } : {}),
+            ...(ortRecord.ortWasmSha256 !== undefined ? { ortWasmSha256: ortRecord.ortWasmSha256 } : {}),
+          }),
           ...(ort ? { profiler: ort.profiler } : {}),
           dispose: () => lane.dispose(),
         };
@@ -648,10 +665,11 @@ export function wllamaThreads(): number {
 /**
  * Context sizes the llama.cpp lanes load with. The language workloads need at
  * most ~700 tokens (pp512 + 128 generated + template); 2048 leaves room while
- * keeping the KV cache small enough for the 3.46 GB Gemma 4 E2B GGUF inside
- * the CPU lane, under the 4 GiB link-time memory cap of wllama's memory64
- * build, where the provider's 8192 default failed the
- * quality cell on every run. The embedding model's context is its own 512.
+ * keeping the KV cache small for the 3.46 GB Gemma 4 E2B GGUF on the CPU lane
+ * (one wasm instance holds at most 4 GiB; under wllama 3's memory64 build the
+ * provider's 8192 default failed the quality cell on every run, and wllama 4
+ * may spread that file over RPC workers, recorded as `rpc_workers_used`).
+ * The embedding model's context is its own 512.
  */
 export const WLLAMA_BENCH_CONTEXT_LLM = 2048;
 export const WLLAMA_BENCH_CONTEXT_EMBED = 512;
@@ -662,9 +680,10 @@ const WLLAMA_SETTLE_PROMPT = 'Reply with the single word: ready';
 /**
  * Backend and configuration record for a loaded wllama model, from what
  * llama.cpp itself reported at load (`offloaded N/M layers to GPU`), never
- * from the lane's intent. wllama 3.5 offloads every layer to WebGPU by
- * default wherever `navigator.gpu` exists, which is why each lane pins
- * `n_gpu_layers` explicitly: the CPU lane to 0, the WebGPU lane to all.
+ * from the lane's intent. wllama offloads every layer to WebGPU by default
+ * wherever `navigator.gpu` exists, which is why each lane pins
+ * `n_gpu_layers` explicitly: the CPU lane to 0 (with which wllama 4 also
+ * skips WebGPU device initialization), the WebGPU lane to all.
  *
  * The backend is `webgpu` only when llama.cpp offloaded at least one layer,
  * and `wasm` otherwise, including a WebGPU-lane load where llama.cpp printed
@@ -672,35 +691,47 @@ const WLLAMA_SETTLE_PROMPT = 'Reply with the single word: ready';
  * then records `gpu_fallback: true`. Until the engine has loaded (wllama
  * loads on first use) there is no report, so the backend reads `unknown` and
  * `gpu_fallback` is absent; it never falls back to the lane's prediction.
- * `wllamaBuild` is the WASM build wllama started its worker on (`memory64`
- * or `compat`), as the provider recorded it.
+ * `wllamaBuild` is the WASM build wllama started its worker on (`main`,
+ * `memory64` on a 3.x runtime, or `compat`), as the provider recorded it;
+ * beside it, once the worker started, `wllamaVersion` (the `@wllama/wllama`
+ * release the loaded provider bundle pins) and `libllamaVersion` (the
+ * llama.cpp build that runtime reports). `rpc_workers_used` counts the extra
+ * wasm instances wllama 4 started for a model whose CPU part did not fit one.
  */
 function wllamaLoadedInfo(
   llm: {
     offloadedLayers?: { gpu: number; total: number } | null;
     threadPool?: { multithread: boolean; threads: number } | null;
-    loadedBuild?: 'memory64' | 'compat' | null;
+    loadedBuild?: 'main' | 'memory64' | 'compat' | null;
+    libllamaVersion?: string | null;
+    rpcWorkers?: number | null;
   },
   requestedGpuLayers: number,
   webgpuAdapter: boolean,
   engineLoaded: boolean,
-  options: { textOnly?: boolean; nCtx?: number; extra?: Record<string, string | number | boolean> } = {},
+  options: { textOnly?: boolean; nCtx?: number; nThreads?: number; wllamaVersion?: string; extra?: Record<string, string | number | boolean> } = {},
 ): { resolvedBackend: string; runtimeConfig: Record<string, string | number | boolean> } {
   const offloaded = llm.offloadedLayers ?? null;
   const gpu = offloaded !== null && offloaded.gpu > 0;
   const pool = llm.threadPool ?? null;
   const build = llm.loadedBuild ?? null;
+  const libllama = llm.libllamaVersion ?? null;
+  const rpcWorkers = llm.rpcWorkers ?? null;
   return {
     resolvedBackend: engineLoaded ? (gpu ? 'webgpu' : 'wasm') : 'unknown',
     runtimeConfig: {
-      n_threads: wllamaThreads(),
+      n_threads: options.nThreads ?? wllamaThreads(),
       // What wllama built, from its own report: a lane whose pool fell back to
       // one thread says so here whatever n_threads asked for.
       ...(pool ? { multithread: pool.multithread, n_threads_used: pool.threads } : {}),
       ...(options.nCtx !== undefined ? { n_ctx: options.nCtx } : {}),
       // The wllama build the worker started on, from the provider's own
-      // record (known once wllama starts its worker, absent before).
+      // record (known once wllama starts its worker, absent before), and the
+      // runtime that started it.
       ...(build ? { wllamaBuild: build } : {}),
+      ...(build && options.wllamaVersion ? { wllamaVersion: options.wllamaVersion } : {}),
+      ...(build && libllama ? { libllamaVersion: libllama } : {}),
+      ...(engineLoaded && rpcWorkers !== null ? { rpc_workers_used: rpcWorkers } : {}),
       n_gpu_layers: requestedGpuLayers,
       // llama.cpp prints its offload line only when it found a GPU device, so
       // "unreported" together with webgpu_adapter: false is an unambiguous CPU run.
@@ -722,37 +753,44 @@ function wllamaLoadedInfo(
  * to WebGPU (`n_gpu_layers: -1`). The recorded backend comes from llama.cpp's
  * own load report, so a lane that did not get what it asked for says so.
  */
-function makeWllamaAdapter(gpu: boolean, options: BenchAdapterOptions = {}): LLMRuntimeAdapter {
+function makeWllamaAdapter(gpu: boolean, options: BenchAdapterOptions = {}, arm?: WllamaArmSetup): LLMRuntimeAdapter {
   const runtimeId = gpu ? 'wllama-webgpu' : 'wllama';
   const requestedGpuLayers = gpu ? -1 : 0;
+  const providerModule = () => (arm ? wllamaArmModule(arm.arm) : wllamaModule(options));
+  const threads = arm?.arm.threads ?? wllamaThreads();
+  const armMajor = arm ? Number(String(arm.arm.wllamaVersion).split('.')[0]) : undefined;
   return {
     runtimeId,
-    runtimeVersion: laneRuntimeVersion(runtimeId, options),
-    displayName: gpu ? 'wllama (llama.cpp WebGPU)' : 'wllama (llama.cpp WASM, CPU)',
+    runtimeVersion: arm ? arm.arm.wllamaVersion : laneRuntimeVersion(runtimeId, options),
+    displayName: arm ? `wllama ${arm.arm.wllamaVersion} (llama.cpp WASM, CPU; arm ${arm.arm.id})` : gpu ? 'wllama (llama.cpp WebGPU)' : 'wllama (llama.cpp WASM, CPU)',
     async isAvailable() {
       if (gpu && !(await hasWebGPUAdapter())) return NO_WEBGPU;
       return wllamaAvailability();
     },
     async isModelCached(model) {
-      const { isModelCached } = await wllamaModule(options);
+      const { isModelCached } = await providerModule();
       return isModelCached(model.providerModelId);
     },
     async load(model, { onProgress, abortSignal }): Promise<LoadedLLM> {
-      const mod = await wllamaModule(options);
+      const mod = await providerModule();
+      if (arm && mod.WLLAMA_VERSION !== arm.arm.wllamaVersion) {
+        throw new Error(`arm ${arm.arm.id} loads wllama ${arm.arm.wllamaVersion}, but its provider bundle pins ${mod.WLLAMA_VERSION}`);
+      }
       abortSignal?.throwIfAborted();
       await mod.preloadModel(model.providerModelId, { onProgress: normalizeProgress(onProgress) });
       abortSignal?.throwIfAborted();
       // Text-only workloads: never load a catalog vision projector (Gemma 4
       // E2B ships one). It is unused, costs a 557 MB download and CLIP warmup,
-      // turns wllama's model cache off for the pair, and does not fit on the CPU
-      // lane beside the 3.46 GB weights under the 4 GiB link-time memory cap of
-      // wllama's memory64 build.
+      // turns wllama's model cache off for the pair, and did not fit on the CPU
+      // lane beside the 3.46 GB weights in one 4 GiB wasm instance.
       const llm = mod.wllama.languageModel(model.providerModelId, {
         nGpuLayers: requestedGpuLayers,
         vision: false,
-        numThreads: wllamaThreads(),
+        numThreads: threads,
         contextLength: WLLAMA_BENCH_CONTEXT_LLM,
-        ...wllamaBuildSettings(options),
+        ...(arm ? (arm.arm.wllamaBuild === 'compat' ? { wasmBuild: 'compat' as const } : {}) : wllamaBuildSettings(options)),
+        // A wllama 4 arm pins RPC workers off; wllama 3 has none.
+        ...(armMajor !== undefined && armMajor >= 4 ? { rpcWorkerCount: 0 } : {}),
       });
       const webgpuAdapter = await hasWebGPUAdapter();
       // llamacpp-profile: stamp the worker wllama starts at the engine load
@@ -760,20 +798,38 @@ function makeWllamaAdapter(gpu: boolean, options: BenchAdapterOptions = {}): LLM
       const probe = options.profile === 'llamacpp' ? createDeliveryProbe() : null;
       const delivery = probe ? createLlamaCppProfiler(model, options, probe) : null;
       probe?.arm();
+      // wllama-webgpu-idle: count the worker's onSubmittedWorkDone calls.
+      const queueProbe = arm?.webgpuQueue ? createWebGpuQueueProbe() : null;
+      const queue = queueProbe ? createWebGpuQueueProfiler(queueProbe) : null;
+      queueProbe?.arm();
       // The model loads on first use (the runner's untimed warmup, or
       // settle() on a warm reload), so the backend and offload report are read lazily,
       // after that load.
       let engineLoaded = false;
+      // An arm that did not get what it names fails every request, so none of its cells records data.
+      let armFailure: Error | null = null;
       const tracked = trackEngineLoad(withoutPromptCache(llm), () => {
-        engineLoaded = true;
-        probe?.disarm();
+        if (!engineLoaded) {
+          engineLoaded = true;
+          probe?.disarm();
+          queueProbe?.disarm();
+          if (arm) armFailure = armLoadError(arm, llm as unknown as { loadedBuild?: string | null }, queueProbe);
+        }
+        if (armFailure) throw armFailure;
       });
-      const served = delivery ? observeRequests(tracked, delivery.hooks) : tracked;
+      const hooks = delivery?.hooks ?? queue?.hooks;
+      const served = hooks ? observeRequests(tracked, hooks) : tracked;
       const info = () =>
         wllamaLoadedInfo(llm as unknown as Parameters<typeof wllamaLoadedInfo>[0], requestedGpuLayers, webgpuAdapter, engineLoaded, {
           textOnly: true,
           nCtx: WLLAMA_BENCH_CONTEXT_LLM,
-          extra: currentReleaseConfig(runtimeId, options),
+          nThreads: threads,
+          wllamaVersion: mod.WLLAMA_VERSION,
+          extra: {
+            ...currentReleaseConfig(runtimeId, options),
+            ...(armMajor !== undefined && armMajor >= 4 ? { rpc_workers: 0 } : {}),
+            ...(arm?.webgpuQueue ? webgpuRecord(queueProbe) : {}),
+          },
         });
       return {
         model: served as unknown as LoadedLLM['model'],
@@ -788,14 +844,144 @@ function makeWllamaAdapter(gpu: boolean, options: BenchAdapterOptions = {}): LLM
           if (engineLoaded) return;
           await tracked.doGenerate({ prompt: WLLAMA_SETTLE_PROMPT, maxTokens: 4, temperature: 0, abortSignal } as never);
         },
-        ...(delivery ? { profiler: delivery.profiler } : {}),
+        ...(delivery ? { profiler: delivery.profiler } : queue ? { profiler: queue.profiler } : {}),
         dispose: async () => {
           probe?.disarm();
+          queueProbe?.disarm();
           await disposeModel(llm);
         },
       };
     },
   };
+}
+
+/** A llama.cpp arm of a paired-arm control run, as the adapter runs it. */
+interface WllamaArmSetup {
+  arm: HarnessControlArm;
+  /** `wllama-webgpu-idle`: count the worker's WebGPU queue synchronizations. */
+  webgpuQueue: boolean;
+}
+
+/**
+ * The wllama provider module of an arm: the pinned provider for the pinned
+ * release, otherwise the paired-arm bundle built against the arm's release
+ * (`src/lib/bench/arm-releases/`).
+ */
+function wllamaArmModule(arm: HarnessControlArm): Promise<typeof import('@localmode/wllama')> {
+  switch (arm.wllamaVersion) {
+    case '3.5.1':
+      return import('./arm-releases/wllama-3.5.1.generated.js');
+    case '3.6.0':
+      return import('./arm-releases/wllama-3.6.0.generated.js');
+    default:
+      return import('@localmode/wllama');
+  }
+}
+
+/**
+ * Why the engine load of an arm did not get what it names: a worker on
+ * another build than the arm's (wllama chose its compatibility build where
+ * the browser lacks JSPI or relaxed SIMD), or, on the WebGPU idle kind, a
+ * worker the queue probe never reached. The runner records the cell as an
+ * error, never as data for the arm.
+ */
+function armLoadError(arm: WllamaArmSetup, llm: { loadedBuild?: string | null }, queueProbe: WebGpuQueueProbe | null): Error | null {
+  const build = llm.loadedBuild ?? null;
+  if (build !== arm.arm.wllamaBuild) {
+    return new Error(`arm ${arm.arm.id} runs the ${arm.arm.wllamaBuild} build, but wllama started its worker on ${build ?? 'an unreported build'}`);
+  }
+  if (queueProbe && !queueProbe.attached) {
+    return new Error(`arm ${arm.arm.id}: no wllama worker was probed, so its WebGPU queue could not be counted`);
+  }
+  return null;
+}
+
+/** Whether the page exposes `navigator.gpu` (an adapter is a separate question, `webgpu_adapter`). */
+function pageHasWebGPU(): boolean {
+  const nav = typeof navigator !== 'undefined' ? (navigator as { gpu?: unknown }) : undefined;
+  return nav?.gpu !== undefined && nav.gpu !== null;
+}
+
+/** The WebGPU record of a `wllama-webgpu-idle` cell: the page, and the worker once it replied. */
+function webgpuRecord(probe: WebGpuQueueProbe | null): Record<string, boolean> {
+  const worker = probe?.worker ?? null;
+  return {
+    webgpu_page: pageHasWebGPU(),
+    ...(worker ? { webgpu_worker: worker.gpu, webgpu_worker_hidden: worker.hidden } : {}),
+  };
+}
+
+/**
+ * The `wllama-webgpu-idle` profiler of a wllama language model: per request
+ * of an open generation cell, the worker's `onSubmittedWorkDone` calls and
+ * their call-to-settle latencies.
+ */
+function createWebGpuQueueProfiler(probe: WebGpuQueueProbe): { profiler: BenchCellProfiler; hooks: RequestHooks } {
+  let open: string | null = null;
+  let recording: string | null = null;
+  const iterations = new Map<string, WebGpuQueueIteration[]>();
+  return {
+    hooks: {
+      onRequest() {
+        recording = open;
+        probe.startRequest();
+      },
+      onChunk() {
+        if (recording) probe.chunk();
+      },
+      onRequestEnd() {
+        const cellId = recording;
+        recording = null;
+        const request = probe.endRequest();
+        if (!cellId || !request) return;
+        const list = iterations.get(cellId) ?? [];
+        if (list.length < PROFILE_MAX_ITERATIONS) list.push(queueIterationProfile(request));
+        iterations.set(cellId, list);
+      },
+    },
+    profiler: {
+      beginCell({ cellId, workloadKind }) {
+        open = workloadKind === 'llm-generate' ? cellId : null;
+      },
+      endCell() {
+        open = null;
+      },
+      async collect(): Promise<BenchProfileCollection> {
+        const out: BenchProfileCollection = { profiles: {}, errors: {} };
+        for (const [cellId, list] of iterations) {
+          if (!probe.attached) {
+            out.errors![cellId] = 'no wllama worker was probed, so its WebGPU queue could not be counted';
+            continue;
+          }
+          out.profiles[cellId] = { kind: 'webgpu-queue', binEdgesMs: [...QUEUE_BIN_EDGES_MS], iterations: list };
+        }
+        return out;
+      },
+    },
+  };
+}
+
+/**
+ * The adapters of a paired-arm control run, by arm id: one llama.cpp CPU
+ * lane adapter per wllama arm (its release, build and thread count; RPC
+ * workers pinned off on wllama 4; the WebGPU queue probe on
+ * `wllama-webgpu-idle`), or one Transformers.js WASM lane adapter per ONNX
+ * Runtime binary on `ort-wasm-binaries`. Empty for every other kind.
+ *
+ * @param control - The run's control record.
+ * @returns Arm id to adapter, for `runBenchmarkSuite`'s `armAdapters`.
+ */
+export function createArmAdapters(control: HarnessControl | undefined): Map<string, LLMRuntimeAdapter> {
+  const adapters = new Map<string, LLMRuntimeAdapter>();
+  if (!control?.arms) return adapters;
+  for (const arm of control.arms) {
+    if (control.kind === 'ort-wasm-binaries') {
+      adapters.set(arm.id, makeTransformersLLMAdapter('wasm', { ortWasm: { base: arm.wasmBase ?? null } }));
+    } else {
+      adapters.set(arm.id, makeWllamaAdapter(false, {}, { arm, webgpuQueue: control.kind === 'wllama-webgpu-idle' }));
+    }
+  }
+  return adapters;
 }
 
 /**
@@ -1054,6 +1240,7 @@ function makeWllamaEmbedAdapter(gpu: boolean, options: BenchAdapterOptions = {})
       const info = () =>
         wllamaLoadedInfo(embedder as unknown as Parameters<typeof wllamaLoadedInfo>[0], requestedGpuLayers, webgpuAdapter, engineLoaded, {
           nCtx: WLLAMA_BENCH_CONTEXT_EMBED,
+          wllamaVersion: mod.WLLAMA_VERSION,
           extra: currentReleaseConfig(runtimeId, options),
         });
       return {

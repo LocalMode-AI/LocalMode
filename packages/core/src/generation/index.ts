@@ -48,6 +48,7 @@ export type {
   DoGenerateOptions,
   DoGenerateResult,
   DoStreamOptions,
+  LanguageModelCallParams,
   StreamChunk,
   // generateText() types
   GenerateTextOptions,

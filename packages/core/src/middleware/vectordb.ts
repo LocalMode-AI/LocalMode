@@ -17,7 +17,7 @@ import type {
   ImportOptions,
   DBStats,
 } from '../types.js';
-import type { VectorDBMiddleware } from './types.js';
+import type { ImportedDocument, VectorDBMiddleware } from './types.js';
 
 /**
  * Options for wrapping a VectorDB with middleware.
@@ -30,6 +30,43 @@ export interface WrapVectorDBOptions<TMetadata extends Record<string, unknown> =
 
   /** Middleware to apply */
   middleware: VectorDBMiddleware | VectorDBMiddleware[];
+}
+
+/**
+ * Run `transform` over every document of an export payload and return the
+ * re-serialized payload. A payload without a collection list is returned as is,
+ * for the database to reject.
+ */
+async function transformImport(
+  data: Blob,
+  transform: NonNullable<VectorDBMiddleware['beforeImport']>
+): Promise<Blob> {
+  const payload = JSON.parse(await data.text()) as {
+    collections?: Array<{
+      documents: Array<{ id: string; metadata?: Record<string, unknown>; vector?: number[] }>;
+    }>;
+  };
+  if (!Array.isArray(payload?.collections)) return data;
+
+  for (const collection of payload.collections) {
+    for (let i = 0; i < collection.documents.length; i++) {
+      const { id, metadata, vector, ...rest } = collection.documents[i];
+      const document: ImportedDocument = {
+        id,
+        metadata,
+        ...(vector ? { vector: new Float32Array(vector) } : {}),
+      };
+      const result = await transform(document);
+      collection.documents[i] = {
+        ...rest,
+        id: result.id,
+        metadata: result.metadata,
+        vector: result.vector ? Array.from(result.vector) : undefined,
+      };
+    }
+  }
+
+  return new Blob([JSON.stringify(payload)], { type: data.type });
 }
 
 /**
@@ -48,6 +85,9 @@ export interface WrapVectorDBOptions<TMetadata extends Record<string, unknown> =
 export function composeVectorDBMiddleware(
   middlewares: VectorDBMiddleware[]
 ): VectorDBMiddleware {
+  const updaters = middlewares.filter((mw) => mw.beforeUpdate);
+  const importers = middlewares.filter((mw) => mw.beforeImport);
+
   return {
     beforeAdd: async (doc: Document) => {
       let result = doc;
@@ -142,6 +182,32 @@ export function composeVectorDBMiddleware(
       return r;
     },
 
+    beforeUpdate:
+      updaters.length === 0
+        ? undefined
+        : async (updates, context) => {
+            let result = updates;
+            for (const mw of updaters) {
+              result = await mw.beforeUpdate!(result, context);
+            }
+            return result;
+          },
+
+    // Unset when no member needs it, because import() parses its payload for it
+    beforeImport:
+      importers.length === 0
+        ? undefined
+        : async (document) => {
+            let result = document;
+            for (const mw of importers) {
+              result = await mw.beforeImport!(result);
+            }
+            return result;
+          },
+
+    forCollection: (name: string) =>
+      composeVectorDBMiddleware(middlewares.map((mw) => mw.forCollection?.(name) ?? mw)),
+
     afterUpdate: async (id: string) => {
       for (const mw of middlewares) {
         if (mw.afterUpdate) {
@@ -199,7 +265,11 @@ export function composeVectorDBMiddleware(
 /**
  * Wrap a VectorDB with middleware.
  *
- * Creates a proxy that intercepts operations and applies middleware.
+ * Creates a proxy that intercepts operations and applies middleware. Databases
+ * returned by `collection()` are wrapped with the same middleware.
+ *
+ * `export()` is not intercepted: it returns documents as stored, so an
+ * encrypted database exports ciphertext.
  *
  * @example
  * ```typescript
@@ -298,7 +368,18 @@ export function wrapVectorDB<TMetadata extends Record<string, unknown> = Record<
     // Wrap update
     async update(id: string, updates: Partial<Omit<Document<TMetadata>, 'id'>>): Promise<void> {
       try {
-        await db.update(id, updates);
+        let changes = updates;
+        if (middleware.beforeUpdate) {
+          changes = (await middleware.beforeUpdate(updates as Partial<Omit<Document, 'id'>>, {
+            id,
+            getDocument: async () => {
+              const stored = (await db.get(id)) as Document | null;
+              if (!stored || !middleware.afterGet) return stored;
+              return (await middleware.afterGet(stored)) ?? null;
+            },
+          })) as Partial<Omit<Document<TMetadata>, 'id'>>;
+        }
+        await db.update(id, changes);
         if (middleware.afterUpdate) {
           await middleware.afterUpdate(id);
         }
@@ -388,9 +469,12 @@ export function wrapVectorDB<TMetadata extends Record<string, unknown> = Record<
       }
     },
 
-    // Wrap collection (pass-through)
+    // Wrap collection: the same middleware applies inside it
     collection(name: string): VectorDB<TMetadata> {
-      return db.collection(name);
+      return wrapVectorDB({
+        db: db.collection(name),
+        middleware: middleware.forCollection?.(name) ?? middleware,
+      });
     },
 
     // Wrap stats (pass-through)
@@ -427,7 +511,10 @@ export function wrapVectorDB<TMetadata extends Record<string, unknown> = Record<
     // Wrap import
     async import(data: Blob, importOptions?: ImportOptions): Promise<void> {
       try {
-        await db.import(data, importOptions);
+        const payload = middleware.beforeImport
+          ? await transformImport(data, middleware.beforeImport)
+          : data;
+        await db.import(payload, importOptions);
         if (middleware.afterImport) {
           await middleware.afterImport();
         }
@@ -451,6 +538,14 @@ export function wrapVectorDB<TMetadata extends Record<string, unknown> = Record<
       return db.getBroadcaster();
     },
   };
+
+  // importFrom() reads `dimensions`, which the database keeps outside the
+  // VectorDB interface; forward it so a wrapped database can be imported into.
+  if ('dimensions' in db) {
+    Object.defineProperty(wrapped, 'dimensions', {
+      get: () => (db as unknown as { dimensions: number }).dimensions,
+    });
+  }
 
   return wrapped;
 }

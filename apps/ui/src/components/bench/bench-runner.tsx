@@ -48,7 +48,10 @@ import {
   controlHarness,
   effectiveControlKind,
   mayUpload,
+  parseArmRequest,
   parseControlRequest,
+  planArmCells,
+  plannedCellId,
 } from '@/lib/bench/control';
 import {
   clearProviderModelCaches,
@@ -213,7 +216,7 @@ const CONTROL_BANNER_DETAIL: Record<ControlKind, string> = {
   'wasm-threads':
     "The suite, its cells, rules, traces, environment capture and runtime order are those of a protocol run; only the Transformers.js WASM lane differs: its models load the protocol's files (q4 language model, fp32 embedding model) and ONNX Runtime runs one WASM thread per logical core, which the run file records in harness.control.wasmLane and each WASM cell's runtimeConfig. Keep each run",
   'wllama-compat':
-    "The suite, its cells, rules, traces, environment capture, runtime order and every lane's settings are those of a protocol run; only the llama.cpp lanes (WebGPU and CPU) differ: both load through wllama's compatibility build (32-bit memory, no JSPI) instead of the memory64 build wllama picks in this browser, which the run file records in harness.control.wllamaBuild and each llama.cpp cell's runtimeConfig.wllamaBuild. Keep each run",
+    "The suite, its cells, rules, traces, environment capture, runtime order and every lane's settings are those of a protocol run; only the llama.cpp lanes (WebGPU and CPU) differ: both load through wllama's compatibility build (no JSPI, no relaxed SIMD) instead of the main build wllama picks in this browser, which the run file records in harness.control.wllamaBuild and each llama.cpp cell's runtimeConfig.wllamaBuild. Keep each run",
   'current-releases':
     "The suite, its cells, rules, traces, environment capture, runtime order and every lane's settings are those of a protocol run; only the runtime versions differ: the Transformers.js, WebLLM, wllama and LiteRT lanes load a second build of the provider packages made against those runtimes' current npm releases instead of the pinned ones, which the run file records in harness.control.runtimeVersions and each of those cells' runtimeConfig.runtimeVersion. A lane that fails on a current release is recorded as an error cell. Keep each run",
   'ort-profile':
@@ -222,6 +225,12 @@ const CONTROL_BANNER_DETAIL: Record<ControlKind, string> = {
     "The suite, its cells, rules, traces, environment capture, runtime order and every lane's settings are those of a protocol run; on the llama.cpp lanes the token delivery path is time-stamped (the wllama worker's request receipt and reply, the page's send and receipt, the chunk the provider hands over), summarized per iteration in each generation cell's profile, with the raw stamps kept beside the run in Saved exports. Keep each run",
   'chrome-ai-tasks':
     'A task session runs on /bench/tasks, not on this page. Keep each run',
+  'wllama-cpu-ladder':
+    "Only the llama.cpp CPU lane runs (no GPU layers, a 2,048-token context, no prompt cache, text-only, wllama 4's RPC workers off), once per arm within this execution: wllama 3.5.1's default build and wllama 4.1.0's compatibility and main builds at the half rule, the main build on every logical processor, and, with coreThreads=<n>, the main build at the device's performance-core or physical-core count. The arms run in the order harness.control.arms records, rotated per execution of a series; each cell records its arm, wllama and libllama versions, build and thread counts. The model cache is shared across arms. Keep each run",
+  'wllama-webgpu-idle':
+    "Only the llama.cpp CPU lane runs, once per arm within this execution (wllama 3.5.1, 3.6.0 and 4.1.0, in the order harness.control.arms records, rotated per execution of a series); each cell records whether the page and the wllama worker expose WebGPU and whether wllama hid it, and its profile counts the worker's WebGPU queue synchronizations (onSubmittedWorkDone calls and their latency) per request. Keep each run",
+  'ort-wasm-binaries':
+    "Only the Transformers.js WASM lane runs, once per arm within this execution: the stock ONNX Runtime binary and each binary served under ortBase, in the order harness.control.arms records, rotated per execution of a series, with the tinyMMLU fidelity workload per arm so the raw outputs compare item by item. Each cell records the URL and sha256 of the .wasm its arm ran. Keep each run",
 };
 
 /** Lightweight availability probes - no provider packages are imported here. */
@@ -1049,6 +1058,9 @@ export function BenchRunner() {
     setStudyLock(lock);
     const controlRequest = parseControlRequest(search);
     if (controlRequest.status === 'refused') setControlRefusal(controlRequest.message);
+    // The paired-arm parameters (coreThreads, ortBase, ortArms, armOffset) belong to their kinds only.
+    const armRequest = parseArmRequest(search, controlRequest.status === 'control' ? controlRequest.kind : null);
+    if (armRequest.status === 'refused') setControlRefusal(armRequest.message);
     const storedAttempt = fullCode ? loadStudyAttempt() : null;
     // The rest of the setup, once the cell an interrupted attempt died at is known.
     const setUp = (interruptedCellId: string | null) => {
@@ -1408,12 +1420,29 @@ export function BenchRunner() {
       // the last run and they are still empty now; nothing else is claimed.
       const coldStart = await takeColdStartMarker();
 
-      const [{ createLLMAdapters, createEmbedAdapters }] = await Promise.all([
+      const [{ createLLMAdapters, createEmbedAdapters, createArmAdapters }] = await Promise.all([
         import('@/lib/bench/adapters'),
       ]);
-      const cells = buildCells();
+      // A paired-arm control run reads its arms from the URL (a series reload keeps it) and
+      // rotates them per execution of the series.
+      const armRequest = controlKind ? parseArmRequest(window.location.search, controlKind) : null;
+      if (armRequest?.status === 'refused') throw new Error(armRequest.message);
       // A control run executes (and records) its own runtime order; everything else is the protocol run's.
-      const control = controlKind ? controlHarness(controlKind, navigator.hardwareConcurrency) : undefined;
+      const control = controlKind
+        ? controlHarness(
+            controlKind,
+            navigator.hardwareConcurrency,
+            undefined,
+            armRequest?.status === 'ok'
+              ? { options: armRequest.options, armOffset: armRequest.armOffset, seriesIndex: seriesAtStart ? seriesHarness(seriesAtStart).index : undefined }
+              : undefined,
+          )
+        : undefined;
+      // A paired-arm run plans one lane under every arm; every other run plans the suite.
+      const cells = control?.arms ? planArmCells(control, lanes, suite, includeQuality) : buildCells();
+      if (control?.arms && cells.length === 0) {
+        throw new Error(`The ${control.kind} control run needs a suite with a ${control.armLane} language model; pick another tier.`);
+      }
       // A profile control run's raw profile files, kept beside the run when it is saved.
       const profileFiles: ProfileFile[] = [];
       // Only a WASM-lane control run (wasm-default, wasm-q8, wasm-threads) changes the Transformers.js
@@ -1427,13 +1456,13 @@ export function BenchRunner() {
       };
       // The overlay lists steps in the order the runner executes them.
       const ordered = orderCells(cells, control?.runtimeOrder);
-      const orderedIds = ordered.map((c) => `${c.model.runtimeId}/${c.model.benchModelId}/${c.workload.id}`);
+      const orderedIds = ordered.map(plannedCellId);
       setPlanned(
         ordered.map((c) => ({
-          cellId: `${c.model.runtimeId}/${c.model.benchModelId}/${c.workload.id}`,
+          cellId: plannedCellId(c),
           runtimeId: c.model.runtimeId,
-          laneKey: laneKey(c.model),
-          laneName: c.model.displayName,
+          laneKey: c.arm !== undefined ? `${laneKey(c.model)}@${c.arm}` : laneKey(c.model),
+          laneName: c.arm !== undefined ? `${c.model.displayName} (arm ${c.arm})` : c.model.displayName,
           workloadLabel: c.workload.label,
           kind:
             c.workload.kind === 'llm-generate'
@@ -1462,7 +1491,7 @@ export function BenchRunner() {
       attempt = await beginAttempt({
         suite,
         harness,
-        plannedCellIds: cells.map((c) => `${c.model.runtimeId}/${c.model.benchModelId}/${c.workload.id}`),
+        plannedCellIds: cells.map(plannedCellId),
       });
       // A full-mode attempt remembers its progress record: after an
       // interruption the next page load reads which cell it died at.
@@ -1475,6 +1504,7 @@ export function BenchRunner() {
         policy: RUN_POLICIES[suite],
         llmAdapters: createLLMAdapters(adapterOptions),
         embedAdapters: createEmbedAdapters(adapterOptions),
+        ...(control?.arms ? { armAdapters: createArmAdapters(control) } : {}),
         harness,
         userReportedDevice: study ? `prolific:${study.participantHash}` : undefined,
         abortSignal: controller.signal,
@@ -1495,7 +1525,9 @@ export function BenchRunner() {
             currentCellRef.current = cellId;
             setCurrentCellId(cellId);
             cellStartRef.current = Date.now();
-            const lane = cellId.split('/').slice(0, 2).join('/');
+            // A paired-arm cell id ends in @<arm>, and each arm is a lane of its own.
+            const at = cellId.indexOf('@');
+            const lane = (at >= 0 ? cellId.slice(0, at) : cellId).split('/').slice(0, 2).join('/') + (at >= 0 ? cellId.slice(at) : '');
             setLoadedLanes((prev) => (prev.has(lane) ? prev : new Set(prev).add(lane)));
             setStatusLine(`Running ${cellId}`);
             if (attempt) void updateAttempt(attempt, { currentCellId: cellId, currentPhase: 'iteration' });
@@ -1745,7 +1777,7 @@ export function BenchRunner() {
       if (seriesRef.current && seriesRef.current.status === 'running') saveSeriesHardware(seriesRef.current.seriesId, hardwareRef.current);
       window.location.reload();
     }
-  }, [suite, buildCells, autoSubmit, submitRun, study, activeLanes, availability, clearAfterRun, clearCaches, updateSeries, fullMode, updateStudyAttempt, controlKind, refreshSavedExports]);
+  }, [suite, buildCells, lanes, includeQuality, autoSubmit, submitRun, study, activeLanes, availability, clearAfterRun, clearCaches, updateSeries, fullMode, updateStudyAttempt, controlKind, refreshSavedExports]);
 
   const downloadJson = downloadJsonFile;
 

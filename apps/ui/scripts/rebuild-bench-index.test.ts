@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-import { computeRunDigest, type BenchRunResult } from '@localmode/bench';
+import { BENCH_PROTOCOL_VERSION, computeRunDigest, type BenchRunResult } from '@localmode/bench';
 import { makeRun } from '../../../packages/bench/tests/helpers';
 import { issueNonce } from '../src/lib/bench/nonce';
 import type { RunIndexEntry } from '../src/lib/bench/store';
@@ -107,7 +107,7 @@ describe('rebuild-bench-index', () => {
     const written = JSON.parse(indexBody) as RunIndexEntry[];
     expect(written.map((e) => e.runId)).toEqual(['fixture-run-a', 'fixture-run-b']);
     // The fields the submit path derives are all present on the rebuilt entry.
-    expect(entries[0].protocol).toBe('localmode-bench/5');
+    expect(entries[0].protocol).toBe(BENCH_PROTOCOL_VERSION);
     expect(typeof entries[0].deviceSubclass).toBe('string');
     expect(typeof entries[0].harnessVersion).toBe('string');
     expect(entries[0].cells.length).toBeGreaterThan(0);

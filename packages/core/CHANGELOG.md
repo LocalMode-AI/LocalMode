@@ -1,5 +1,30 @@
 # @localmode/core
 
+## 2.8.0
+
+### Minor Changes
+
+- **`VectorDBMiddleware` gains `beforeUpdate`, `beforeImport` and `forCollection`** (all optional, composed in array order). `beforeUpdate` receives the changed fields and can read the stored document; `beforeImport` runs for every document of every collection in the payload before anything is written. A middleware that only implements `beforeAdd` still does not see `update()` or `import()`.
+- **Databases from `collection()` run the middleware of the database they come from.** Before, they ran none. A middleware that keeps state by document ID or query must keep collections apart with `forCollection(name)`; `cachingMiddleware` does.
+- **`piiRedactionVectorDBMiddleware` is exported from the package entry.** It was only reachable inside the package.
+- **`LanguageModelMiddleware.wrapGenerate` and `wrapStream` receive `params`**: the prompt, system prompt, messages and settings of the call after `transformParams`. New type `LanguageModelCallParams`.
+- **`SemanticCache.lookup()` and `store()` take an optional `context`** (type `SemanticCacheContext`). An entry matches only a lookup with an equal context; without one, only entries stored without one match.
+- **`dpClassificationMiddleware` returns `{ label, score }` only**, where `score` is the probability that a label is kept, the same for every result. It used to keep the model's `score` and `allScores` when the label was kept and replace them when it was changed, which showed the true prediction. A label outside `labels` is replaced by a random one from `labels`.
+- **`hashPassphrase()` returns `pbkdf2-sha256$<iterations>$<salt>$<hash>`** (600,000 iterations by default, optional second argument) instead of an unsalted SHA-256 hash, and gives a different string each time. Compare with `verifyPassphrase()`, which accepts both forms.
+- **`dpEmbeddingMiddleware` charges its budget `epsilon` for every text in a batch.** It charged `epsilon` once per call, whatever the batch size.
+- **`computeLaplacianScale()` takes the vector size as a third argument** and converts the L2 sensitivity to an L1 bound.
+
+### Fixed
+
+- **`encryptionMiddleware` stored plaintext on `update()`, `import()` and every write through `collection()`.** All writes are now encrypted. `import()` keeps values that are already encrypted with the same key, encrypts plaintext, and throws a `ValidationError` before writing anything if a value was encrypted with another key. Records already stored in plaintext stay so until they are written again: run `await db.import(await db.export())` once on the wrapped database.
+- **`validationMiddleware` and `piiRedactionVectorDBMiddleware` cover the same writes.** On `update()`, `customValidator` receives the stored document with the changes applied.
+- **`piiRedactionVectorDBMiddleware` redacts strings inside nested objects and arrays**, not only top-level strings.
+- **`importFrom()` into a database from `wrapVectorDB()` always failed** with `DimensionMismatchOnImportError` ("expected undefined"), because the wrapper did not pass on the database's `dimensions`.
+- **`Keystore` stored an unsalted SHA-256 hash of the passphrase**, which is fast to guess against. It stores a salted PBKDF2 hash, never with fewer iterations than the record's key derivation. The first successful `unlock()` of an earlier record replaces its hash; core versions before 2.8.0 cannot unlock the record afterwards.
+- **`semanticCacheMiddleware` answered from the prompt and model ID alone**, so a call could get an answer given under another system prompt, history, image or setting. All of these, and the settings the model was created with, must now be equal. In a chat this means that a question repeated later in the same conversation is generated again. Entries live in memory, so none carry over from an earlier version.
+- **Laplacian noise in `dpEmbeddingMiddleware` was too small by a factor of the square root of the dimension** (about 20 for 384 dimensions): the scale used the L2 sensitivity where an L1 bound is needed.
+- **`computeGaussianSigma()` is sufficient for every epsilon.** The standard formula is proven for epsilon below 1 only and falls short at delta 1e-5 for epsilon above about 8, where sigma is now raised to the smallest sufficient value. A delta of 1 or more is rejected.
+
 ## 2.7.0
 
 ### Minor Changes

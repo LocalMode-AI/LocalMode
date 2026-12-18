@@ -380,6 +380,9 @@ importers:
       '@webgpu/types':
         specifier: ^0.1.69
         version: 0.1.69
+      fake-indexeddb:
+        specifier: ^6.2.5
+        version: 6.2.5
       tsup:
         specifier: ^8.5.1
         version: 8.5.1(jiti@2.6.1)(postcss@8.5.28)(tsx@4.23.15)(typescript@5.9.3)
@@ -618,8 +621,8 @@ importers:
         specifier: ^0.1.14
         version: 0.1.18
       '@wllama/wllama':
-        specifier: ^3.5.1
-        version: 3.5.1
+        specifier: ^4.1.0
+        version: 4.1.0
     devDependencies:
       '@localmode/core':
         specifier: workspace:*
@@ -3436,11 +3439,11 @@ packages:
   '@webgpu/types@0.1.69':
     resolution: {integrity: sha512-RPmm6kgRbI8e98zSD3RVACvnuktIja5+yLgDAkTmxLr90BEwdTXRQWNLF3ETTTyH/8mKhznZuN5AveXYFEsMGQ==}
 
-  '@wllama/wllama@3.5.1':
-    resolution: {integrity: sha512-m5L0KKtmUTKz5lGvVVa/Y3qRtoobu80Jne51U0CSR6O930aOUURzhMEAolNsN4v0kfQ9u58wi2IdpUicLfaXUw==}
-
   '@wllama/wllama@3.8.1':
     resolution: {integrity: sha512-Pl7BEJhPU8OHnV/yhn3DFZYhLLOdSHh+4TND79WCftHnlUAdQPAsyc/CfIOY+4mVxvf5VW3Xw3Uf7BBfotS1gw==}
+
+  '@wllama/wllama@4.1.0':
+    resolution: {integrity: sha512-xth8DsL5/pxqZXf48TiY7Y+kRz/mmpxe8DMwuxeid8Mbzj5NoymuLVk4NpAlHxg2R8eD3bcFJv/IIVqGlF8HxQ==}
 
   accepts@2.0.0:
     resolution: {integrity: sha512-5cvg6CtKwfgdmVqY1WIiXKc3Q1bkRqGLi+2W/6ao+6Y7gu/RCwRuAhGEzh5B4KlszSuTLgZYuqFqo5bImjNKng==}
@@ -9745,9 +9748,9 @@ snapshots:
 
   '@webgpu/types@0.1.69': {}
 
-  '@wllama/wllama@3.5.1': {}
-
   '@wllama/wllama@3.8.1': {}
+
+  '@wllama/wllama@4.1.0': {}
 
   accepts@2.0.0:
     dependencies:

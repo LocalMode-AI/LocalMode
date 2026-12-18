@@ -23,6 +23,11 @@
  * `prebuild`; `scripts/bench-current-releases.test.ts` fails when the
  * committed files differ from a fresh build.
  *
+ * The same script builds the wllama bundles of the paired-arm control kinds
+ * (`src/lib/bench/arm-releases/wllama-<version>.generated.js`): the provider
+ * source with its CDN pins moved to each earlier release in
+ * `WLLAMA_ARM_RELEASES`, loaded beside the pinned provider in one page.
+ *
  * Usage (from apps/ui): pnpm bench:current-releases
  */
 
@@ -37,6 +42,18 @@ const repoDir = resolve(appDir, '..', '..');
 
 /** Where the generated bundles live. */
 export const CURRENT_RELEASES_DIR = join(appDir, 'src', 'lib', 'bench', 'current-releases');
+
+/** Where the wllama bundles of the paired-arm control kinds live. */
+export const ARM_RELEASES_DIR = join(appDir, 'src', 'lib', 'bench', 'arm-releases');
+
+/**
+ * The earlier wllama releases the paired-arm control kinds load beside the
+ * pinned one (`wllama-cpu-ladder`: 3.5.1; `wllama-webgpu-idle`: 3.5.1 and
+ * 3.6.0, the first release that hides WebGPU from the worker when
+ * `n_gpu_layers` is 0). Each is the provider source with its CDN pins moved
+ * to the release, like the current-releases wllama bundle.
+ */
+export const WLLAMA_ARM_RELEASES = ['3.5.1', '3.6.0'] as const;
 
 /** The installed version of an apps/ui dependency (an alias resolves to the aliased package). */
 function installedVersion(name: string): string {
@@ -80,12 +97,14 @@ export function wllamaPinnedVersion(loaderSource: string): string {
 /**
  * Rewrite the wllama loader's CDN pins to `version`: the main build, and the
  * compatibility build at the same version (wllama's own `WasmCompatFromCDN`
- * does the same). Exactly three URLs are expected; any other count fails the
- * build, so a changed loader cannot silently keep the pinned release.
+ * does the same). Exactly two URLs are expected (the wllama base and the
+ * compatibility wasm, whose worker JS wllama 4 embeds in the wasm); any other
+ * count fails the build, so a changed loader cannot silently keep the pinned
+ * release.
  */
 export function rewriteWllamaCdn(loaderSource: string, version: string): string {
   const count = [...loaderSource.matchAll(WLLAMA_CDN_PIN)].length;
-  if (count !== 3) throw new Error(`expected 3 wllama CDN URLs in wllama-loader.ts, found ${count}`);
+  if (count !== 2) throw new Error(`expected 2 wllama CDN URLs in wllama-loader.ts, found ${count}`);
   return loaderSource.replace(WLLAMA_CDN_PIN, (_m, base: string) => `${base}@${version}`);
 }
 
@@ -185,12 +204,48 @@ export async function buildCurrentReleaseProviders(): Promise<Record<string, str
   return files;
 }
 
+/**
+ * Build the wllama bundles of the paired-arm control kinds in memory: the
+ * provider source with its CDN pins moved to each of `WLLAMA_ARM_RELEASES`.
+ *
+ * @returns File name (relative to `ARM_RELEASES_DIR`) to contents.
+ */
+export async function buildArmReleaseProviders(): Promise<Record<string, string>> {
+  const pkgDir = join(repoDir, 'packages', 'wllama');
+  const pkgVersion = (JSON.parse(readFileSync(join(pkgDir, 'package.json'), 'utf8')) as { version: string }).version;
+  const pinned = wllamaPinnedVersion(readFileSync(join(pkgDir, 'src', 'wllama-loader.ts'), 'utf8'));
+  const files: Record<string, string> = {};
+  for (const version of WLLAMA_ARM_RELEASES) {
+    const result = await build({
+      entryPoints: [join(pkgDir, 'src', 'index.ts')],
+      bundle: true,
+      write: false,
+      format: 'esm',
+      platform: 'browser',
+      target: 'es2022',
+      legalComments: 'none',
+      logLevel: 'silent',
+      plugins: [runtimeAliasPlugin(undefined), wllamaCdnPlugin(version)],
+    });
+    const runtimeText = `@wllama/wllama ${version} from jsDelivr (the provider pins ${pinned})`;
+    files[`wllama-${version}.generated.js`] =
+      HEADER('wllama', pkgVersion, runtimeText).replace('run `pnpm bench:current-releases` in apps/ui', 'run `pnpm bench:current-releases` in apps/ui (paired-arm bundle)') +
+      result.outputFiles[0].text;
+  }
+  return files;
+}
+
 async function main(): Promise<void> {
-  const files = await buildCurrentReleaseProviders();
-  mkdirSync(CURRENT_RELEASES_DIR, { recursive: true });
-  for (const [name, text] of Object.entries(files)) {
-    writeFileSync(join(CURRENT_RELEASES_DIR, name), text);
-    console.log(`wrote src/lib/bench/current-releases/${name} (${text.length} chars)`);
+  const outputs: Array<[string, string, Record<string, string>]> = [
+    [CURRENT_RELEASES_DIR, 'current-releases', await buildCurrentReleaseProviders()],
+    [ARM_RELEASES_DIR, 'arm-releases', await buildArmReleaseProviders()],
+  ];
+  for (const [dir, label, files] of outputs) {
+    mkdirSync(dir, { recursive: true });
+    for (const [name, text] of Object.entries(files)) {
+      writeFileSync(join(dir, name), text);
+      console.log(`wrote src/lib/bench/${label}/${name} (${text.length} chars)`);
+    }
   }
 }
 

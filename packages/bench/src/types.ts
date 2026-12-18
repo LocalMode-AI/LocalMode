@@ -6,16 +6,16 @@
  */
 
 /** Protocol identifier embedded in every result. Bump only with a spec change. */
-export const BENCH_PROTOCOL_VERSION = 'localmode-bench/5';
+export const BENCH_PROTOCOL_VERSION = 'localmode-bench/6';
 
 /**
  * Protocol versions the public leaderboard aggregates, newest first. Rows never
- * mix versions; each row carries its own. v4 stays beside v5 because v5 changed
- * only the llama.cpp lanes' thread count and context size, so every other lane
- * measures identically under both and the v4 archive remains readable next to
- * the current rows.
+ * mix versions; each row carries its own. v5 stays beside v6 because v6 changed
+ * only the llama.cpp lanes (the wllama 4 runtime and its build record), so
+ * every other lane measures identically under both and the v5 archive remains
+ * readable next to the current rows.
  */
-export const LEADERBOARD_PROTOCOL_VERSIONS: readonly string[] = ['localmode-bench/5', 'localmode-bench/4'];
+export const LEADERBOARD_PROTOCOL_VERSIONS: readonly string[] = ['localmode-bench/6', 'localmode-bench/5'];
 
 /** Result JSON schema version (independent of the protocol semantics version). */
 export const BENCH_SCHEMA_VERSION = 3;
@@ -238,7 +238,8 @@ export interface BenchCellResult {
    * Runtime configuration the adapter reports once the model is loaded
    * (thread count, GPU layers requested and llama.cpp's offload report,
    * dtype, the LiteRT model revision and bytes read, the wllama build a
-   * llama.cpp cell ran on as `wllamaBuild` (see `WllamaBuild`), ...): the
+   * llama.cpp cell ran on as `wllamaBuild` (see `WllamaBuild`) with the
+   * runtime's `wllamaVersion` and `libllamaVersion`, ...): the
    * equal-care record for the lane, per cell.
    */
   runtimeConfig?: Record<string, string | number | boolean>;
@@ -264,10 +265,20 @@ export interface BenchCellResult {
   /**
    * Profile of the cell on a profile control run (since bench 0.9.14):
    * `ort-operators` on the Transformers.js cells of an `ort-profile` run,
-   * `llamacpp-delivery` on the llama.cpp cells of a `llamacpp-profile` run.
-   * Aggregated and bounded in size; absent on every other run and cell.
+   * `llamacpp-delivery` on the llama.cpp cells of a `llamacpp-profile` run,
+   * `webgpu-queue` on the llama.cpp CPU cells of a `wllama-webgpu-idle` run
+   * (since 0.12.0). Aggregated and bounded in size; absent on every other run
+   * and cell.
    */
   profile?: BenchCellProfile;
+  /**
+   * The arm of a paired-arm control run (`wllama-cpu-ladder`,
+   * `wllama-webgpu-idle`, `ort-wasm-binaries`; since bench 0.12.0) the cell
+   * ran under: one of the ids in `harness.control.arms`. Required on every
+   * cell of those kinds, whose `cellId` ends `@<arm>`; absent on every other
+   * run.
+   */
+  arm?: string;
   /**
    * Task API record of a cell of a `chrome-ai-tasks` control run (since bench
    * 0.10.0): the API, its availability around `create()`, `inputQuota` and the
@@ -786,7 +797,10 @@ export type ControlKind =
   | 'current-releases'
   | 'ort-profile'
   | 'llamacpp-profile'
-  | 'chrome-ai-tasks';
+  | 'chrome-ai-tasks'
+  | 'wllama-cpu-ladder'
+  | 'wllama-webgpu-idle'
+  | 'ort-wasm-binaries';
 
 /**
  * Control-run marker recorded on `harness.control`.
@@ -830,8 +844,9 @@ export type ControlKind =
  *   `RUNTIME_EXECUTION_ORDER`, every lane at the protocol's configuration,
  *   but both llama.cpp lanes (`wllama-webgpu` and `wllama`) load through
  *   wllama's compatibility build (`@wllama/wllama-compat`: 32-bit memory, no
- *   JSPI, the build wllama itself picks only on a browser without JSPI or
- *   Memory64, such as Safari) instead of the memory64 build. The host forces
+ *   JSPI, the build wllama itself picks only on a browser it cannot run its
+ *   default build on, such as Safari) instead of the default build (`main`
+ *   under wllama 4, `memory64` under wllama 3). The host forces
  *   the build in every browser, so the kind is browser-independent. The run
  *   records `wllamaBuild: 'compat'`; each llama.cpp cell's
  *   `runtimeConfig.wllamaBuild` records the build wllama started its worker
@@ -872,6 +887,42 @@ export type ControlKind =
  *   only; `runBenchmarkSuite` refuses the kind. Never filed in the results
  *   dataset.
  *
+ * - The paired-arm kinds (since bench 0.12.0) run ONE lane, several times
+ *   in one execution, once per arm, with the arms of each model in the
+ *   rotated order `harness.control.arms` records (see `armRotation`). Every
+ *   cell names its arm (`BenchCellResult.arm`), so the arms of one execution
+ *   are paired within one page, one browser build and one thermal state.
+ *   No other lane runs.
+ *   - `wllama-cpu-ladder`: the llama.cpp CPU lane (`wllama`, `n_gpu_layers`
+ *     0, 2,048-token context, `cache_prompt: false`, no vision projector,
+ *     wllama 4's RPC workers pinned to 0) on a ladder of wllama releases,
+ *     builds and thread counts: wllama 3.5.1's default build (`memory64`)
+ *     at the half rule, wllama 4.1.0's compatibility build at the half
+ *     rule, its main build at the half rule, at every logical processor,
+ *     and, when the host is given the device's performance-core or
+ *     physical-core count (`deviceCoreThreads`; the browser exposes no
+ *     topology), at that count. The half rule is
+ *     `max(2, ceil(hardwareConcurrency / 2))`, the llama.cpp lanes' protocol
+ *     setting.
+ *   - `wllama-webgpu-idle`: the same CPU lane at the half rule on wllama
+ *     3.5.1 (which starts a WebGPU device even with `n_gpu_layers` 0), 3.6.0
+ *     (the first release that hides WebGPU from the worker when
+ *     `n_gpu_layers` is 0) and 4.1.0. Each cell records whether the page and
+ *     the worker expose `navigator.gpu` and whether the page gets an
+ *     adapter; its `profile` (`WebGpuQueueProfile`) counts the worker's
+ *     `GPUQueue.onSubmittedWorkDone` calls and their resolve latencies per
+ *     request. Whether the browser exposes WebGPU at all is set by the
+ *     browser profile (for example Firefox's `dom.webgpu.enabled`), never by
+ *     the page.
+ *   - `ort-wasm-binaries`: the Transformers.js WASM lane's language models,
+ *     with ONNX Runtime Web's WASM binary swapped per arm through
+ *     `env.backends.onnx.wasm.wasmPaths`: the `stock` arm keeps the binary
+ *     Transformers.js loads by default, every other arm loads
+ *     `<ortWasmBase><arm id>/`. Each cell records the URL and the sha256 of
+ *     the `.wasm` ONNX Runtime instantiated; each arm also runs the tinyMMLU
+ *     fidelity workload (`quality-mmlu-25`) with its raw outputs, so the
+ *     arms' outputs can be compared item by item.
+ *
  * The three WASM-lane kinds form a factorial over the two settings
  * `wasm-default` changes: `fixed-order` (neither), `wasm-q8` (dtype only),
  * `wasm-threads` (threads only), `wasm-default` (both).
@@ -904,15 +955,96 @@ export interface HarnessControl {
    * recorded (see `TaskSessionRecord`). Present on that kind, and only on it.
    */
   tasks?: TaskSessionRecord;
+  /**
+   * The lane a paired-arm control run (since bench 0.12.0) runs:
+   * `wllama` on `wllama-cpu-ladder` and `wllama-webgpu-idle`,
+   * `transformers-wasm` on `ort-wasm-binaries`. Present on those kinds, and
+   * only on them, as are the fields below.
+   */
+  armLane?: BenchRuntimeId;
+  /**
+   * The arms of a paired-arm control run in the order this execution ran
+   * them: the kind's canonical list (`controlArms`) rotated left by
+   * `armRotation`.
+   */
+  arms?: HarnessControlArm[];
+  /**
+   * The row of the cyclic Latin square this execution used: `arms[i]` is the
+   * canonical arm `(i + armRotation) mod arms.length`. A series rotates it per
+   * execution, so every arm runs first equally often.
+   */
+  armRotation?: number;
+  /**
+   * The browser's `navigator.hardwareConcurrency` the host derived the
+   * thread counts of the llama.cpp arms from (`wllama-cpu-ladder`,
+   * `wllama-webgpu-idle`).
+   */
+  hardwareConcurrency?: number;
+  /**
+   * `wllama-cpu-ladder` only, optional: the device's performance-core count
+   * (Apple silicon, hybrid x86) or physical-core count (SMT x86) the host was
+   * given, from the device ledger, since the browser exposes no CPU
+   * topology. When present the ladder has the `4.1.0-main-cores` arm at this
+   * thread count.
+   */
+  deviceCoreThreads?: number;
+  /**
+   * How the llama.cpp arms share wllama's model cache (`wllama-cpu-ladder`,
+   * `wllama-webgpu-idle`): `shared-opfs`, the one Origin Private File System
+   * cache every wllama release in the page reads (same directory, same file
+   * names), so no arm downloads a model another arm has cached; every cell
+   * records whether its model was cached before the load (`load.cached`), and
+   * a cell with `load.cached` false is a cold load of that arm.
+   */
+  modelCache?: 'shared-opfs';
+  /**
+   * `ort-wasm-binaries` only: the base URL (ending `/`) every arm except
+   * `stock` loads its ONNX Runtime binaries from, as `<ortWasmBase><arm id>/`.
+   */
+  ortWasmBase?: string;
+}
+
+/**
+ * One arm of a paired-arm control run (`harness.control.arms`, since bench
+ * 0.12.0). The llama.cpp kinds set the wllama fields, `ort-wasm-binaries` the
+ * ONNX Runtime one.
+ */
+export interface HarnessControlArm {
+  /** Arm id; every cell of the arm ends its `cellId` with `@<id>`. */
+  id: string;
+  /** The `@wllama/wllama` release the arm loads (`3.5.1`, `3.6.0` or `4.1.0`). */
+  wllamaVersion?: string;
+  /** The wllama build the arm's worker must start on. */
+  wllamaBuild?: WllamaBuild;
+  /** The llama.cpp thread count the arm requests (`n_threads`). */
+  threads?: number;
+  /**
+   * Where `threads` comes from: `half` (`max(2, ceil(hardwareConcurrency / 2))`),
+   * `all-logical` (`hardwareConcurrency`) or `device-cores`
+   * (`deviceCoreThreads`).
+   */
+  threadRule?: 'half' | 'all-logical' | 'device-cores';
+  /**
+   * `ort-wasm-binaries`: the base URL of the arm's ONNX Runtime binaries
+   * (`ort-wasm-simd-threaded.asyncify.{wasm,mjs}` under it), or null for the
+   * `stock` arm, which keeps the binaries Transformers.js loads by default.
+   */
+  wasmBase?: string | null;
 }
 
 /**
  * The wllama WASM build a llama.cpp cell ran on, recorded as
- * `runtimeConfig.wllamaBuild` (since bench 0.9.13): `memory64`, wllama's
- * default build (64-bit memory, JSPI where the browser has it), or `compat`,
- * its compatibility build (`@wllama/wllama-compat`: 32-bit memory, no JSPI).
+ * `runtimeConfig.wllamaBuild` (since bench 0.9.13): `main`, the default build
+ * of wllama 4 (32-bit memory, JSPI, wasm SIMD and relaxed-SIMD kernels; since
+ * protocol `localmode-bench/6`), `memory64`, the default build of wllama 3
+ * (64-bit memory, JSPI where the browser has it; every run up to protocol
+ * `localmode-bench/5`), or `compat`, the compatibility build of either
+ * (`@wllama/wllama-compat`: 32-bit memory, no JSPI). Since protocol 6 a
+ * llama.cpp cell also records the runtime's version as
+ * `runtimeConfig.wllamaVersion` and the llama.cpp build it bundles as
+ * `runtimeConfig.libllamaVersion` (see `wllamaVersionError`).
  */
-export type WllamaBuild = 'compat' | 'memory64';
+export type WllamaBuild = 'compat' | 'main' | 'memory64';
 
 /**
  * Transformers.js WASM lane settings a `wasm-default`, `wasm-q8` or
@@ -1014,7 +1146,37 @@ export interface ValidationReport {
 }
 
 /** A cell's profile on a profile control run (`BenchCellResult.profile`, since bench 0.9.14). */
-export type BenchCellProfile = OrtOperatorProfile | LlamaCppDeliveryProfile;
+export type BenchCellProfile = OrtOperatorProfile | LlamaCppDeliveryProfile | WebGpuQueueProfile;
+
+/**
+ * WebGPU queue profile of one llama.cpp CPU cell of a `wllama-webgpu-idle`
+ * control run (since bench 0.12.0). Before wllama starts its worker, the host
+ * imports a small module ahead of the worker code that wraps
+ * `GPUQueue.prototype.onSubmittedWorkDone` in the worker: every call is
+ * counted, and the time from the call to the settling of the promise it
+ * returned is kept. llama.cpp's WebGPU backend waits on that promise when it
+ * synchronizes, so on a CPU lane every call is the idle backend joining a
+ * synchronization. The counts ride on wllama's own replies, so nothing else
+ * in wllama changes. Whether the worker saw WebGPU is on the cell's
+ * `runtimeConfig` (`webgpu_worker`, `webgpu_worker_hidden`).
+ */
+export interface WebGpuQueueProfile {
+  kind: 'webgpu-queue';
+  /** Histogram bin edges of every `resolveMs`, ms: `LLAMACPP_PROFILE_BIN_EDGES_MS`. */
+  binEdgesMs: number[];
+  /** One entry per request the cell made (warmup excluded), in order; at most `PROFILE_MAX_ITERATIONS`. */
+  iterations: WebGpuQueueIteration[];
+}
+
+/** One request of a `WebGpuQueueProfile`. */
+export interface WebGpuQueueIteration {
+  /** Non-empty chunks the provider handed to the runner (one token each on the llama.cpp lanes). */
+  chunks: number;
+  /** `onSubmittedWorkDone` calls the worker made during the request. */
+  workDoneCalls: number;
+  /** Call to settle of those calls' promises, ms (worker clock), over `LLAMACPP_PROFILE_BIN_EDGES_MS`. */
+  resolveMs: GapStats;
+}
 
 /**
  * ONNX Runtime Web operator profile of one cell of an `ort-profile` control

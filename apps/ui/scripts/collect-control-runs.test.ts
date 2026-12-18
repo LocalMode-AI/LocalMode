@@ -13,6 +13,7 @@ import { dirname, join, relative, sep } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
+  BENCH_PROTOCOL_VERSION,
   computeRunDigest,
   createHarnessControl,
   RUNTIME_EXECUTION_ORDER,
@@ -48,6 +49,9 @@ function snapshot(dir: string): Map<string, string> {
   return out;
 }
 
+/** The wllama release and llama.cpp build a llama.cpp cell records from protocol 6 on. */
+const WLLAMA_4 = { wllamaVersion: '4.1.0', libllamaVersion: 'b13358-08c00f2' } as const;
+
 /** The file a control page's Export JSON saves. */
 async function controlExport(
   runId: string,
@@ -58,6 +62,8 @@ async function controlExport(
   const run = JSON.parse(readFileSync(join(FIXTURE, SOURCE_RUN), 'utf8')) as BenchRunResult;
   run.runId = runId;
   run.createdAt = createdAt;
+  // A control page exports a run of the current protocol.
+  run.protocol = BENCH_PROTOCOL_VERSION;
   if (withControl) {
     const control =
       kind === 'wasm-default' || kind === 'wasm-threads'
@@ -243,7 +249,7 @@ describe('collect-control-runs', () => {
   it('files a wllama-compat export under controls/wllama-compat/<date>/ with its build record, index untouched', async () => {
     const run = await controlExport('control-run-wllama-compat', '2026-10-22T08:00:00.000Z', true, 'wllama-compat');
     // As a real wllama-compat run records it: the llama.cpp cell ran on the compatibility build.
-    run.cells = run.cells.map((c) => ({ ...c, runtimeConfig: { n_gpu_layers: 0, offloadedLayers: '0/31', wllamaBuild: 'compat' } }));
+    run.cells = run.cells.map((c) => ({ ...c, runtimeConfig: { n_gpu_layers: 0, offloadedLayers: '0/31', wllamaBuild: 'compat', ...WLLAMA_4 } }));
     run.digest = await computeRunDigest(run);
     const file = await writeExport('wllama-compat.json', run);
     const before = snapshot(dataset);
@@ -266,14 +272,14 @@ describe('collect-control-runs', () => {
     expect(validateSubmission(filed).shapeErrors).toEqual([]);
   }, 120_000);
 
-  it('refuses a wllama-compat export whose llama.cpp cell ran on the memory64 build, writing nothing', async () => {
+  it('refuses a wllama-compat export whose llama.cpp cell ran on the main build, writing nothing', async () => {
     const run = await controlExport('control-run-compat-bad', '2026-10-22T09:00:00.000Z', true, 'wllama-compat');
-    run.cells = run.cells.map((c) => ({ ...c, runtimeConfig: { n_gpu_layers: 0, offloadedLayers: '0/31', wllamaBuild: 'memory64' } }));
+    run.cells = run.cells.map((c) => ({ ...c, runtimeConfig: { n_gpu_layers: 0, offloadedLayers: '0/31', wllamaBuild: 'main', ...WLLAMA_4 } }));
     run.digest = await computeRunDigest(run);
     const file = await writeExport('compat-bad.json', run);
     const before = snapshot(dataset);
     await expect(collectControlRuns({ datasetDir: dataset, files: [file] })).rejects.toThrow(
-      `${file}: invalid shape: cells[0]: runtimeConfig.wllamaBuild is "memory64" on a wllama-compat control run, which loads every llama.cpp lane through the compatibility build`,
+      `${file}: invalid shape: cells[0]: runtimeConfig.wllamaBuild is "main" on a wllama-compat control run, which loads every llama.cpp lane through the compatibility build`,
     );
     expect(snapshot(dataset)).toEqual(before);
   }, 120_000);
@@ -332,7 +338,7 @@ describe('collect-control-runs', () => {
     const pinnedFile = await writeExport('pinned.json', pinned);
     const before = snapshot(dataset);
     await expect(collectControlRuns({ datasetDir: dataset, files: [strayFile] })).rejects.toThrow(
-      `${strayFile}: invalid shape: cells[0]: profile is set only on a ort-profile or llamacpp-profile control run`,
+      `${strayFile}: invalid shape: cells[0]: profile is set only on a ort-profile or llamacpp-profile or wllama-webgpu-idle control run`,
     );
     await expect(collectControlRuns({ datasetDir: dataset, files: [pinnedFile] })).rejects.toThrow(
       `${pinnedFile}: invalid shape: cells[0]: runtimeConfig.runtimeVersion is "3.5.1" but harness.control.runtimeVersions gives @wllama/wllama "3.8.1"`,

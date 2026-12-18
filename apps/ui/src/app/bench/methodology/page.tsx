@@ -60,7 +60,7 @@ export default function BenchMethodologyPage() {
         <div className="flex flex-col gap-3">
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{TITLE}</h1>
           <p>
-            Protocol <code className="rounded bg-muted px-1 font-mono text-sm">localmode-bench/5</code>.
+            Protocol <code className="rounded bg-muted px-1 font-mono text-sm">localmode-bench/6</code>.
             Any change to prompts, budgets, policy numbers, or integrity rules bumps this version;
             archived runs are never re-scored silently. The reference implementation is the
             open-source <code className="rounded bg-muted px-1 font-mono text-sm">@localmode/bench</code>{' '}
@@ -124,9 +124,16 @@ export default function BenchMethodologyPage() {
               records WASM with <code className="font-mono text-sm">gpu_fallback: true</code>. Since
               site build 2.16.19 every llama.cpp cell also records{' '}
               <code className="font-mono text-sm">wllamaBuild</code>, the WASM build wllama started
-              its worker on: memory64 (its default build) or compat (its compatibility build, 32-bit
-              memory without JSPI). wllama picks the compatibility build only on a browser without
-              JSPI or Memory64, such as Safari, and never on Firefox. On the
+              its worker on. Under wllama 4 (protocol 6 on) that is main (its default build: 32-bit
+              memory, JSPI, wasm SIMD and relaxed-SIMD kernels) or compat (its compatibility build:
+              32-bit memory without JSPI or relaxed SIMD), and wllama picks the compatibility build
+              only on a browser without JSPI or relaxed SIMD, such as Safari (on Firefox, only
+              without relaxed SIMD); under wllama 3 (up to protocol 5) the default build was
+              memory64. Since protocol 6 the cell also records the wllama release (
+              <code className="font-mono text-sm">wllamaVersion</code>), the llama.cpp build it
+              bundles (<code className="font-mono text-sm">libllamaVersion</code>) and the extra wasm
+              instances wllama started for a model that did not fit one (
+              <code className="font-mono text-sm">rpc_workers_used</code>). On the
               LiteRT lane the recorded backend is the one the engine loaded on (since site build
               2.16.16): LiteRT-LM 0.12.1&apos;s GPU backend refuses to stream-load some builds, the
               Qwen3 0.6B file among them, and the provider then creates the engine on the CPU
@@ -324,9 +331,9 @@ export default function BenchMethodologyPage() {
               <code className="font-mono text-sm">/bench/run?control=wllama-compat</code> runs the suite
               in the protocol&apos;s order with every lane at the protocol&apos;s configuration, except
               that both llama.cpp lanes load through wllama&apos;s compatibility build instead of the
-              memory64 build, in any browser; beside a fixed-order series it shows what the build
-              changes, for instance on Firefox, where wllama never picks the compatibility build by
-              itself.{' '}
+              main build, in any browser; beside a fixed-order series it shows what the build
+              changes, for instance on Chrome and Firefox, where wllama picks the compatibility build
+              by itself only without relaxed SIMD.{' '}
               <code className="font-mono text-sm">/bench/run?control=current-releases</code> runs the
               suite in the protocol&apos;s order and configuration on the current npm releases of
               Transformers.js, WebLLM, wllama and LiteRT-LM instead of the pinned ones (a second build
@@ -342,15 +349,41 @@ export default function BenchMethodologyPage() {
               suite in the protocol&apos;s order and configuration and time-stamps the llama.cpp
               lanes&apos; token delivery path (the wllama worker&apos;s receipt and reply, the
               page&apos;s send and receipt, and the chunk handed to the runner); each llama.cpp
-              generation cell carries the per-request gaps and stage times. Every kind runs on any tier.{' '}
+              generation cell carries the per-request gaps and stage times. Every kind above runs on any tier.{' '}
+              Three paired-arm kinds run one lane only, once per arm within one execution of the page,
+              on one browser build, the arms of each model in an order rotated per execution of a
+              series (a cyclic Latin square: every arm runs first once in every run of as many
+              executions as there are arms), and each cell names its arm.{' '}
+              <code className="font-mono text-sm">/bench/run?control=wllama-cpu-ladder</code> runs the
+              llama.cpp CPU lane (no GPU layers, a 2,048-token context, no prompt cache, text-only,
+              wllama 4&apos;s RPC workers off) on wllama 3.5.1&apos;s default build and on wllama
+              4.1.0&apos;s compatibility and main builds at half the logical processors, on the main
+              build at every logical processor, and, with{' '}
+              <code className="font-mono text-sm">coreThreads=N</code>, on the main build at the
+              device&apos;s performance-core or physical-core count, which the browser does not expose;
+              every cell records the wllama and libllama versions, the build and the thread counts.{' '}
+              <code className="font-mono text-sm">/bench/run?control=wllama-webgpu-idle</code> runs the
+              same CPU lane on wllama 3.5.1, 3.6.0 (the first release that hides WebGPU from its worker
+              when no layer is offloaded) and 4.1.0, records whether the page and the worker expose
+              WebGPU and whether wllama hid it, and counts, per request, the worker&apos;s WebGPU queue
+              synchronizations (<code className="font-mono text-sm">onSubmittedWorkDone</code> calls
+              and the time each took to settle).{' '}
+              <code className="font-mono text-sm">/bench/run?control=ort-wasm-binaries</code> runs the
+              Transformers.js WASM lane on the stock ONNX Runtime binary and on other builds of it
+              served from <code className="font-mono text-sm">ortBase</code> (one directory per arm
+              named in <code className="font-mono text-sm">ortArms</code>), with the tinyMMLU fidelity
+              workload per arm, so the outputs compare item by item; every cell records the URL and the
+              sha256 of the binary it ran. The paired-arm kinds need a tier with a language model on
+              their lane (ort-wasm-binaries: Standard or Thorough).{' '}
               <code className="font-mono text-sm">chrome-ai-tasks</code> is not a suite run: on its own
               page it runs Chrome&apos;s built-in Summarizer, Translator and Language Detector against
               open fallback models run in the page, one item per call, and records each item&apos;s
-              timings and output; it is export-only like every kind, the protocol stays
-              localmode-bench/5, and its fields add to the schema without changing it. Cells, rules, traces and the environment capture are those of a protocol run; the run file
+              timings and output; it is export-only like every kind, its run carries the suite&apos;s
+              protocol version, and its fields add to the schema without changing it. Cells, rules, traces and the environment capture are those of a protocol run; the run file
               carries <code className="font-mono text-sm">harness.control</code> (the kind and the order
               used, for wasm-default, wasm-q8 and wasm-threads the WASM lane&apos;s dtype and thread count,
-              for wllama-compat the llama.cpp build, and for current-releases the runtime versions). A control run is never uploaded (Export JSON only, and the submission route refuses
+              for wllama-compat the llama.cpp build, for current-releases the runtime versions, and for
+              the paired-arm kinds the arms in the order they ran and the rotation). A control run is never uploaded (Export JSON only, and the submission route refuses
               one), never enters the leaderboard and is never scored, so it needs no protocol version.
               Runs and the cool-down work as usual, and a series keeps its control mode across its
               reloads. A study link with the parameter is refused. Every run the page exports is first
@@ -592,6 +625,26 @@ export default function BenchMethodologyPage() {
 
         <Section id="changelog" title="Protocol changelog">
           <ul className="list-disc space-y-2 pl-5">
+            <li>
+              <strong className="text-foreground">localmode-bench/6</strong> (2026-12-17) - the
+              llama.cpp lanes run wllama 4.1.0 (llama.cpp build b13358-08c00f2) instead of wllama
+              3.5.1 (b9640-dd4623a). wllama 4 has no memory64 build: its default build, main, uses
+              32-bit memory with wasm SIMD and relaxed-SIMD kernels, and it spreads a GGUF file of
+              2.5 GiB or more whose weights and context do not fit one 4 GiB wasm instance over extra
+              instances (RPC workers), each with a thread pool of the requested size. With{' '}
+              <code className="font-mono text-sm">n_gpu_layers: 0</code> wllama 4 also skips WebGPU
+              device initialization, so the CPU lane no longer opens a GPU device. Every llama.cpp
+              cell records <code className="font-mono text-sm">wllamaVersion</code>,{' '}
+              <code className="font-mono text-sm">libllamaVersion</code> and{' '}
+              <code className="font-mono text-sm">rpc_workers_used</code> beside{' '}
+              <code className="font-mono text-sm">wllamaBuild</code>. The lanes&apos; settings are
+              those of v5 (half the logical thread count, at least two; a 2,048-token context, 512
+              for embeddings; the prompt cache off). The Chrome AI lane runs each call (the warm-up,
+              each timed request, each tinyMMLU item) on its own clone of a clean Prompt API session,
+              where v5 sent every call to one session that kept the earlier prompts and answers; its
+              first-text time now includes making the clone. Every other lane measures exactly as
+              under v5, so the leaderboard shows v5 rows beside v6 rows; nothing is re-scored.
+            </li>
             <li>
               <strong className="text-foreground">localmode-bench/5</strong> (2026-09-22) - the
               llama.cpp lanes request half the browser&apos;s logical thread count (at least two)

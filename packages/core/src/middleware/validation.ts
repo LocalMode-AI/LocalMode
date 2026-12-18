@@ -1,16 +1,19 @@
 /**
  * Validation Middleware
  *
- * Validate documents before adding to VectorDB.
+ * Validate documents before they are written to VectorDB.
  *
  * @packageDocumentation
  */
 
 import type { Document } from '../types.js';
-import type { VectorDBMiddleware, ValidationMiddlewareOptions } from './types.js';
+import type { ImportedDocument, VectorDBMiddleware, ValidationMiddlewareOptions } from './types.js';
 
 /**
  * Create validation middleware for VectorDB.
+ *
+ * Checks documents on `add()`, `addMany()`, `update()` (the changed fields) and
+ * `import()`, and on the same calls of databases from `collection()`.
  *
  * @example
  * ```typescript
@@ -38,7 +41,7 @@ export function validationMiddleware(options: ValidationMiddlewareOptions = {}):
     customValidator,
   } = options;
 
-  const validateDocument = (doc: Document): void => {
+  const validateFields = (doc: ImportedDocument): void => {
     // Validate ID
     if (!doc.id || typeof doc.id !== 'string') {
       throw new Error('Document must have a valid string ID');
@@ -80,8 +83,9 @@ export function validationMiddleware(options: ValidationMiddlewareOptions = {}):
         );
       }
     }
+  };
 
-    // Custom validation
+  const runCustomValidator = (doc: Document): void => {
     if (customValidator) {
       const result = customValidator(doc);
       if (typeof result === 'string') {
@@ -95,7 +99,33 @@ export function validationMiddleware(options: ValidationMiddlewareOptions = {}):
 
   return {
     beforeAdd: async (doc: Document) => {
-      validateDocument(doc);
+      validateFields(doc);
+      runCustomValidator(doc);
+      return doc;
+    },
+
+    beforeUpdate: async (updates, { id, getDocument }) => {
+      validateFields({ id, ...updates });
+      if (customValidator) {
+        const stored = await getDocument();
+        // update() itself rejects an unknown ID
+        if (stored) {
+          runCustomValidator({
+            id,
+            vector: updates.vector ?? stored.vector,
+            metadata: updates.metadata ?? stored.metadata,
+          });
+        }
+      }
+      return updates;
+    },
+
+    beforeImport: async (doc) => {
+      validateFields(doc);
+      // import() skips documents without a vector
+      if (doc.vector) {
+        runCustomValidator({ ...doc, vector: doc.vector });
+      }
       return doc;
     },
   };

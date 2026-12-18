@@ -1,7 +1,7 @@
 /**
  * wllama Language Model Implementation
  *
- * Implements LanguageModel interface using wllama v3 (llama.cpp compiled to WASM).
+ * Implements LanguageModel interface using wllama 4 (llama.cpp compiled to WASM).
  * Uses the OAI-compatible API (createChatCompletion / createCompletion).
  * Supports WebGPU acceleration, multimodal vision input, tool calling,
  * and native Jinja chat templates.
@@ -20,13 +20,14 @@ import type {
 import { ModelLoadError, GenerationError } from '@localmode/core';
 import type { WllamaModelSettings, WllamaLoadProgress } from './types.js';
 import { WLLAMA_MODELS } from './models.js';
-import { isCrossOriginIsolated, resolveModelUrl } from './utils.js';
+import { defaultThreadCount, rpcWorkersParam, isCrossOriginIsolated, resolveModelUrl } from './utils.js';
 import { parseGGUFMetadata } from './gguf.js';
 
 import {
   createOffloadCapturingLogger,
   hookWasmBuild,
   importWllama,
+  readLibllamaVersion,
   readThreadPool,
   WLLAMA_CDN_WASM,
   type OffloadedLayers,
@@ -40,16 +41,18 @@ let corsWarningEmitted = false;
  * Cap applied to the DEFAULT context length inferred from the model catalog
  * or GGUF metadata (never to an explicit `settings.contextLength`).
  *
- * wllama's default build is a memory64 build linked with a 4 GiB memory cap
- * (`-sMAXIMUM_MEMORY=4096MB`), and its compatibility build for browsers
- * without JSPI or Memory64, such as Safari, is 32-bit: either way the whole
- * process, model weights AND the KV cache sized by `n_ctx`, must fit in
- * 4 GiB. Long-context models advertise native windows like 131072 tokens, whose KV cache alone is
- * multi-GiB (e.g. DeepSeek-R1-Distill-Qwen-1.5B: 131072 tokens ≈ 3.5GiB →
- * `ggml_aligned_malloc: insufficient memory` abort at load). 8192 keeps the
- * default KV cache in the low hundreds of MB for small models while staying
- * a useful window; callers that know their memory budget can still pass any
- * `contextLength` explicitly.
+ * Both wllama 4 builds (the main build and the compatibility build) use
+ * 32-bit wasm memory, so one wasm instance addresses at most 4 GiB, and the
+ * model weights AND the KV cache sized by `n_ctx` must fit in it. wllama 4
+ * spreads a model over extra wasm instances (RPC workers) only for GGUF files
+ * of 2.5 GiB or more on a cross-origin-isolated page with JSPI or the
+ * compatibility build; a smaller file is loaded into one instance unmeasured.
+ * Long-context models advertise native windows like 131072 tokens, whose KV
+ * cache alone is multi-GiB (e.g. DeepSeek-R1-Distill-Qwen-1.5B, a 1.1 GB file:
+ * 131072 tokens ≈ 3.5 GiB → `ggml_aligned_malloc: insufficient memory` abort
+ * at load). 8192 keeps the default KV cache in the low hundreds of MB for
+ * small models while staying a useful window; callers that know their memory
+ * budget can still pass any `contextLength` explicitly.
  */
 const DEFAULT_MAX_CONTEXT = 8192;
 
@@ -78,10 +81,11 @@ function webgpuPresent(): boolean {
 }
 
 /**
- * Resolve the `n_gpu_layers` to hand wllama. wllama 3.5 offloads every layer
- * to WebGPU by default (n_gpu_layers 99999) whenever `navigator.gpu` exists,
- * so `undefined` here means "wllama's default, GPU when available";
- * `useWebGPU: false` must pin 0 explicitly or it changes nothing.
+ * Resolve the `n_gpu_layers` to hand wllama. wllama (3.5 and later) offloads
+ * every layer to WebGPU by default (n_gpu_layers 99999) whenever
+ * `navigator.gpu` exists, so `undefined` here means "wllama's default, GPU
+ * when available"; `useWebGPU: false` must pin 0 explicitly or it changes
+ * nothing. With 0, wllama 4 also skips WebGPU device initialization.
  * @internal
  */
 export function resolveGpuLayers(settings: {
@@ -104,6 +108,22 @@ export function predictGpuAccelerated(settings: { nGpuLayers?: number; useWebGPU
   const layers = resolveGpuLayers(settings);
   if (layers !== undefined) return layers !== 0 && webgpuPresent();
   return webgpuPresent();
+}
+
+/**
+ * `logit_bias` in the shape wllama 4.1 reads: `[[token, bias]]` or
+ * `{ [token]: bias }` (a bias of `false` bans the token). wllama 4.1 silently
+ * ignores the `{ token, bias }[]` shape earlier releases documented, so that
+ * shape is converted to pairs; every other value passes through unchanged.
+ * @internal
+ */
+export function normalizeLogitBias(value: unknown): unknown {
+  if (!Array.isArray(value)) return value;
+  return value.map((entry) =>
+    entry && typeof entry === 'object' && !Array.isArray(entry) && 'token' in entry && 'bias' in entry
+      ? [(entry as { token: number | string }).token, (entry as { bias: number | false }).bias]
+      : entry,
+  );
 }
 
 /**
@@ -161,7 +181,7 @@ export class WllamaLanguageModel implements LanguageModel {
   threadPool: { multithread: boolean; threads: number } | null = null;
 
   /**
-   * The wllama WASM build the model's worker started on: `memory64` (the
+   * The wllama WASM build the model's worker started on: `main` (wllama 4's
    * default build) or `compat` (the compatibility build, `@wllama/wllama-compat`).
    * Known as soon as wllama starts its worker, so a load that fails later
    * still reports it; null before that, or when the runtime does not expose
@@ -170,6 +190,20 @@ export class WllamaLanguageModel implements LanguageModel {
   get loadedBuild(): WllamaWasmBuild | null {
     return this.wasmBuildHandle?.used ?? null;
   }
+
+  /**
+   * The llama.cpp build the loaded runtime bundles, as wllama reports it
+   * (`b13358-08c00f2`: build number and commit); null before load or when the
+   * runtime does not report it.
+   */
+  libllamaVersion: string | null = null;
+
+  /**
+   * Extra wasm instances (RPC workers) wllama 4 started to hold the part of
+   * the model that did not fit one 4 GiB instance: 0 when the model fit, null
+   * before load. Each RPC worker runs its own thread pool of the same size.
+   */
+  rpcWorkers: number | null = null;
 
   private wasmBuildHandle: { readonly used: WllamaWasmBuild | null } | null = null;
   private wllamaInstance: WllamaInstance | null = null;
@@ -201,6 +235,8 @@ export class WllamaLanguageModel implements LanguageModel {
   private async loadModel(): Promise<WllamaInstance> {
     if (this.wllamaInstance) return this.wllamaInstance;
     if (this.loadPromise) return this.loadPromise;
+    // Refused before anything loads.
+    const rpcWorkers = rpcWorkersParam(this.settings.rpcWorkerCount);
 
     this.loadPromise = (async () => {
       try {
@@ -227,10 +263,8 @@ export class WllamaLanguageModel implements LanguageModel {
 
         let numThreads = this.settings.numThreads;
         if (numThreads === undefined) {
-          if (isCrossOriginIsolated()) {
-            numThreads = typeof navigator !== 'undefined' ? navigator.hardwareConcurrency : 1;
-          } else {
-            numThreads = 1;
+          numThreads = defaultThreadCount();
+          if (!isCrossOriginIsolated()) {
             if (!corsWarningEmitted) {
               corsWarningEmitted = true;
               console.warn(
@@ -250,6 +284,8 @@ export class WllamaLanguageModel implements LanguageModel {
         const offloadCapture = createOffloadCapturingLogger();
         const wllamaInstance = new Wllama(resolveWasmPath(), { logger: offloadCapture.logger });
         this.wasmBuildHandle = hookWasmBuild(wllamaInstance, this.settings.wasmBuild ?? 'auto');
+        // A property of the runtime class, so a load that fails later still reports it.
+        this.libllamaVersion = readLibllamaVersion(Wllama);
 
         const mmprojUrl = resolveMmprojUrl(this.baseModelId, this.settings);
         const modelSource = mmprojUrl ? { url: modelUrl, mmprojUrl } : modelUrl;
@@ -260,6 +296,7 @@ export class WllamaLanguageModel implements LanguageModel {
           n_threads: numThreads,
           n_ctx: this.contextLength,
           jinja: this.settings.useJinja !== false,
+          ...rpcWorkers,
           ...(gpuLayers !== undefined ? { n_gpu_layers: gpuLayers } : {}),
           ...(hasMmproj ? { useCache: false } : {}),
           ...(this.settings.reasoning !== undefined ? { reasoning: this.settings.reasoning } : {}),
@@ -295,6 +332,7 @@ export class WllamaLanguageModel implements LanguageModel {
 
         this.offloadedLayers = offloadCapture.offloaded;
         this.threadPool = readThreadPool(wllamaInstance);
+        this.rpcWorkers = offloadCapture.rpcWorkers;
 
         this.settings.onProgress?.({
           status: 'ready',
@@ -336,7 +374,7 @@ export class WllamaLanguageModel implements LanguageModel {
     if (wllamaOpts.typ_p != null) params.typ_p = wllamaOpts.typ_p;
     if (wllamaOpts.dynatemp_range != null) params.dynatemp_range = wllamaOpts.dynatemp_range;
     if (wllamaOpts.dynatemp_exponent != null) params.dynatemp_exponent = wllamaOpts.dynatemp_exponent;
-    if (wllamaOpts.logit_bias != null) params.logit_bias = wllamaOpts.logit_bias;
+    if (wllamaOpts.logit_bias != null) params.logit_bias = normalizeLogitBias(wllamaOpts.logit_bias);
     if (wllamaOpts.samplers_sequence != null) params.samplers_sequence = wllamaOpts.samplers_sequence;
     if (wllamaOpts.n_probs != null) params.n_probs = wllamaOpts.n_probs;
     if (wllamaOpts.grammar != null) params.grammar = wllamaOpts.grammar;
@@ -529,7 +567,7 @@ export class WllamaLanguageModel implements LanguageModel {
   }
 
   /**
-   * Stream text generation token-by-token via wllama v3's streaming API.
+   * Stream text generation token-by-token via wllama's streaming API.
    * Uses `createChatCompletion({ stream: true })` whenever the request goes
    * through the chat template (messages, a system prompt, or a bare prompt on
    * a model that ships a template). Raw untemplated completion

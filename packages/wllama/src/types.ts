@@ -41,8 +41,11 @@ export interface WllamaProviderSettings {
   onProgress?: (progress: WllamaLoadProgress) => void;
 
   /**
-   * Override thread count.
-   * Default: auto-detect from CORS isolation (multi-thread if isolated, 1 if not).
+   * Thread count for the llama.cpp thread pool. Default: `defaultThreadCount()`,
+   * half the logical processors the browser reports (`floor(hardwareConcurrency / 2)`,
+   * at least 1, wllama's own default) on a cross-origin-isolated page, and 1
+   * without cross-origin isolation (no `SharedArrayBuffer`). Set it to use
+   * another count, for example the performance-core count of a hybrid CPU.
    */
   numThreads?: number;
 
@@ -92,7 +95,11 @@ export interface WllamaModelSettings {
   contextLength?: number;
 
   /**
-   * Override thread count for this model.
+   * Thread count for this model's llama.cpp thread pool. Default: `defaultThreadCount()`,
+   * half the logical processors the browser reports (`floor(hardwareConcurrency / 2)`,
+   * at least 1, wllama's own default) on a cross-origin-isolated page, and 1
+   * without cross-origin isolation (no `SharedArrayBuffer`). Set it to use
+   * another count, for example the performance-core count of a hybrid CPU.
    */
   numThreads?: number;
 
@@ -139,17 +146,28 @@ export interface WllamaModelSettings {
 
   /**
    * The wllama WASM build to start the worker on. `'auto'` leaves the choice
-   * to wllama, which starts its compatibility build (`@wllama/wllama-compat`:
-   * 32-bit memory, no JSPI) only on a browser without JSPI or Memory64, such
-   * as Safari, and never on Firefox; `'compat'` starts the compatibility
-   * build in every browser (fetched from the jsDelivr CDN, pinned to the
-   * runtime's version). The compatibility build is slower; it exists for
-   * browsers the default build cannot run on, and for measuring the
-   * difference. `loadedBuild` on the model reports the build the worker
-   * started on.
+   * to wllama 4, which starts its main build (32-bit memory, JSPI, wasm SIMD
+   * and relaxed-SIMD kernels) wherever the browser has JSPI and relaxed SIMD
+   * (Firefox: relaxed SIMD alone), and its compatibility build
+   * (`@wllama/wllama-compat`: 32-bit memory, no JSPI, no relaxed SIMD)
+   * elsewhere, such as Safari; `'compat'` starts the compatibility build in
+   * every browser (fetched from the jsDelivr CDN, pinned to the runtime's
+   * version). The compatibility build is slower; it exists for browsers the
+   * main build cannot run on, and for measuring the difference.
+   * `loadedBuild` on the model reports the build the worker started on.
    * @default 'auto'
    */
   wasmBuild?: 'auto' | 'compat';
+
+  /**
+   * A fixed number of RPC workers (wllama 4's `rpc_workers`): the extra wasm
+   * instances that hold the part of a model one 4 GiB instance cannot.
+   * Omitted, wllama measures a GGUF file of 2.5 GiB or more and starts the
+   * workers it needs; `0` loads the model into one instance without
+   * measuring (a model that does not fit then fails to load). An integer from
+   * 0; `rpcWorkers` on the model reports the count used.
+   */
+  rpcWorkerCount?: number;
 
   /**
    * Load the vision projector so image parts work. Defaults to true, which
@@ -157,7 +175,7 @@ export interface WllamaModelSettings {
    * or an explicit `mmprojUrl`. Set false for text-only use: the language
    * model loads alone, no projector is downloaded (hundreds of MB), the wasm
    * heap keeps that memory (a 3.5 GB GGUF plus its projector does not fit on
-   * the CPU under the 4 GiB link-time memory cap of wllama's memory64 build),
+   * the CPU in one 4 GiB wasm instance),
    * and wllama's model cache stays enabled (it is turned off for multi-file
    * sources), so the load is served from the cache.
    * `supportsVision` reports false and image parts are rejected.
@@ -239,7 +257,7 @@ export interface WllamaEmbeddingSettings {
   /** Override progress callback for this model. */
   onProgress?: (progress: WllamaLoadProgress) => void;
 
-  /** Override thread count for this model. */
+  /** Thread count for this model's llama.cpp thread pool. Default: `defaultThreadCount()` (half the logical processors on a cross-origin-isolated page, else 1). */
   numThreads?: number;
 
   /** Full URL to the GGUF file. */
@@ -259,17 +277,28 @@ export interface WllamaEmbeddingSettings {
 
   /**
    * The wllama WASM build to start the worker on. `'auto'` leaves the choice
-   * to wllama, which starts its compatibility build (`@wllama/wllama-compat`:
-   * 32-bit memory, no JSPI) only on a browser without JSPI or Memory64, such
-   * as Safari, and never on Firefox; `'compat'` starts the compatibility
-   * build in every browser (fetched from the jsDelivr CDN, pinned to the
-   * runtime's version). The compatibility build is slower; it exists for
-   * browsers the default build cannot run on, and for measuring the
-   * difference. `loadedBuild` on the model reports the build the worker
-   * started on.
+   * to wllama 4, which starts its main build (32-bit memory, JSPI, wasm SIMD
+   * and relaxed-SIMD kernels) wherever the browser has JSPI and relaxed SIMD
+   * (Firefox: relaxed SIMD alone), and its compatibility build
+   * (`@wllama/wllama-compat`: 32-bit memory, no JSPI, no relaxed SIMD)
+   * elsewhere, such as Safari; `'compat'` starts the compatibility build in
+   * every browser (fetched from the jsDelivr CDN, pinned to the runtime's
+   * version). The compatibility build is slower; it exists for browsers the
+   * main build cannot run on, and for measuring the difference.
+   * `loadedBuild` on the model reports the build the worker started on.
    * @default 'auto'
    */
   wasmBuild?: 'auto' | 'compat';
+
+  /**
+   * A fixed number of RPC workers (wllama 4's `rpc_workers`): the extra wasm
+   * instances that hold the part of a model one 4 GiB instance cannot.
+   * Omitted, wllama measures a GGUF file of 2.5 GiB or more and starts the
+   * workers it needs; `0` loads the model into one instance without
+   * measuring (a model that does not fit then fails to load). An integer from
+   * 0; `rpcWorkers` on the model reports the count used.
+   */
+  rpcWorkerCount?: number;
 }
 
 /**
@@ -279,7 +308,7 @@ export interface WllamaRerankerSettings {
   /** Override progress callback for this model. */
   onProgress?: (progress: WllamaLoadProgress) => void;
 
-  /** Override thread count for this model. */
+  /** Thread count for this model's llama.cpp thread pool. Default: `defaultThreadCount()` (half the logical processors on a cross-origin-isolated page, else 1). */
   numThreads?: number;
 
   /** Full URL to the GGUF file. */

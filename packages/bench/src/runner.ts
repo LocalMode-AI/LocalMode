@@ -31,6 +31,8 @@ import type {
 } from './adapter.js';
 import { USAGE_FIDELITY } from './adapter.js';
 import {
+  CONTROL_ARM_LANES,
+  controlArmsError,
   controlRuntimeOrder,
   controlWasmLaneError,
   controlWllamaBuildError,
@@ -59,6 +61,14 @@ export interface PlannedCell {
    * device cannot run). Keeps every cell a suite defines in the result.
    */
   skipReason?: string;
+  /**
+   * The arm of a paired-arm control run the cell runs under (one of
+   * `harness.control.arms`); required on those kinds, refused on every other
+   * run. The runner loads the model through the arm's adapter
+   * (`RunSuiteOptions.armAdapters`) and records `arm` on the cell, whose id
+   * ends `@<arm>`.
+   */
+  arm?: string;
 }
 
 /** A live-activity report: something observable happened inside a cell. */
@@ -103,6 +113,12 @@ export interface RunSuiteOptions {
   llmAdapters: ReadonlyMap<string, LLMRuntimeAdapter>;
   embedAdapters: ReadonlyMap<string, EmbeddingRuntimeAdapter>;
   /**
+   * The adapters of a paired-arm control run, by arm id: every cell of an
+   * arm loads its model through that arm's adapter instead of
+   * `llmAdapters`. A cell whose arm has no adapter is recorded as skipped.
+   */
+  armAdapters?: ReadonlyMap<string, LLMRuntimeAdapter>;
+  /**
    * Harness identity recorded on the result. When it carries `control` (a
    * control run), the runner executes the cells in `control.runtimeOrder`
    * instead of `RUNTIME_EXECUTION_ORDER`; everything else is unchanged.
@@ -139,6 +155,8 @@ export type TraceLike = Pick<
 export async function runBenchmarkSuite(options: RunSuiteOptions): Promise<BenchRunResult> {
   const { policy, hooks, abortSignal } = options;
   const runtimeOrder = resolveRuntimeOrder(options.harness);
+  const armError = plannedArmError(options.cells, options.harness.control);
+  if (armError) throw new TypeError(armError);
   const trace: TraceLike = options.trace ?? new TraceRecorder();
   await trace.attach();
   trace.record('suite-start', options.suite);
@@ -161,7 +179,7 @@ export async function runBenchmarkSuite(options: RunSuiteOptions): Promise<Bench
 
     // Deterministic execution order (reproducibility; a control run's own
     // order), then group cells so each (runtime, model) loads exactly once.
-    const groups = groupCells(orderCells(options.cells, runtimeOrder));
+    const groups = groupCells(orderArmCells(orderCells(options.cells, runtimeOrder), options.harness.control));
     const totalCells = options.cells.length;
     let cellIndex = 0;
 
@@ -238,13 +256,56 @@ function resolveRuntimeOrder(harness: HarnessInfo): readonly BenchRuntimeId[] {
   if (buildError) throw new TypeError(`${buildError}; use createHarnessControl('${control.kind}')`);
   const versionsError = controlRuntimeVersionsError(control);
   if (versionsError) throw new TypeError(`${versionsError}; use createHarnessControl('${control.kind}')`);
+  const armsError = controlArmsError(control);
+  if (armsError) throw new TypeError(`${armsError}; use createHarnessControl('${control.kind}')`);
   return expected;
+}
+
+/**
+ * The problem with the planned cells' arms, or undefined: on a paired-arm
+ * control run every cell must run the kind's lane under one of the marker's
+ * arms; on every other run no cell names an arm.
+ */
+function plannedArmError(cells: readonly PlannedCell[], control: HarnessInfo['control']): string | undefined {
+  const lane = control ? CONTROL_ARM_LANES[control.kind] : undefined;
+  if (lane === undefined) {
+    return cells.some((c) => c.arm !== undefined)
+      ? `a planned cell names an arm, but only a paired-arm control run (${Object.keys(CONTROL_ARM_LANES).join(', ')}) has arms`
+      : undefined;
+  }
+  const ids = new Set((control!.arms ?? []).map((a) => a.id));
+  for (const cell of cells) {
+    if (cell.model.runtimeId !== lane) return `a ${control!.kind} control run runs the ${lane} lane only; a planned cell is on ${cell.model.runtimeId}`;
+    if (cell.arm === undefined) return `every planned cell of a ${control!.kind} control run names its arm`;
+    if (!ids.has(cell.arm)) return `planned arm ${JSON.stringify(cell.arm)} is not one of harness.control.arms`;
+  }
+  return undefined;
+}
+
+/**
+ * On a paired-arm control run, the cells in the order the record requires:
+ * models in the order they were first planned, and within each model the arms
+ * in `harness.control.arms` order (the rotated order), each arm's workloads in
+ * planned order. Any other run is returned unchanged.
+ */
+function orderArmCells(cells: PlannedCell[], control: HarnessInfo['control']): PlannedCell[] {
+  if (!control || CONTROL_ARM_LANES[control.kind] === undefined) return cells;
+  const armRank = new Map((control.arms ?? []).map((a, i) => [a.id, i]));
+  const modelRank = new Map<string, number>();
+  for (const cell of cells) if (!modelRank.has(cell.model.benchModelId)) modelRank.set(cell.model.benchModelId, modelRank.size);
+  return [...cells].sort(
+    (a, b) =>
+      (modelRank.get(a.model.benchModelId) ?? 0) - (modelRank.get(b.model.benchModelId) ?? 0) ||
+      (armRank.get(a.arm ?? '') ?? 0) - (armRank.get(b.arm ?? '') ?? 0),
+  );
 }
 
 /** Cells grouped per (runtimeId, benchModelId + providerModelId). */
 interface ModelGroup {
   key: string;
   model: BenchModelRef;
+  /** The arm of a paired-arm control run the group runs under. */
+  arm?: string;
   /** Workloads that run against the loaded model. */
   workloads: Array<LLMWorkloadSpec | EmbedWorkloadSpec | QualityWorkloadSpec>;
   /** Planned cells recorded as skipped with a reason, never executed. */
@@ -257,10 +318,10 @@ interface ModelGroup {
 function groupCells(cells: PlannedCell[]): ModelGroup[] {
   const map = new Map<string, ModelGroup>();
   for (const cell of cells) {
-    const key = `${cell.model.runtimeId}/${cell.model.benchModelId}/${cell.model.providerModelId}`;
+    const key = `${cell.model.runtimeId}/${cell.model.benchModelId}/${cell.model.providerModelId}${cell.arm !== undefined ? `@${cell.arm}` : ''}`;
     let group = map.get(key);
     if (!group) {
-      group = { key, model: cell.model, workloads: [], skipped: [] };
+      group = { key, model: cell.model, ...(cell.arm !== undefined ? { arm: cell.arm } : {}), workloads: [], skipped: [] };
       map.set(key, group);
     }
     if (cell.skipReason) group.skipped.push({ workload: cell.workload, reason: cell.skipReason });
@@ -279,15 +340,21 @@ interface GroupContext extends RunSuiteOptions {
 
 /** Load one model, run all its workloads, dispose. Errors isolate per group. */
 async function runModelGroup(group: ModelGroup, ctx: GroupContext): Promise<BenchCellResult[]> {
-  const { model } = group;
+  const { model, arm } = group;
   const isEmbedding = model.task === 'embedding';
-  const adapter = isEmbedding
-    ? ctx.embedAdapters.get(model.runtimeId)
-    : ctx.llmAdapters.get(model.runtimeId);
+  const adapter =
+    arm !== undefined
+      ? ctx.armAdapters?.get(arm)
+      : isEmbedding
+        ? ctx.embedAdapters.get(model.runtimeId)
+        : ctx.llmAdapters.get(model.runtimeId);
+  // A paired-arm cell's id ends with its arm, so the arms of a model stay distinct.
+  const armSuffix = arm !== undefined ? `@${arm}` : '';
 
   const results: BenchCellResult[] = [];
   const baseCell = (workload: ModelGroup['workloads'][number]): BenchCellResult => ({
-    cellId: `${model.runtimeId}/${model.benchModelId}/${workload.id}`,
+    cellId: `${model.runtimeId}/${model.benchModelId}/${workload.id}${armSuffix}`,
+    ...(arm !== undefined ? { arm } : {}),
     runtimeId: model.runtimeId,
     runtimeVersion: adapter?.runtimeVersion,
     model,
@@ -309,7 +376,7 @@ async function runModelGroup(group: ModelGroup, ctx: GroupContext): Promise<Benc
   if (!adapter) {
     for (const workload of group.workloads) {
       const cell = baseCell(workload);
-      cell.invalidReasons = [`no adapter registered for ${model.runtimeId}`];
+      cell.invalidReasons = [arm !== undefined ? `no adapter registered for arm ${arm}` : `no adapter registered for ${model.runtimeId}`];
       results.push(finishCell(cell, ctx));
     }
     return results;
@@ -333,7 +400,7 @@ async function runModelGroup(group: ModelGroup, ctx: GroupContext): Promise<Benc
   let warmupMs: number | undefined;
   let postLoadMemory: MemoryReading | null = null;
   const loadAttempts: NonNullable<BenchCellResult['attempts']> = [];
-  const firstCellId = `${model.runtimeId}/${model.benchModelId}/${group.workloads[0].id}`;
+  const firstCellId = `${model.runtimeId}/${model.benchModelId}/${group.workloads[0].id}${armSuffix}`;
 
   for (let attempt = 1; attempt <= Math.max(1, ctx.policy.maxAttempts); attempt++) {
     try {
@@ -608,7 +675,7 @@ async function runModelGroup(group: ModelGroup, ctx: GroupContext): Promise<Benc
   if (ctx.policy.measureWarmReload && loadRecord?.cached === false) {
     try {
       throwIfAborted(ctx.abortSignal);
-      const reloadCellId = `${model.runtimeId}/${model.benchModelId}/warm-reload`;
+      const reloadCellId = `${model.runtimeId}/${model.benchModelId}/warm-reload${armSuffix}`;
       ctx.hooks?.onActivity?.({ cellId: reloadCellId, phase: 'reload' });
       const start = hrNow();
       const reloaded = await withWatchdog<LoadedLLM | LoadedEmbedder>(
@@ -658,7 +725,8 @@ async function runModelGroup(group: ModelGroup, ctx: GroupContext): Promise<Benc
       const runtimeConfig = reloaded.runtimeConfig ? { ...reloaded.runtimeConfig } : undefined;
       await safeDispose(reloaded);
       const warmCell: BenchCellResult = {
-        cellId: `${model.runtimeId}/${model.benchModelId}/warm-reload`,
+        cellId: `${model.runtimeId}/${model.benchModelId}/warm-reload${armSuffix}`,
+        ...(arm !== undefined ? { arm } : {}),
         runtimeId: model.runtimeId,
         runtimeVersion: adapter.runtimeVersion,
         model,

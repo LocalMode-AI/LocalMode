@@ -20,7 +20,10 @@ import { summarize } from './stats.js';
 import { parseMMLUAnswer } from './quality.js';
 import { TINY_MMLU } from './datasets/tiny-mmlu.js';
 import {
+  armCellError,
+  armOrderError,
   cellProfileError,
+  controlArmsError,
   CONTROL_KINDS,
   controlRuntimeOrder,
   controlRuntimeVersionsError,
@@ -29,6 +32,7 @@ import {
   MIN_GENERATED_CHARS,
   runtimeVersionCellError,
   wllamaBuildError,
+  wllamaVersionError,
 } from './protocol.js';
 import { controlTasksError, taskCellError, taskCellOrderError, taskLimitError, TASK_KINDS } from './tasks/protocol.js';
 import type { TaskIteration, TaskKind } from './types.js';
@@ -163,7 +167,9 @@ export function validateRunShape(value: unknown, options: ValidateOptions = {}):
   else if ((run.cells as unknown[]).length > 500) push('cells exceeds the 500-cell limit');
   else {
     const control = harness && typeof harness.control === 'object' && harness.control !== null ? (harness.control as Record<string, unknown>) : null;
-    (run.cells as unknown[]).forEach((c, i) => validateCellShape(c, i, push, control));
+    (run.cells as unknown[]).forEach((c, i) => validateCellShape(c, i, push, control, run.protocol));
+    const orderError = armOrderError(run.cells as unknown[], control);
+    if (orderError) push(`cells: ${orderError}`);
     const tasks = control?.kind === 'chrome-ai-tasks' ? (control.tasks as { systemOrder?: unknown; itemList?: { limitedTo?: { count?: unknown } } } | undefined) : undefined;
     if (tasks && Array.isArray(tasks.systemOrder)) {
       const cellObjects = (run.cells as unknown[]).filter((c): c is Record<string, never> => typeof c === 'object' && c !== null);
@@ -199,7 +205,8 @@ export const SERIES_MAX_IDLE_BEFORE_MS = 30 * 86_400_000;
  * and `wasm-threads` with theirs since 0.9.9, kind `wllama-compat` with its
  * `wllamaBuild` since 0.9.13, kind `current-releases` with its
  * `runtimeVersions` and kinds `ort-profile` and `llamacpp-profile` since
- * 0.9.14). The shape check
+ * 0.9.14, the paired-arm kinds `wllama-cpu-ladder`, `wllama-webgpu-idle` and
+ * `ort-wasm-binaries` with their arms since 0.12.0). The shape check
  * accepts a well-formed control marker, so an exported control run validates
  * offline; refusing to publish it is the submission route's job.
  */
@@ -248,6 +255,8 @@ function validateHarnessExtras(harness: Record<string, unknown>, push: (m: strin
       if (buildError) push(buildError);
       const versionsError = controlRuntimeVersionsError(control as { kind: (typeof CONTROL_KINDS)[number]; runtimeVersions?: unknown });
       if (versionsError) push(versionsError);
+      const armsError = controlArmsError(control as { kind: (typeof CONTROL_KINDS)[number] });
+      if (armsError) push(armsError);
     }
   }
 }
@@ -298,6 +307,7 @@ function validateCellShape(
   index: number,
   push: (m: string) => void,
   control: Record<string, unknown> | null = null,
+  protocol?: unknown,
 ): void {
   if (typeof value !== 'object' || value === null) {
     push(`cells[${index}] must be an object`);
@@ -319,14 +329,18 @@ function validateCellShape(
   if (offloadError) push(`${at}: ${offloadError}`);
   const liteRtError = liteRtLoadReportError(cell);
   if (liteRtError) push(`${at}: ${liteRtError}`);
-  const buildError = wllamaBuildError(cell, control);
+  const buildError = wllamaBuildError(cell, control, protocol);
   if (buildError) push(`${at}: ${buildError}`);
+  const wllamaVersionErr = wllamaVersionError(cell, protocol);
+  if (wllamaVersionErr) push(`${at}: ${wllamaVersionErr}`);
   const versionError = runtimeVersionCellError(cell, control);
   if (versionError) push(`${at}: ${versionError}`);
   const profileError = cellProfileError(cell, control);
   if (profileError) push(`${at}: ${profileError}`);
   const taskError = taskCellError(cell, control);
   if (taskError) push(`${at}: ${taskError}`);
+  const armError = armCellError(cell, control);
+  if (armError) push(`${at}: ${armError}`);
   const quality = cell.quality as Record<string, unknown> | undefined;
   if (quality && Array.isArray(quality.outputs)) {
     if ((quality.outputs as unknown[]).some((o) => typeof o !== 'string' || (o as string).length > 500)) {

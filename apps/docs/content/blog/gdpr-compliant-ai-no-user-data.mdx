@@ -175,7 +175,7 @@ All cryptographic operations use the Web Crypto API (`crypto.subtle`). No crypto
 
 ### Pattern 3: Differential Privacy for Embeddings
 
-PII redaction is deterministic -- it catches known patterns. Differential privacy adds a mathematical guarantee: even if an attacker has access to the stored vectors and knows every other record in the database, they cannot determine whether any specific individual's data was included.
+PII redaction is deterministic -- it catches known patterns. Differential privacy covers what patterns miss: noise on each vector limits how much an attacker who reads it can learn about the text behind it, by a factor you set with epsilon. The guarantee covers the vector only, not text or metadata stored next to it.
 
 ```typescript
 import {
@@ -197,8 +197,8 @@ const budget = await createPrivacyBudget({
 const privateModel = wrapEmbeddingModel({
   model: transformers.embedding('Xenova/all-MiniLM-L6-v2'),
   middleware: dpEmbeddingMiddleware({
-    epsilon: 1.0,            // Per-query privacy cost
-    delta: 1e-5,             // Probability of guarantee failure
+    epsilon: 1.0,            // Privacy cost per embedded text
+    delta: 1e-5,             // Additive slack of the guarantee
     mechanism: 'gaussian',   // Gaussian noise via Box-Muller transform
   }, budget),                // Budget tracks cumulative epsilon
 });
@@ -213,9 +213,9 @@ console.log(budget.remaining()); // 9.0
 console.log(budget.consumed());  // 1.0
 ```
 
-The noise is calibrated using the analytic Gaussian mechanism: `sigma = (sensitivity * sqrt(2 * ln(1.25 / delta))) / epsilon`. For normalized embedding models (L2 norm = 1), sensitivity is bounded at 2.0. All randomness comes from `crypto.getRandomValues()` -- never `Math.random()`.
+The noise is calibrated with the Gaussian mechanism: `sigma = (sensitivity * sqrt(2 * ln(1.25 / delta))) / epsilon`. For normalized embedding models (L2 norm = 1), sensitivity is bounded at 2.0. At epsilon 1.0 that gives a sigma of about 9.7 per component, far larger than the embedding itself, so measure search quality before you use private embeddings for retrieval. All randomness comes from `crypto.getRandomValues()` -- never `Math.random()`.
 
-**GDPR relevance**: Differential privacy provides a formal, quantifiable privacy guarantee that maps directly to the "appropriate technical measures" language in Articles 25 and 32. The privacy budget tracker enforces a ceiling on cumulative information leakage across all queries.
+**GDPR relevance**: Differential privacy provides a formal, quantifiable privacy guarantee that maps directly to the "appropriate technical measures" language in Articles 25 and 32. The privacy budget tracker enforces a ceiling on cumulative epsilon across all embedded texts.
 
 ### Pattern 4: Local Classification With Zero Data Export
 

@@ -101,7 +101,7 @@ describe('controlRuntimeOrder()', () => {
     reversed.pop();
     expect(controlRuntimeOrder('order-reversed')).toHaveLength(8);
     expect(RUNTIME_EXECUTION_ORDER[0]).toBe('transformers-wasm');
-    expect(CONTROL_KINDS).toEqual(['order-reversed', 'fixed-order', 'wasm-default', 'wasm-q8', 'wasm-threads', 'wllama-compat', 'current-releases', 'ort-profile', 'llamacpp-profile', 'chrome-ai-tasks']);
+    expect(CONTROL_KINDS).toEqual(['order-reversed', 'fixed-order', 'wasm-default', 'wasm-q8', 'wasm-threads', 'wllama-compat', 'current-releases', 'ort-profile', 'llamacpp-profile', 'chrome-ai-tasks', 'wllama-cpu-ladder', 'wllama-webgpu-idle', 'ort-wasm-binaries']);
   });
 
   it('fixed-order is exactly RUNTIME_EXECUTION_ORDER, every runtime once, as a fresh array', () => {
@@ -262,7 +262,7 @@ describe('runBenchmarkSuite() with harness.control', () => {
       'harness.control.runtimeOrder must be the fixed-order order',
     );
     await expect(attempt({ kind: 'order-shuffled', runtimeOrder: [...RUNTIME_EXECUTION_ORDER] })).rejects.toThrow(
-      'harness.control.kind must be one of order-reversed, fixed-order, wasm-default, wasm-q8, wasm-threads, wllama-compat, current-releases, ort-profile, llamacpp-profile, chrome-ai-tasks; got order-shuffled',
+      'harness.control.kind must be one of order-reversed, fixed-order, wasm-default, wasm-q8, wasm-threads, wllama-compat, current-releases, ort-profile, llamacpp-profile, chrome-ai-tasks, wllama-cpu-ladder, wllama-webgpu-idle, ort-wasm-binaries; got order-shuffled',
     );
     expect(adapter.loadCalls).toBe(0);
   });
@@ -276,7 +276,7 @@ describe('validateRunShape() on harness.control', () => {
       validateRunShape({ ...makeRun(), harness: { name: 'n', version: 'v', control } });
     expect(withControl(null)).toEqual(['harness.control must be an object {kind, runtimeOrder}']);
     expect(withControl(['order-reversed'])).toEqual(['harness.control must be an object {kind, runtimeOrder}']);
-    expect(withControl({ kind: 'order-shuffled', runtimeOrder: [] })).toEqual(['harness.control.kind must be one of order-reversed, fixed-order, wasm-default, wasm-q8, wasm-threads, wllama-compat, current-releases, ort-profile, llamacpp-profile, chrome-ai-tasks']);
+    expect(withControl({ kind: 'order-shuffled', runtimeOrder: [] })).toEqual(['harness.control.kind must be one of order-reversed, fixed-order, wasm-default, wasm-q8, wasm-threads, wllama-compat, current-releases, ort-profile, llamacpp-profile, chrome-ai-tasks, wllama-cpu-ladder, wllama-webgpu-idle, ort-wasm-binaries']);
     const orderError =
       'harness.control.runtimeOrder must be the order-reversed order [wllama, wllama-webgpu, litert, mediapipe, webllm, chrome-ai, transformers-webgpu, transformers-wasm]';
     expect(withControl({ kind: 'order-reversed', runtimeOrder: [...RUNTIME_EXECUTION_ORDER] })).toEqual([orderError]);
@@ -319,10 +319,11 @@ describe('aggregation of control runs', () => {
 
     const csv = runsToRunsCSV([protocolRun, controlRun]).trimEnd().split('\n');
     const header = csv[0].split(',');
-    expect(header.slice(-2)).toEqual(['controlKind', 'controlRuntimeOrder']);
-    expect(csv[1].endsWith(',,')).toBe(true);
+    // A run of a kind without arms leaves controlArms and controlArmRotation empty.
+    expect(header.slice(-4)).toEqual(['controlKind', 'controlRuntimeOrder', 'controlArms', 'controlArmRotation']);
+    expect(csv[1].endsWith(',,,,')).toBe(true);
     expect(csv[2].endsWith(
-      ',order-reversed,wllama>wllama-webgpu>litert>mediapipe>webllm>chrome-ai>transformers-webgpu>transformers-wasm',
+      ',order-reversed,wllama>wllama-webgpu>litert>mediapipe>webllm>chrome-ai>transformers-webgpu>transformers-wasm,,',
     )).toBe(true);
   });
 
@@ -338,9 +339,9 @@ describe('aggregation of control runs', () => {
     expect(aggregateRuns([fixedRun], 1)).toEqual([]);
 
     const csv = runsToRunsCSV([protocolRun, fixedRun]).trimEnd().split('\n');
-    expect(csv[1].endsWith(',,')).toBe(true);
+    expect(csv[1].endsWith(',,,,')).toBe(true);
     expect(csv[2].endsWith(
-      ',fixed-order,transformers-wasm>transformers-webgpu>chrome-ai>webllm>mediapipe>litert>wllama-webgpu>wllama',
+      ',fixed-order,transformers-wasm>transformers-webgpu>chrome-ai>webllm>mediapipe>litert>wllama-webgpu>wllama,,',
     )).toBe(true);
   });
 });
@@ -465,10 +466,10 @@ describe('wasm-default control kind', () => {
     expect(rows[0].submissions).toBe(1);
     expect(aggregateRuns([wasmRun], 1)).toEqual([]);
     const csv = runsToRunsCSV([protocolRun, wasmRun]).trimEnd().split('\n');
-    expect(csv[0].split(',').slice(-2)).toEqual(['controlKind', 'controlRuntimeOrder']);
-    expect(csv[1].endsWith(',,')).toBe(true);
+    expect(csv[0].split(',').slice(-4)).toEqual(['controlKind', 'controlRuntimeOrder', 'controlArms', 'controlArmRotation']);
+    expect(csv[1].endsWith(',,,,')).toBe(true);
     expect(csv[2].endsWith(
-      ',wasm-default,transformers-wasm>transformers-webgpu>chrome-ai>webllm>mediapipe>litert>wllama-webgpu>wllama',
+      ',wasm-default,transformers-wasm>transformers-webgpu>chrome-ai>webllm>mediapipe>litert>wllama-webgpu>wllama,,',
     )).toBe(true);
   });
 });
@@ -612,8 +613,8 @@ describe('wasm-q8 and wasm-threads control kinds: the two halves of wasm-default
     expect(aggregateRuns([q8Run, threadsRun], 1)).toEqual([]);
     const csv = runsToRunsCSV([protocolRun, q8Run, threadsRun]).trimEnd().split('\n');
     const protocolOrder = 'transformers-wasm>transformers-webgpu>chrome-ai>webllm>mediapipe>litert>wllama-webgpu>wllama';
-    expect(csv[1].endsWith(',,')).toBe(true);
-    expect(csv[2].endsWith(`,wasm-q8,${protocolOrder}`)).toBe(true);
-    expect(csv[3].endsWith(`,wasm-threads,${protocolOrder}`)).toBe(true);
+    expect(csv[1].endsWith(',,,,')).toBe(true);
+    expect(csv[2].endsWith(`,wasm-q8,${protocolOrder},,`)).toBe(true);
+    expect(csv[3].endsWith(`,wasm-threads,${protocolOrder},,`)).toBe(true);
   });
 });

@@ -8,6 +8,7 @@
 import { createHash } from 'node:crypto';
 import { describe, expect, it } from 'vitest';
 import {
+  CONTROL_ARM_LANES,
   CONTROL_KINDS,
   RUN_POLICIES,
   checkPlausibility,
@@ -46,7 +47,7 @@ describe('sha256HexSync()', () => {
 
 describe('the chrome-ai-tasks kind', () => {
   it('is the tenth control kind', () => {
-    expect(CONTROL_KINDS).toHaveLength(10);
+    expect(CONTROL_KINDS.indexOf('chrome-ai-tasks')).toBe(9);
     expect(CONTROL_KINDS[9]).toBe('chrome-ai-tasks');
   });
 
@@ -123,7 +124,7 @@ describe('validateRunShape() on a chrome-ai-tasks run', () => {
   });
 
   it('keeps: protocol, schema, series bounds', () => {
-    expect(shapeOf(makeTaskRun({ protocol: 'localmode-bench/4' as never }))).toContain('protocol must be "localmode-bench/5"');
+    expect(shapeOf(makeTaskRun({ protocol: 'localmode-bench/4' as never }))).toContain('protocol must be "localmode-bench/6"');
     expect(shapeOf(makeTaskRun({ schemaVersion: 1 as never }))[0]).toMatch(/schemaVersion/);
     const run = makeTaskRun();
     run.harness.series = { id: 'block', index: 3, count: 2 };
@@ -325,7 +326,8 @@ describe('validateRunShape() on a chrome-ai-tasks run', () => {
     for (const run of [makeRun(), makeAnalysisRun(), makeSecondAnalysisRun(), ...errataRuns()]) {
       expect(validateRunShape(run, { anyProtocol: true })).toEqual([]);
     }
-    for (const kind of CONTROL_KINDS.filter((k) => k !== 'chrome-ai-tasks')) {
+    // The paired-arm kinds need arm cells; tests/paired-arm-controls.test.ts validates their runs.
+    for (const kind of CONTROL_KINDS.filter((k) => k !== 'chrome-ai-tasks' && CONTROL_ARM_LANES[k] === undefined)) {
       const options = kind === 'wasm-default' || kind === 'wasm-threads' ? { numThreads: 8 } : kind === 'current-releases'
         ? { runtimeVersions: { '@huggingface/transformers': '4.3.1', '@mlc-ai/web-llm': '0.2.80', '@wllama/wllama': '3.5.1', '@wllama/wllama-compat': '3.5.1', '@litert-lm/core': '0.12.1' } }
         : {};

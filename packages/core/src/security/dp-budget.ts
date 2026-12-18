@@ -112,8 +112,9 @@ async function saveBudgetState(state: StoredBudgetState): Promise<void> {
 /**
  * Create a privacy budget tracker.
  *
- * Tracks cumulative epsilon usage across differential privacy operations.
- * Optionally persists state to IndexedDB for cross-session tracking.
+ * Tracks cumulative epsilon usage across differential privacy operations by
+ * adding it up (sequential composition). Delta is not tracked. Optionally
+ * persists state to IndexedDB for cross-session tracking.
  *
  * @param config - Budget configuration
  * @returns Privacy budget tracker

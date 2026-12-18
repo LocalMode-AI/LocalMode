@@ -497,6 +497,7 @@ export type {
   DoGenerateOptions,
   DoGenerateResult,
   DoStreamOptions,
+  LanguageModelCallParams,
   StreamChunk,
   GenerationUsage,
   GenerationResponse,
@@ -538,6 +539,7 @@ export {
 
 export type {
   SemanticCacheConfig,
+  SemanticCacheContext,
   SemanticCache,
   CacheLookupResult,
   CacheStats,
@@ -1044,6 +1046,8 @@ export {
 export type {
   // Middleware interfaces
   VectorDBMiddleware,
+  BeforeUpdateContext,
+  ImportedDocument,
   WrapVectorDBOptions,
   // Middleware options
   CachingMiddlewareOptions,
@@ -1070,6 +1074,7 @@ export {
 export {
   redactPII,
   piiRedactionMiddleware,
+  piiRedactionVectorDBMiddleware,
   encryptionMiddleware,
   deriveEncryptionKey,
   deriveKey, // Alias for backward compatibility

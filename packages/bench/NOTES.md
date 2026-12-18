@@ -31,7 +31,7 @@ reader of results sees it is at https://localmode.ai/bench/methodology.
 
 ## Versions
 
-Protocol `localmode-bench/5` (`BENCH_PROTOCOL_VERSION`), result schema
+Protocol `localmode-bench/6` (`BENCH_PROTOCOL_VERSION`), result schema
 version 3 (`BENCH_SCHEMA_VERSION`; `ACCEPTED_SCHEMA_VERSIONS` is 2 and 3),
 plausibility rule set 2 (`PLAUSIBILITY_RULES_VERSION`). Archived runs stay
 published under their version and are never re-scored; the public leaderboard
@@ -42,13 +42,31 @@ choose which versions to show).
 
 ## Protocol history
 
+**v6** changes the llama.cpp lanes and the Chrome AI lane. The llama.cpp lanes run wllama 4.1.0 (llama.cpp
+build `b13358-08c00f2`) instead of wllama 3.5.1 (`b9640-dd4623a`). wllama 4
+has no memory64 build: its default build, `main`, uses 32-bit memory with
+JSPI and wasm SIMD and relaxed-SIMD kernels, and its compatibility build
+(no JSPI, no relaxed SIMD) is also 32-bit. A GGUF file of 2.5 GiB or more
+whose weights and context do not fit one 4 GiB wasm instance is spread over
+extra instances (RPC workers), each with a thread pool of the requested
+size; with `n_gpu_layers: 0` wllama 4 skips WebGPU device initialization.
+Every llama.cpp cell records `wllamaVersion` (the release the provider
+bundle pins), `libllamaVersion` (the llama.cpp build that runtime reports)
+and `rpc_workers_used` beside `wllamaBuild`. The lanes' settings are those
+of v5 (half the logical thread count, at least two; 2,048-token context,
+512 for embeddings; `cache_prompt: false`). The Chrome AI lane runs
+`@localmode/chrome-ai` 2.3.1, where every call (the warm-up, each timed
+request, each tinyMMLU item) runs on its own clone of a clean Prompt API
+session instead of one session that kept every earlier prompt and answer;
+the measured first-text time now includes making the clone.
+
 **v5** changes only the llama.cpp lanes: they request half the browser's
 logical thread count (at least two) instead of all of it, because a pool over
 every logical thread ran at half speed with high variance on hybrid and SMT
 processors, and load with a 2,048-token context sized to the workloads (about
 700 tokens) instead of the provider's 8,192 default, which shrinks the KV
 cache of the 3.46 GB Gemma 4 E2B GGUF on the CPU lane, under the 4 GiB
-link-time memory cap of wllama's memory64 build (the compatibility build for
+link-time memory cap of wllama 3's memory64 build (the compatibility build for
 browsers without JSPI or Memory64, such as Safari, is 32-bit; that lane's
 Gemma quality cell still fails there on the per-request state allocation,
 recorded as an error as under v4); `n_ctx`, `n_threads`, `multithread` and
@@ -198,18 +216,36 @@ probe, as the timed cells' warmup does; the timed span itself is unchanged.
 
 Since 0.9.13 (site build 2.16.19) every llama.cpp cell, on protocol and
 control runs alike, also records `wllamaBuild`: the wllama WASM build its
-worker started on, `memory64` (wllama's default build, 64-bit memory with
-JSPI where the browser has it) or `compat` (its compatibility build,
-`@wllama/wllama-compat`: 32-bit memory, no JSPI), as the provider recorded
-it (`loadedBuild` on the `@localmode/wllama` model), never the lane's
-intent. wllama 3.5.1 starts the compatibility build only where the browser
-lacks JSPI or Memory64 and never on Firefox, so a protocol run records
-`memory64` in Chrome and Firefox. The field appears once wllama has started
-its worker (a cell whose engine never started has none, and runs before
-0.9.13 have none). `validateRunShape` rejects a value other than `compat` or
-`memory64`, the field on a cell that is not llama.cpp, and, on a
-`wllama-compat` control run, a llama.cpp cell whose engine loaded with a
-`runtimeConfig` but without `wllamaBuild: 'compat'` (`wllamaBuildError()`).
+worker started on, as the provider recorded it (`loadedBuild` on the
+`@localmode/wllama` model), never the lane's intent. Under wllama 4
+(protocol 6 on) the value is `main` (the default build: 32-bit memory,
+JSPI, wasm SIMD and relaxed-SIMD kernels) or `compat` (the compatibility
+build, `@wllama/wllama-compat`: 32-bit memory, no JSPI, no relaxed SIMD);
+wllama 4 starts the compatibility build only where the browser lacks JSPI
+or relaxed SIMD (on Firefox, only without relaxed SIMD). Under wllama 3.5.1
+(protocols up to 5) it was `memory64` (64-bit memory with JSPI) or
+`compat`, and wllama never picked the compatibility build on Firefox. The
+field appears once wllama has started its worker (a cell whose engine never
+started has none, and runs before 0.9.13 have none). `validateRunShape`
+rejects a value other than `compat`, `main` or `memory64`, the field on a
+cell that is not llama.cpp, a build the recorded wllama release does not
+have (`memory64` from wllama 4, `main` from wllama 3), `main` on a run of a
+protocol before 6, and, on a `wllama-compat` control run, a llama.cpp cell
+whose engine loaded with a `runtimeConfig` but without
+`wllamaBuild: 'compat'` (`wllamaBuildError()`).
+
+Since 0.12.0 (protocol 6) a llama.cpp cell that records `wllamaBuild` also
+records `wllamaVersion` (the `@wllama/wllama` release the loaded provider
+bundle pins, such as `4.1.0`) and `libllamaVersion` (the llama.cpp build
+that runtime reports, `b<build>-<commit>`, such as `b13358-08c00f2`), and,
+once the engine loaded, `rpc_workers_used` (the extra wasm instances wllama
+started; 0 when the model fit one). `validateRunShape` requires the two
+version fields on such a cell of a protocol 6 run, checks their format,
+refuses them on a cell that is not llama.cpp, and requires the cell's
+`runtimeVersion` (and, on a `current-releases` run,
+`runtimeConfig.runtimeVersion`) to equal `wllamaVersion` when both are
+present (`wllamaVersionError()`). Runs of earlier protocols carry neither
+field and stay valid under `anyProtocol`.
 
 ### LiteRT lane
 
@@ -365,7 +401,10 @@ a control experiment for the methodology, runs the same suite in the runtime
 order its kind names (and, for three kinds, with the Transformers.js WASM
 lane configured differently, for one, with the llama.cpp lanes on wllama's
 compatibility build, for one, on the runtimes' current releases, and for two,
-with a profiler), so that lane ratios can be compared:
+with a profiler), so that lane ratios can be compared. Three paired-arm kinds
+(since 0.12.0) instead run one lane under several configurations ("arms")
+within one execution of the page, so the arms share the browser build, the
+page and the thermal state of the run:
 
 ```ts
 import { createHarnessControl, runBenchmarkSuite } from '@localmode/bench';
@@ -407,6 +446,35 @@ gives it, and refused on every other kind; `wllamaBuild` is required on
 rejects any other kind, order, `wasmLane`, `wllamaBuild` or
 `runtimeVersions`, and the digest covers the fields like the rest of
 `harness`.
+
+The paired-arm kinds (since 0.12.0), `wllama-cpu-ladder`,
+`wllama-webgpu-idle` and `ort-wasm-binaries`, carry `runtimeOrder: [armLane]`
+(their one lane, `CONTROL_ARM_LANES`: `wllama` for the two llama.cpp kinds,
+`transformers-wasm` for the third), `armLane`, `arms` (the arms in the order
+they ran, each a `HarnessControlArm`) and `armRotation`, plus
+`hardwareConcurrency`, `modelCache: 'shared-opfs'` and, when given,
+`deviceCoreThreads` on the llama.cpp kinds, or `ortWasmBase` on
+`ort-wasm-binaries`. `controlArms(kind, options)` gives the canonical arm
+list; `arms` must be that list rotated left by `armRotation`
+(`controlArmsError()`), and every one of these fields is refused on any other
+kind. `createHarnessControl(kind, { ...armOptions, armRotation })` builds the
+record. The arms:
+
+| Kind | Arm id | Runtime | Threads |
+| --- | --- | --- | --- |
+| `wllama-cpu-ladder` | `3.5.1-memory64-half` | wllama 3.5.1, its default build (`memory64`) | half rule |
+| | `4.1.0-compat-half` | wllama 4.1.0, compatibility build | half rule |
+| | `4.1.0-main-half` | wllama 4.1.0, main build | half rule |
+| | `4.1.0-main-all` | wllama 4.1.0, main build | `hardwareConcurrency` |
+| | `4.1.0-main-cores` (only with `deviceCoreThreads`) | wllama 4.1.0, main build | `deviceCoreThreads` |
+| `wllama-webgpu-idle` | `3.5.1-memory64-half`, `3.6.0-memory64-half`, `4.1.0-main-half` | wllama 3.5.1, 3.6.0 (the first release that hides WebGPU from its worker when `n_gpu_layers` is 0), 4.1.0 | half rule |
+| `ort-wasm-binaries` | `stock`, then one per id in `ortArms` | the ONNX Runtime binaries Transformers.js loads by default; those served at `${ortWasmBase}${id}/` | lane default |
+
+The half rule is the protocol's llama.cpp thread rule: half the logical
+processors, at least two. `deviceCoreThreads` is the device's
+performance-core or physical-core count, which no browser exposes: the
+operator gives it per device (`coreThreads=N` on the runner link) from the
+device's specifications, and the record keeps it.
 
 ### The kinds
 
@@ -472,12 +540,14 @@ rejects any other kind, order, `wasmLane`, `wllamaBuild` or
   `RUNTIME_EXECUTION_ORDER` with every lane at the protocol's configuration,
   except that both llama.cpp lanes (`wllama-webgpu` and `wllama`, language
   and embedding models alike) load through wllama's compatibility build
-  (`@wllama/wllama-compat`: 32-bit memory, no JSPI) instead of the memory64
-  build. wllama 3.5.1 itself picks the compatibility build only on a browser
-  without JSPI or Memory64, such as Safari, and never on Firefox (its
-  constructor clears the compatibility resources there), so Firefox's
-  llama.cpp lanes have always run the memory64 build; this kind measures
-  what the other build changes. The host forces the build through the
+  (`@wllama/wllama-compat`: no JSPI, no relaxed SIMD) instead of the
+  default build (`main` under wllama 4; `memory64` under wllama 3.5.1,
+  which never picked the compatibility build on Firefox). wllama 4 itself
+  picks the compatibility build only on a browser without JSPI or relaxed
+  SIMD, such as Safari (on Firefox, only without relaxed SIMD); this kind
+  measures what the other build changes. Forcing the compatibility build
+  needs wllama 4 (its compatibility wasm embeds the worker), so the
+  provider refuses `wasmBuild: 'compat'` in a bundle built against wllama 3. The host forces the build through the
   provider's `wasmBuild: 'compat'` setting, which starts wllama's worker on
   the compatibility build in every browser, so the kind is
   browser-independent. Build the marker with
@@ -601,6 +671,88 @@ rejects any other kind, order, `wasmLane`, `wllamaBuild` or
   unchanged at `localmode-bench/5`, schema fields additive (see
   [Task sessions](#task-sessions-chrome-ai-tasks)).
 
+### Paired-arm kinds
+
+Since 0.12.0. A paired-arm run plans its lane's language models under every
+arm (`PlannedCell.arm`); the cell id gains the arm as a suffix,
+`runtime/model/workload@arm`, and the cell records `arm`. The runner takes one
+adapter per arm (`RunSuiteOptions.armAdapters`, keyed by arm id), runs every
+model's arms in the order of `harness.control.arms` (models in their first
+planned order; `armOrderError()` checks the executed order) and loads each
+arm's model afresh, so no arm inherits another's loaded model. A planned cell
+without an arm, an arm the marker does not list, or a cell off the arm lane
+refuses the run before anything runs; an arm without an adapter is recorded
+as skipped (`no adapter registered for arm <id>`).
+
+- Rotation: the arms of an execution are the canonical list rotated left by
+  `armRotation = (offset + seriesIndex - 1) mod armCount`
+  (`controlArmRotation()`), a cyclic Latin square over the executions of a
+  series, so every arm runs first once in every `armCount` consecutive
+  executions. `armOffset=N` on the runner link sets the offset, for example
+  to continue a rotation in a second series.
+- `wllama-cpu-ladder` runs the llama.cpp CPU lane with `n_gpu_layers` 0,
+  `n_ctx` 2048 (`WLLAMA_ARM_CONTEXT`), `cache_prompt` false and
+  `mmproj` false on every arm, and `rpc_workers` 0 on wllama 4 arms (the
+  provider's `rpcWorkerCount: 0`; wllama 3 has no RPC workers and records
+  none). The wllama 3 arms load beside wllama 4 in the same page, from their
+  own CDN URLs, through a build of the provider whose CDN pins name the arm's
+  release. Every cell records `wllamaVersion`, `libllamaVersion`,
+  `wllamaBuild`, `n_threads` (the arm's), `n_threads_used` (the pool
+  llama.cpp built) and `multithread`. The validator (`armCellError()`)
+  checks the arm's lane, cell id suffix, version, build, thread count,
+  context, GPU layers, prompt cache, projector and RPC workers on every ok or
+  invalid cell that records its configuration; an error cell may name
+  another build (a browser that made wllama pick another build is an error
+  for that arm, never data). The model cache is shared across arms (wllama's
+  OPFS cache keys files by URL, and every arm loads the same GGUF URL):
+  `modelCache: 'shared-opfs'`, and each cell's `load.cached` records whether
+  its load found the files; run a warm-up execution first so every arm
+  loads warm.
+- `wllama-webgpu-idle` runs the same CPU lane on wllama 3.5.1, 3.6.0 and
+  4.1.0 and records, per cell, `webgpu_page` (whether the page exposes
+  `navigator.gpu`), `webgpu_adapter`, `webgpu_worker` (whether wllama's
+  worker had `navigator.gpu` before wllama's code ran) and
+  `webgpu_worker_hidden` (whether `navigator.gpu` was replaced after that,
+  which wllama 3.6.0 and later do when `n_gpu_layers` is 0). The adapter
+  wraps the worker in a module that imports a probe module before wllama's
+  worker code; the probe wraps `GPUQueue.prototype.onSubmittedWorkDone`,
+  counting every call and the time from the call to the settling of the
+  promise it returned, and adds the counts to every reply that carries a
+  `callbackId`. Each generation cell's `profile` (`WebGpuQueueProfile`) is
+  `{ kind: 'webgpu-queue', binEdgesMs, iterations }`, one entry per request
+  (at most `PROFILE_MAX_ITERATIONS`) with `chunks`, `workDoneCalls` and
+  `resolveMs` (a `GapStats` of the settle times). `workDoneCalls` over
+  `chunks` is the WebGPU synchronizations per generated token of a lane that
+  offloads nothing. On Firefox, WebGPU is behind `dom.webgpu.enabled` where
+  it is not on by default; set the pref in the profile the run uses.
+- `ort-wasm-binaries` runs the Transformers.js WASM lane on each ONNX
+  Runtime binary: before the worker's first session it sets
+  `env.backends.onnx.wasm.wasmPaths` to the arm's
+  `ort-wasm-simd-threaded.asyncify.{mjs,wasm}` (`ORT_WASM_FILE`); the
+  `stock` arm leaves the paths Transformers.js sets. Transformers.js fetches
+  the binary and hands ONNX Runtime its bytes, and the worker records the
+  `.wasm` URL (`ortWasmUrl`) and the sha256 of those bytes
+  (`ortWasmSha256`) in each cell's `runtimeConfig`; the validator requires
+  both on every ok or invalid cell, the URL exactly
+  `${arm.wasmBase}${ORT_WASM_FILE}` on a non-stock arm. The run plans the
+  tinyMMLU fidelity workload (`quality-mmlu-25`) on every arm, quality lane
+  on or off, so the stored raw outputs compare item by item across binaries.
+  The binaries are served by the operator, not by localmode.ai: a static
+  server on the device, with `Cross-Origin-Resource-Policy: cross-origin`,
+  `Access-Control-Allow-Origin: *` and the `application/wasm` and
+  `text/javascript` types. Transformers.js keeps fetched binaries in the
+  Cache API under their URL, so a binary changed under the same URL needs a
+  fresh profile or a new URL. The lane needs a suite with a Transformers.js
+  WASM language model (Standard or Thorough).
+- On localmode.ai:
+  `/bench/run?tier=quick&quality=off&runs=5&cooldown=5&cold=off&control=wllama-cpu-ladder&coreThreads=4` and
+  `/bench/run?tier=quick&quality=off&runs=3&cooldown=5&cold=off&control=wllama-webgpu-idle`; on a runner
+  served from the device that serves the binaries,
+  `/bench/run?tier=standard&quality=off&runs=4&cooldown=5&cold=off&control=ort-wasm-binaries&ortBase=http://127.0.0.1:8123/&ortArms=U,P,P0`
+  (a public origin fetching from the device meets the browser's local-network rules).
+  A series of `armCount` executions (or a multiple) runs every arm first
+  equally often.
+
 ### Task sessions (chrome-ai-tasks)
 
 Since 0.10.0. Not a suite run: `runTaskSession()` runs one task over one
@@ -718,7 +870,9 @@ Validator rules on a task run:
   any order that is not the kind's canonical one (and a WASM-lane marker
   without the `wasmLane` its kind requires, or a `wasmLane` on another kind,
   and likewise for `wllamaBuild`),
-  so the record names the order the run used. Cells, the run policy, validity
+  so the record names the order the run used. On a paired-arm kind it also
+  refuses a marker whose arms are not the kind's rotated list, and orders
+  each model's cells by the marker's arm order. Cells, the run policy, validity
   gates, traces and the environment capture are those of a protocol run.
 
 ### Never scored
@@ -729,7 +883,9 @@ Validator rules on a task run:
   `/bench/run?control=fixed-order`, `/bench/run?control=wasm-default`,
   `/bench/run?control=wasm-q8`, `/bench/run?control=wasm-threads`,
   `/bench/run?control=wllama-compat`, `/bench/run?control=current-releases`,
-  `/bench/run?control=ort-profile` or `/bench/run?control=llamacpp-profile`, see
+  `/bench/run?control=ort-profile`, `/bench/run?control=llamacpp-profile`,
+  `/bench/run?control=wllama-cpu-ladder`, `/bench/run?control=wllama-webgpu-idle`
+  or `/bench/run?control=ort-wasm-binaries`, see
   [SETUP.md](./SETUP.md), section 9), the submission route answers 422
   `control-run`, and `aggregateRuns` leaves control runs out of every
   leaderboard row. `isControlRun(run)` is the check.
@@ -901,6 +1057,7 @@ cell without timed iterations keeps one placeholder row):
 | `errorName`, `errorMessage`, `errorCause` | The error that ended the cell |
 | `cellStartedAt`, `cellEndedAt` | Since 0.9.3: when the cell began and ended, as ISO 8601 UTC wall-clock times rounded to the millisecond (`2026-09-25T05:36:10.630Z`). Start and end are the earliest and latest page-relative timestamp the cell records: `load.startT` and `load.endT`, the load progress samples, `load.endT + warmupMs` (a lower bound of the warmup end), `startT` and `endT` of every kept and discarded iteration, and the `at` of every failed attempt. A page time `t` maps to `createdAt - (suiteEnd - t)`, where `suiteEnd` is the `t` of the run's last `suite-end` event: the runner stamps `createdAt` right after recording that event, in the same synchronous step, so the offset between them is below a millisecond. The span never reaches past what the cell recorded, so the first cell of a model group starts at its load, and the untimed tail of a cell (the part of a failed attempt after its last record) is not covered. Both empty on a skipped cell, on a cell that records no timestamp (a quality cell that reuses the model an earlier cell loaded and has no failed attempt: the quality lanes record no timing), and on a run without a `suite-end` event. The mapping assumes `performance.now()` advanced with the wall clock through the run; a device that slept mid-run shifts the cells before the sleep later by the time asleep on browsers that pause `performance.now()` during sleep |
 | `memorySources` | Since 0.11.2: the API that produced each memory value, `<point>:<api>` joined with `\|` in protocol order (`baseline:uaSpecific\|postLoad:legacyHeap\|postRun:legacyHeap`), from the cell's `memory.sources`; empty on a cell that records none (every run before 0.11.2) |
+| `arm` | Since 0.12.0, after `memorySources`: the arm of a paired-arm control run the cell ran under (`cell.arm`); empty elsewhere. The cell's other arm fields (`wllamaVersion`, `libllamaVersion`, `wllamaBuild`, `rpc_workers`, `webgpu_*`, `ortWasmUrl`, `ortWasmSha256`) are in the run file only |
 
 **runs.csv**, one row per run:
 
@@ -933,3 +1090,4 @@ cell without timed iterations keeps one placeholder row):
 | `reportedRamGB` | Since 0.9.4: `environment.userReportedHardware.ramGB`, the reported RAM bucket in GB (the top bucket "128 GB or more" is 128); empty when absent or answered "Not sure" (`null`) |
 | `reportedOtherApps` | Since 0.9.4: `environment.userReportedHardware.otherAppsRunning`, `true` or `false`; empty when absent |
 | `controlKind`, `controlRuntimeOrder` | Since 0.9.6, after `reportedOtherApps`: `harness.control.kind` (`order-reversed`, since 0.9.7 `fixed-order`, since 0.9.8 `wasm-default`, since 0.9.9 `wasm-q8` and `wasm-threads`) and the runtime order the control run used, joined by `>`; empty on a protocol run. `leaderboard.csv` never includes a control run |
+| `controlArms`, `controlArmRotation` | Since 0.12.0, after `controlRuntimeOrder`: on a paired-arm control run, the arm ids in the order they ran, joined by `>`, and `harness.control.armRotation`; empty elsewhere |

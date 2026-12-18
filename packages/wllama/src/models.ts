@@ -66,7 +66,7 @@ export interface WllamaModelEntry {
  * Popular GGUF models curated for browser use.
  *
  * These are Q4_K_M quantized models that balance quality and size for browser inference.
- * All URLs point to HuggingFace repositories. Compatible with wllama v3.
+ * All URLs point to HuggingFace repositories. Compatible with wllama 4.
  *
  */
 export const WLLAMA_MODELS = {
@@ -326,7 +326,7 @@ export const WLLAMA_MODELS = {
     supportsReasoning: true,
   },
 
-  // === GEMMA 4 (PLE architecture — effective params < total params) ===
+  // === GEMMA 4 (PLE architecture, effective params < total params) ===
   'Gemma-4-E2B-IT-Q4_K_M': {
     name: 'Gemma 4 E2B IT',
     contextLength: 131072,

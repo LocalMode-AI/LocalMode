@@ -9,8 +9,11 @@ import { readFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import {
+  ARM_RELEASES_DIR,
+  buildArmReleaseProviders,
   buildCurrentReleaseProviders,
   CURRENT_RELEASES_DIR,
+  WLLAMA_ARM_RELEASES,
   currentReleaseVersions,
   rewriteWllamaCdn,
   wllamaPinnedVersion,
@@ -55,24 +58,43 @@ describe('the current-releases bundle', () => {
     const version = currentReleaseVersions()['@wllama/wllama'];
     expect([...wllama.matchAll(/cdn\.jsdelivr\.net\/npm\/@wllama\/(wllama|wllama-compat)@(\d+\.\d+\.\d+)/g)].map((m) => `${m[1]}@${m[2]}`).sort()).toEqual([
       `wllama-compat@${version}`,
-      `wllama-compat@${version}`,
       `wllama@${version}`,
     ]);
   });
 
-  it('rewriteWllamaCdn moves the three CDN pins to the release and refuses any other count', () => {
+  it('rewriteWllamaCdn moves the two CDN pins to the release and refuses any other count', () => {
     const loader = [
-      "const WLLAMA_CDN_BASE = 'https://cdn.jsdelivr.net/npm/@wllama/wllama@3.5.1';",
-      "worker: 'https://cdn.jsdelivr.net/npm/@wllama/wllama-compat@3.5.1/wasm/wllama.js',",
-      "wasm: 'https://cdn.jsdelivr.net/npm/@wllama/wllama-compat@3.5.1/wasm/wllama.wasm',",
-      '// 3.5.1 is the minimum version that ships createRerank',
+      "const WLLAMA_CDN_BASE = 'https://cdn.jsdelivr.net/npm/@wllama/wllama@4.1.0';",
+      "wasm: 'https://cdn.jsdelivr.net/npm/@wllama/wllama-compat@4.1.0/wasm/wllama.wasm',",
+      '// 4.1.0 reads logit_bias as pairs',
     ].join('\n');
-    expect(wllamaPinnedVersion(loader)).toBe('3.5.1');
+    expect(wllamaPinnedVersion(loader)).toBe('4.1.0');
     const out = rewriteWllamaCdn(loader, '3.8.1');
     expect(out).toContain('@wllama/wllama@3.8.1');
-    expect(out.match(/wllama-compat@3\.8\.1/g)).toHaveLength(2);
-    expect(out).toContain('// 3.5.1 is the minimum version');
-    expect(() => rewriteWllamaCdn(loader.split('\n').slice(1).join('\n'), '3.8.1')).toThrow('expected 3 wllama CDN URLs in wllama-loader.ts, found 2');
+    expect(out.match(/wllama-compat@3\.8\.1/g)).toHaveLength(1);
+    expect(out).toContain('// 4.1.0 reads logit_bias');
+    expect(() => rewriteWllamaCdn(loader.split('\n').slice(1).join('\n'), '3.8.1')).toThrow('expected 2 wllama CDN URLs in wllama-loader.ts, found 1');
+    expect(() => rewriteWllamaCdn(`${loader}\nhttps://cdn.jsdelivr.net/npm/@wllama/wllama-compat@4.1.0/wasm/wllama.js`, '3.8.1')).toThrow('expected 2 wllama CDN URLs in wllama-loader.ts, found 3');
     expect(() => wllamaPinnedVersion(`${loader}\nhttps://cdn.jsdelivr.net/npm/@wllama/wllama@3.6.0`)).toThrow('expected one pinned wllama CDN version');
   });
+
+  it('the paired-arm wllama bundles equal a fresh build, each pinned to its release and importing only the shared packages', async () => {
+    expect([...WLLAMA_ARM_RELEASES]).toEqual(['3.5.1', '3.6.0']);
+    const files = await buildArmReleaseProviders();
+    expect(Object.keys(files).sort()).toEqual(['wllama-3.5.1.generated.js', 'wllama-3.6.0.generated.js']);
+    for (const [name, text] of Object.entries(files)) {
+      expect(readFileSync(join(ARM_RELEASES_DIR, name), 'utf8'), `${name} is stale: run pnpm bench:current-releases`).toBe(text);
+    }
+    const specifiers = (text: string) => new Set([...text.matchAll(/(?:from|import\()\s*"([^".][^"]*)"/g)].map((m) => m[1]));
+    for (const version of WLLAMA_ARM_RELEASES) {
+      const text = files[`wllama-${version}.generated.js`];
+      expect(specifiers(text)).toEqual(new Set(['@localmode/core', '@huggingface/gguf']));
+      expect([...text.matchAll(/cdn\.jsdelivr\.net\/npm\/@wllama\/(wllama|wllama-compat)@(\d+\.\d+\.\d+)/g)].map((m) => `${m[1]}@${m[2]}`).sort()).toEqual([
+        `wllama-compat@${version}`,
+        `wllama@${version}`,
+      ]);
+      // WLLAMA_VERSION reads the pin, so each bundle reports the release it loads.
+      expect(text).toContain(`https://cdn.jsdelivr.net/npm/@wllama/wllama@${version}`);
+    }
+  }, 60_000);
 });

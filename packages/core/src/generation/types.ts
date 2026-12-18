@@ -258,6 +258,12 @@ export interface DoGenerateResult {
 }
 
 /**
+ * The parameters of one model call that can change its answer, as passed to
+ * language model middleware.
+ */
+export type LanguageModelCallParams = Omit<DoGenerateOptions, 'abortSignal'>;
+
+/**
  * Options passed to LanguageModel.doStream()
  */
 export interface DoStreamOptions extends DoGenerateOptions {}
@@ -690,22 +696,29 @@ export interface LanguageModelMiddleware {
    * Wrap the generate call (for caching, logging, retry, etc.).
    * Called with the doGenerate function, prompt, and model reference.
    * The middleware controls whether the original model is called.
+   *
+   * `params` holds everything the model receives, after `transformParams`.
+   * `wrapLanguageModel()` always sets it. A middleware that reuses answers must
+   * compare all of it: the prompt alone does not determine the answer.
    */
   wrapGenerate?: (options: {
     doGenerate: () => Promise<DoGenerateResult>;
     prompt: string;
     model: LanguageModel;
+    params?: LanguageModelCallParams;
   }) => Promise<DoGenerateResult>;
 
   /**
    * Wrap the stream call (for caching, logging, retry, etc.).
    * Called with the doStream function, prompt, and model reference.
    * The middleware controls whether the original model's stream is used.
+   * `params` is the same as for `wrapGenerate`.
    */
   wrapStream?: (options: {
     doStream: () => AsyncIterable<StreamChunk>;
     prompt: string;
     model: LanguageModel;
+    params?: LanguageModelCallParams;
   }) => AsyncIterable<StreamChunk>;
 }
 

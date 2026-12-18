@@ -80,8 +80,8 @@ stamping `scrubbedAt` when a pre-schema-3 page's payload had to be cleaned.
    `protocol`).
 
 The leaderboard aggregates index entries whose `protocol` is one of
-`LEADERBOARD_PROTOCOL_VERSIONS` (the current `localmode-bench/5` and the
-previous `localmode-bench/4`), in separate rows that never mix; entries
+`LEADERBOARD_PROTOCOL_VERSIONS` (the current `localmode-bench/6` and the
+previous `localmode-bench/5`), in separate rows that never mix; entries
 without the field predate v2 and are excluded. After a protocol bump the
 previous version's rows therefore stay on the leaderboard beside the new
 version's as those runs arrive. Archived runs stay in `runs/` as-is and are
@@ -313,10 +313,11 @@ NOTES.md, Control runs). There are nine kinds:
 - `wllama-compat` runs them in the protocol order with every lane at the
   protocol's configuration, except that both llama.cpp lanes
   (`wllama-webgpu` and `wllama`) load through wllama's compatibility build
-  (`@wllama/wllama-compat`: 32-bit memory, no JSPI) instead of the memory64
-  build. wllama 3.5.1 picks the compatibility build by itself only on a
-  browser without JSPI or Memory64, such as Safari, and never on Firefox, so
-  the llama.cpp lanes of every Firefox run so far ran the memory64 build. The
+  (`@wllama/wllama-compat`: no JSPI, no relaxed SIMD) instead of the main
+  build. wllama 4 picks the compatibility build by itself only on a browser
+  without JSPI or relaxed SIMD, such as Safari (on Firefox, only without
+  relaxed SIMD), and wllama 3.5.1 (protocols up to 5) never picked it on
+  Firefox, so the llama.cpp lanes of Firefox runs record the default build. The
   page forces the build through the provider's `wasmBuild: 'compat'` setting,
   so the kind works in any browser; it is meant for one Standard series on
   Firefox, recorded beside a `fixed-order` series on the same machine,
@@ -382,6 +383,25 @@ NOTES.md, Control runs). There are nine kinds:
   as `localmode-bench-<runId>-<runtime>-<model>-llamacpp-delivery.json.gz`.
   It works in Chrome and Firefox; the Quick tier already has a llama.cpp
   generation cell (SmolLM2 135M on both lanes).
+- `wllama-cpu-ladder`, `wllama-webgpu-idle` and `ort-wasm-binaries` (the
+  paired-arm kinds) run one lane only, once per arm within the execution,
+  the arms in an order rotated per execution of a series; each cell id ends
+  in `@<arm>`. The ladder runs the llama.cpp CPU lane on wllama 3.5.1's
+  default build and wllama 4.1.0's compatibility and main builds at the half
+  rule, the main build at every logical processor and, with `coreThreads=N`
+  (the device's performance-core or physical-core count, from its
+  specifications), at N threads. The idle kind runs that lane on wllama
+  3.5.1, 3.6.0 and 4.1.0 and counts the worker's WebGPU queue
+  synchronizations per request (on Firefox, set `dom.webgpu.enabled` to
+  true in the profile first where WebGPU is not on by default). The binary
+  swap runs the Transformers.js WASM lane on the stock ONNX Runtime binary
+  and on each `ortArms` id served under `ortBase` (a directory per arm with
+  `ort-wasm-simd-threaded.asyncify.wasm` and `.mjs`, served with
+  `Cross-Origin-Resource-Policy: cross-origin`, `Access-Control-Allow-Origin: *`
+  and the `application/wasm` and `text/javascript` types), with the tinyMMLU
+  fidelity workload per arm; it needs the Standard or Thorough tier. Run a
+  series of as many executions as the kind has arms (or a multiple), after
+  one warm-up execution that fills the model cache.
 
 A control run is opted into only by the query parameter:
 
@@ -398,9 +418,12 @@ https://localmode.ai/bench/run?tier=standard&quality=off&runs=6&cooldown=5&cold=
 https://localmode.ai/bench/run?tier=standard&quality=off&runs=3&cooldown=5&cold=off&control=ort-profile
 https://localmode.ai/bench/run?tier=standard&quality=off&runs=3&cooldown=5&cold=off&control=llamacpp-profile
 https://localmode.ai/bench/run?tier=thorough&quality=off&runs=1&cooldown=0&cold=off&control=fixed-order
+https://localmode.ai/bench/run?tier=quick&quality=off&runs=5&cooldown=5&cold=off&control=wllama-cpu-ladder&coreThreads=4
+https://localmode.ai/bench/run?tier=quick&quality=off&runs=3&cooldown=5&cold=off&control=wllama-webgpu-idle
+http://localhost:3000/bench/run?tier=standard&quality=off&runs=4&cooldown=5&cold=off&control=ort-wasm-binaries&ortBase=http://127.0.0.1:8123/&ortArms=U,P,P0
 ```
 
-Every kind runs on any tier (`tier=quick|standard|thorough`): the tier picks
+Every kind but the paired-arm ones runs on any tier (`tier=quick|standard|thorough`): the tier picks
 the cells, the kind changes only the order or a lane's settings. The last
 link above is a single Thorough-tier `fixed-order` run: every Thorough cell,
 the Gemini Nano cells included, exported with `harness.control.kind`
@@ -426,7 +449,8 @@ compatibility build; not published to the leaderboard" (`wllama-compat`),
 leaderboard" (`current-releases`), "Control run: ONNX Runtime operator
 profile of the Transformers.js Qwen3 cells; not published to the
 leaderboard" (`ort-profile`) or "Control run: llama.cpp token delivery time
-stamps; not published to the leaderboard" (`llamacpp-profile`).
+stamps; not published to the leaderboard" (`llamacpp-profile`), or, on
+the paired-arm kinds, the banner `controlBannerText()` gives for the kind.
 The run file carries `harness.control = { kind, runtimeOrder: [...] }` with
 the kind and the order the runner used; a `wasm-default` run adds
 `wasmLane: { dtype: 'q8', numThreads, simd: true }` (`numThreads` is the
@@ -445,8 +469,8 @@ embedding cells) with `numThreads` equal to the core count. A
 cells (`wllama` and `wllama-webgpu`) records `wllamaBuild: 'compat'` in its
 `runtimeConfig`, the build wllama started its worker on as the provider
 recorded it. Every llama.cpp cell of every run records that field (since
-site build 2.16.19), so a protocol or `fixed-order` run shows `memory64` in
-Chrome and Firefox beside it; the validator refuses a `wllama-compat` run
+site build 2.16.19), so a protocol or `fixed-order` run shows `main`
+(`memory64` up to protocol 5) in Chrome and Firefox beside it; the validator refuses a `wllama-compat` run
 whose llama.cpp cell recorded anything but `compat`. A `current-releases`
 run adds `runtimeVersions` (package name to version: the five packages above
 and `onnxruntime-web`), and each cell of the Transformers.js, WebLLM, wllama
@@ -521,7 +545,7 @@ control run whose digest verifies and whose shape validates
 (`validateSubmission`; plausibility flags are printed and kept). The nonce is
 dropped if the file has one, and the run is written as compact JSON to
 `controls/<kind>/<YYYY-MM-DD>/<runId>.json`, the date being `createdAt` in
-UTC (`controls/order-reversed/...`, `controls/fixed-order/...`, `controls/wasm-default/...`, `controls/wasm-q8/...`, `controls/wasm-threads/...`, `controls/wllama-compat/...`, `controls/current-releases/...`, `controls/ort-profile/...` or `controls/llamacpp-profile/...`). `index/summary.json` is not read or written. The raw profile files are not filed: keep them with the run files, or attach them to a dataset release. A run id already under
+UTC (`controls/order-reversed/...`, `controls/fixed-order/...`, `controls/wasm-default/...`, `controls/wasm-q8/...`, `controls/wasm-threads/...`, `controls/wllama-compat/...`, `controls/current-releases/...`, `controls/ort-profile/...`, `controls/llamacpp-profile/...`, `controls/wllama-cpu-ladder/...`, `controls/wllama-webgpu-idle/...` or `controls/ort-wasm-binaries/...`). `index/summary.json` is not read or written. The raw profile files are not filed: keep them with the run files, or attach them to a dataset release. A run id already under
 `runs/`, `quarantine/` or `controls/` is refused, and one refused file stops
 the whole batch before anything is written. Check `git diff` (only new files
 under `controls/`) and commit them in the dataset clone. The dataset's

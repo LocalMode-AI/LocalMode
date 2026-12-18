@@ -56,6 +56,24 @@ export interface WorkerLaneSettings {
   numThreads?: number;
   /** Load the `current-releases` bundle instead of the pinned provider and Transformers.js. */
   runtime?: RuntimeSet;
+  /**
+   * An arm of the `ort-wasm-binaries` control kind: `base` is the URL (ending
+   * `/`) the ONNX Runtime binaries load from (`env.backends.onnx.wasm.wasmPaths`,
+   * set before the worker's first session), or null to keep the binaries
+   * Transformers.js loads by default. Either way the worker reports the URL
+   * of the `.wasm` and the sha256 of the bytes ONNX Runtime was handed.
+   */
+  ortWasm?: { base: string | null };
+}
+
+/** The ONNX Runtime binary files the Transformers.js WASM lane loads (asyncify build, every browser but Safari). */
+export const ORT_WASM_FILES = { wasm: 'ort-wasm-simd-threaded.asyncify.wasm', mjs: 'ort-wasm-simd-threaded.asyncify.mjs' } as const;
+
+/** Lowercase hex sha256 of a buffer. */
+async function sha256Hex(bytes: ArrayBuffer | ArrayBufferView): Promise<string> {
+  const view = ArrayBuffer.isView(bytes) ? new Uint8Array(bytes.buffer, bytes.byteOffset, bytes.byteLength) : new Uint8Array(bytes);
+  const digest = await crypto.subtle.digest('SHA-256', view.slice());
+  return Array.from(new Uint8Array(digest), (b) => b.toString(16).padStart(2, '0')).join('');
 }
 
 /** A profiling pass request (the `ort-profile` control kind), run in a fresh worker. */
@@ -88,6 +106,9 @@ export type WorkerResponse =
       dimensions?: number;
       /** The WASM thread count ONNX Runtime initialised with in this worker (read back after the first session). */
       numThreads?: number;
+      /** With `settings.ortWasm`: the URL of the ONNX Runtime `.wasm` and the sha256 of the bytes ONNX Runtime was handed. */
+      ortWasmUrl?: string;
+      ortWasmSha256?: string;
     }
   | {
       id: number;
@@ -143,10 +164,26 @@ async function handle(req: WorkerRequest): Promise<void> {
         // The provider and this module share one Transformers.js instance, so
         // this is the ONNX Runtime env every session in this worker reads.
         // Each load runs in a fresh worker, so this precedes its first session.
-        const wasmEnv = tjs.env.backends.onnx.wasm as { numThreads?: number; initTimeout?: number } | undefined;
+        const wasmEnv = tjs.env.backends.onnx.wasm as
+          | { numThreads?: number; initTimeout?: number; wasmPaths?: unknown; wasmBinary?: ArrayBuffer | Uint8Array }
+          | undefined;
         if (settings.numThreads !== undefined) {
           if (!wasmEnv) throw new Error('Transformers.js exposes no ONNX Runtime WASM env to set the thread count on');
           wasmEnv.numThreads = settings.numThreads;
+        }
+        // ort-wasm-binaries: Transformers.js fetches the binary named by
+        // wasmPaths before its first session and hands ONNX Runtime the bytes
+        // (env.backends.onnx.wasm.wasmBinary), so the paths set here decide
+        // which build runs, and those bytes are the ones hashed below.
+        let ortWasmUrl: string | undefined;
+        if (settings.ortWasm) {
+          if (!wasmEnv) throw new Error('Transformers.js exposes no ONNX Runtime WASM env to set the binary paths on');
+          if (settings.ortWasm.base !== null) {
+            wasmEnv.wasmPaths = { mjs: `${settings.ortWasm.base}${ORT_WASM_FILES.mjs}`, wasm: `${settings.ortWasm.base}${ORT_WASM_FILES.wasm}` };
+          }
+          const paths = wasmEnv.wasmPaths as { wasm?: unknown } | undefined;
+          if (typeof paths?.wasm !== 'string') throw new Error('ONNX Runtime has no .wasm path to record (env.backends.onnx.wasm.wasmPaths.wasm)');
+          ortWasmUrl = new URL(paths.wasm, self.location.href).href;
         }
         const onProgress = (p: { progress?: number; loaded?: number; total?: number }) => {
           const pct =
@@ -183,20 +220,29 @@ async function handle(req: WorkerRequest): Promise<void> {
           throw new Error('ONNX Runtime did not initialise from the Transformers.js env the thread count was set on');
         }
         const numThreads = initialised && typeof wasmEnv?.numThreads === 'number' ? wasmEnv.numThreads : undefined;
+        let ortWasmSha256: string | undefined;
+        if (settings.ortWasm) {
+          const binary = wasmEnv?.wasmBinary;
+          if (!binary || binary.byteLength === 0) {
+            throw new Error(`ONNX Runtime was not handed the bytes of ${ortWasmUrl}, so the binary it runs cannot be recorded`);
+          }
+          ortWasmSha256 = await sha256Hex(binary);
+        }
+        const ortRecord = ortWasmUrl !== undefined && ortWasmSha256 !== undefined ? { ortWasmUrl, ortWasmSha256 } : {};
         await unloadModel();
         if (req.kind === 'llm') {
           model = mod.transformers.languageModel(req.modelId, {
             device: req.device,
             ...(settings.dtype !== undefined ? { dtype: settings.dtype } : {}),
           });
-          reply({ id, type: 'loaded', numThreads });
+          reply({ id, type: 'loaded', numThreads, ...ortRecord });
         } else {
           const embedder = mod.transformers.embedding(req.modelId, {
             device: req.device,
             ...(settings.dtype === 'q8' ? { quantized: true } : {}),
           });
           model = embedder;
-          reply({ id, type: 'loaded', dimensions: embedder.dimensions, numThreads });
+          reply({ id, type: 'loaded', dimensions: embedder.dimensions, numThreads, ...ortRecord });
         }
         controllers.delete(id);
         return;

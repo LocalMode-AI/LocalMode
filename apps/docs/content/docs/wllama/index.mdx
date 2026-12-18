@@ -37,7 +37,7 @@ Run any GGUF model in the browser using llama.cpp compiled to WebAssembly. Acces
 - **Grammar Sampling** -- Constrained generation via GBNF grammars
 - **Performance Tuning** -- KV cache quantization, flash attention, speculative decoding
 - **LoRA Adapters** -- Load fine-tuned LoRA adapters alongside base models
-- **Safari Compatibility** -- Optional `@wllama/wllama-compat` for Safari/iOS support
+- **Safari Compatibility** -- wllama's compatibility build (`@wllama/wllama-compat`) for browsers without JSPI or wasm relaxed SIMD, loaded automatically
 
 ## Installation
 
@@ -334,7 +334,7 @@ const model = wllama.languageModel('my-repo/my-vlm-GGUF:model.gguf', {
 ```
 
 <Callout type="info">
-  Images are passed as base64-encoded data in multimodal content parts. The provider converts them to ArrayBuffers internally for wllama v3's vision API.
+  Images are passed as base64-encoded data in multimodal content parts. The provider converts them to ArrayBuffers internally for wllama's vision API.
 </Callout>
 
 ## WebGPU Acceleration
@@ -376,7 +376,7 @@ const embedModel = wllama.embedding('nomic-embed-text-v1.5-Q4_K_M', {
 
 ## Jinja Chat Templates
 
-wllama v3 uses the model's built-in Jinja chat template for accurate prompt formatting. This is enabled by default. If a model's template causes errors, wllama automatically falls back to raw completion mode with a console warning.
+wllama uses the model's built-in Jinja chat template for accurate prompt formatting. This is enabled by default. If a model's template causes errors, wllama automatically falls back to raw completion mode with a console warning.
 
 ```typescript
 const model = wllama.languageModel('Llama-3.2-1B-Instruct-Q4_K_M', {
@@ -426,12 +426,12 @@ const model = wllama.languageModel('Llama-3.2-1B-Instruct-Q4_K_M', {
       default: '0.95',
     },
     contextLength: {
-      description: 'Context window size. Auto-detected from GGUF metadata if not set.',
+      description: 'Context window size. If not set, inferred from the catalog or GGUF metadata and capped at 8192 (one 32-bit wasm instance holds at most 4 GiB of weights and KV cache); an explicit value is never capped.',
       type: 'number',
       default: '4096',
     },
     numThreads: {
-      description: 'Thread count override. Default: auto-detect from CORS isolation.',
+      description: 'Thread count. Default: half the logical processors, floor(navigator.hardwareConcurrency / 2) and at least 1, on a cross-origin-isolated page (defaultThreadCount()); 1 without isolation. Fixed when the model loads.',
       type: 'number',
     },
     modelUrl: {
@@ -805,6 +805,17 @@ if (isCrossOriginIsolated()) {
 }
 ```
 
+On an isolated page every model loads with half the logical processors the browser reports (`floor(navigator.hardwareConcurrency / 2)`, at least 1), which is also wllama's own default: `hardwareConcurrency` counts the second hardware thread of each SMT core and the efficiency cores of a hybrid CPU, and a llama.cpp thread pool over all of them runs slower and less steadily. `defaultThreadCount()` returns that value. Set `numThreads` on the provider or on a model to use another count; the pool is sized when the model loads, so load the model again to change it.
+
+```typescript
+import { createWllama, defaultThreadCount } from '@localmode/wllama';
+
+defaultThreadCount(); // 5 on an isolated page reporting 10 logical processors
+
+const provider = createWllama({ numThreads: 4 });
+const model = provider.languageModel('Qwen3-0.6B-Q4_K_M', { numThreads: 6 });
+```
+
 <Callout type="tip" title="Next.js CORS Headers">
   Add to your `next.config.js`:
   ```js
@@ -853,7 +864,7 @@ try {
 
 ## Safari Compatibility
 
-wllama v3 requires the WebAssembly Memory64 proposal, which is not yet supported in Safari or iOS browsers. To support Safari/iOS, install the optional `@wllama/wllama-compat` package, which provides a compatibility shim:
+wllama 4's main build uses JSPI and wasm relaxed SIMD, which Safari and iOS browsers do not support. There wllama starts its compatibility build (`@wllama/wllama-compat`: no JSPI, no relaxed SIMD, slower), which the provider loads from the jsDelivr CDN at the runtime's own version, so no install is needed. To serve it from your own bundle instead, install the package at the same version as `@wllama/wllama`:
 
 <Tabs items={['pnpm', 'npm', 'yarn', 'bun']}>
   <Tab value="pnpm">```bash pnpm install @wllama/wllama-compat ```</Tab>
@@ -862,8 +873,8 @@ wllama v3 requires the WebAssembly Memory64 proposal, which is not yet supported
   <Tab value="bun">```bash bun add @wllama/wllama-compat ```</Tab>
 </Tabs>
 
-<Callout type="warn" title="Safari / iOS">
-  Without `@wllama/wllama-compat`, wllama will fail to load on Safari and iOS. The compat package is an optional dependency -- only needed if your app targets those browsers.
+<Callout type="info" title="Builds and memory">
+  Both wllama 4 builds use 32-bit wasm memory, so one wasm instance holds at most 4 GiB (weights and KV cache). For a GGUF file of 2.5 GiB or more that does not fit one instance, wllama starts extra instances (RPC workers) on a cross-origin-isolated page; `rpcWorkers` on the loaded model reports how many, and `rpcWorkerCount` on the model settings pins the count (`0` keeps the model in one instance). `loadedBuild` reports the build the worker started on (`'main'` or `'compat'`), and `wasmBuild: 'compat'` forces the compatibility build in any browser.
 </Callout>
 
 ## wllama vs WebLLM

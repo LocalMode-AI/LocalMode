@@ -1,5 +1,5 @@
 /**
- * Errata fixtures: protocol-v5 runs from one device subclass, each with an
+ * Errata fixtures: current-protocol runs from one device subclass, each with an
  * MMLU quality cell, shaped like the archived LiteRT Qwen3 cells (the
  * erratum case records score 0 at parse rate 0).
  */

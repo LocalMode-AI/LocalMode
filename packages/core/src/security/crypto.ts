@@ -252,27 +252,117 @@ export async function decryptJSON<T = unknown>(
 }
 
 /**
- * Hash a passphrase for verification (not for encryption key).
+ * Marks a salted PBKDF2 passphrase hash. A hash without it is the unsalted
+ * SHA-256 digest earlier versions produced.
  */
-export async function hashPassphrase(passphrase: string): Promise<string> {
-  const encoder = new TextEncoder();
-  const data = encoder.encode(passphrase);
-  const hashBuffer = await crypto.subtle.digest('SHA-256', data);
-  return arrayBufferToBase64(hashBuffer);
+const PASSPHRASE_HASH_PREFIX = 'pbkdf2-sha256';
+
+/**
+ * Default PBKDF2 iterations for passphrase hashes.
+ */
+export const PASSPHRASE_HASH_ITERATIONS = 600000;
+
+/**
+ * Derive the 256-bit verification value of a passphrase.
+ */
+async function derivePassphraseBits(
+  passphrase: string,
+  salt: Uint8Array,
+  iterations: number
+): Promise<string> {
+  const keyMaterial = await crypto.subtle.importKey(
+    'raw',
+    new TextEncoder().encode(passphrase),
+    { name: 'PBKDF2' },
+    false,
+    ['deriveBits']
+  );
+  const bits = await crypto.subtle.deriveBits(
+    { name: 'PBKDF2', salt: salt as BufferSource, iterations, hash: 'SHA-256' },
+    keyMaterial,
+    256
+  );
+  return arrayBufferToBase64(bits);
+}
+
+/**
+ * Compare two strings without stopping at the first difference.
+ */
+function constantTimeEqual(a: string, b: string): boolean {
+  if (a.length !== b.length) {
+    return false;
+  }
+  let result = 0;
+  for (let i = 0; i < a.length; i++) {
+    result |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  }
+  return result === 0;
+}
+
+/**
+ * Hash a passphrase for verification (not for encryption key).
+ *
+ * Uses PBKDF2-SHA-256 with a random salt, so hashing the same passphrase twice
+ * gives two different strings: check one with {@link verifyPassphrase}, never by
+ * comparing hashes.
+ *
+ * @param passphrase - The passphrase to hash
+ * @param iterations - PBKDF2 iterations (default: 600000)
+ * @returns `pbkdf2-sha256$<iterations>$<salt>$<hash>`, salt and hash in base64
+ *
+ * @example
+ * ```typescript
+ * const hash = await hashPassphrase('user-password');
+ * const isValid = await verifyPassphrase('user-password', hash); // true
+ * ```
+ */
+export async function hashPassphrase(
+  passphrase: string,
+  iterations: number = PASSPHRASE_HASH_ITERATIONS
+): Promise<string> {
+  const salt = getRandomBytes(16);
+  const hash = await derivePassphraseBits(passphrase, salt, iterations);
+  return [
+    PASSPHRASE_HASH_PREFIX,
+    iterations,
+    arrayBufferToBase64(salt.buffer as ArrayBuffer),
+    hash,
+  ].join('$');
+}
+
+/**
+ * Check whether a hash is the unsalted SHA-256 digest of earlier versions.
+ */
+export function isLegacyPassphraseHash(hash: string): boolean {
+  return !hash.startsWith(`${PASSPHRASE_HASH_PREFIX}$`);
 }
 
 /**
  * Verify a passphrase against a stored hash.
+ *
+ * Also accepts the unsalted SHA-256 hashes earlier versions produced. Those can
+ * be guessed quickly: after a successful check, replace any stored hash that
+ * does not start with `pbkdf2-sha256$` with a new `hashPassphrase()` result.
+ * `Keystore` does this on its own.
+ *
+ * @param passphrase - The passphrase to check
+ * @param hash - A hash returned by `hashPassphrase()`
+ * @returns `true` if the passphrase matches
  */
 export async function verifyPassphrase(passphrase: string, hash: string): Promise<boolean> {
-  const newHash = await hashPassphrase(passphrase);
-  // Constant-time comparison to prevent timing attacks
-  if (newHash.length !== hash.length) {
+  if (isLegacyPassphraseHash(hash)) {
+    const digest = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(passphrase));
+    return constantTimeEqual(arrayBufferToBase64(digest), hash);
+  }
+
+  const [, iterations, salt, expected] = hash.split('$');
+  if (!/^[1-9]\d*$/.test(iterations ?? '') || !salt || !expected) {
     return false;
   }
-  let result = 0;
-  for (let i = 0; i < newHash.length; i++) {
-    result |= newHash.charCodeAt(i) ^ hash.charCodeAt(i);
-  }
-  return result === 0;
+  const actual = await derivePassphraseBits(
+    passphrase,
+    new Uint8Array(base64ToArrayBuffer(salt)),
+    Number(iterations)
+  );
+  return constantTimeEqual(actual, expected);
 }

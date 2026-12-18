@@ -27,9 +27,9 @@ Understanding these trade-offs is essential for architects and developers evalua
 
 | Dimension | wllama (GGUF/WASM) | Transformers.js v4 (ONNX) |
 | --- | --- | --- |
-| **Engine** | llama.cpp compiled to WebAssembly via wllama v3. Battle-tested C++ inference engine with optional WebGPU layer offloading. | ONNX Runtime Web. Microsoft's cross-platform ML runtime. |
+| **Engine** | llama.cpp compiled to WebAssembly via wllama 4. Battle-tested C++ inference engine with optional WebGPU layer offloading. | ONNX Runtime Web. Microsoft's cross-platform ML runtime. |
 | **Model Format** | GGUF. 180,000+ models on HuggingFace. 30 curated (25 language + 3 embedding + 2 reranker). Industry standard for local LLMs. | ONNX. 16 curated models. Requires ONNX export (not all models available). |
-| **Browser Support** | Chrome, Firefox, Edge. WASM by default; optional WebGPU acceleration via `useWebGPU` and `nGpuLayers`. V3 requires Memory64 (not yet in Safari). | WebGPU optional for acceleration. WASM is the default; opt in with `device: 'webgpu'`. |
+| **Browser Support** | Chrome, Firefox, Edge. WASM by default; optional WebGPU acceleration via `useWebGPU` and `nGpuLayers`. Safari runs wllama's slower compatibility build (no JSPI or relaxed SIMD there). | WebGPU optional for acceleration. WASM is the default; opt in with `device: 'webgpu'`. |
 | **Model Selection** | Any GGUF model works. 30 curated (25 language + 3 embedding + 2 reranker). Bring your own from HuggingFace or fine-tune your own. Also supports embeddings (`wllama.embedding()`), tool calling, and vision (`mmprojUrl`). | Limited to models with ONNX exports. 16 curated LLM models currently. |
 | **GGUF Inspection** | Built-in GGUF metadata parser. Check model details, architecture, and size before downloading. | No GGUF support. Models must be in ONNX format. |
 | **Context Length** | Up to 262,144 tokens (Holo2 VLMs) / 131,072 tokens (Llama 3.x). Limited by available RAM. | Depends on model. Typically 4096-32,768 tokens. |

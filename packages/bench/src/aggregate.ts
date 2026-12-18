@@ -540,8 +540,9 @@ const RUNTIME_CONFIG_COLUMNS = [
  * page-relative timestamp the cell records, mapped through the run's time
  * base, where `createdAt` is the wall time of the last `suite-end` event;
  * empty on a skipped cell, on a cell that records no timestamp, and on a run
- * without `suite-end`), and last `memorySources`, the API that produced each
- * memory value (empty on a cell that records none). Joins to iterations.csv
+ * without `suite-end`), `memorySources`, the API that produced each
+ * memory value (empty on a cell that records none), and last `arm`, the arm
+ * of a paired-arm control run the cell ran under (empty elsewhere). Joins to iterations.csv
  * on (`runId`, `cellId`) and to runs.csv on `runId`. Missing fields are empty
  * strings, never zero.
  *
@@ -558,7 +559,7 @@ export function runsToCellsCSV(runs: readonly BenchRunResult[]): string {
     ...RUNTIME_CONFIG_COLUMNS,
     'memoryBaseline', 'memoryPostLoad', 'memoryPostRun', 'memoryAtError', 'memoryApi',
     'qualityTaskId', 'qualityScore', 'qualityN', 'qualityParseRate', 'errorName', 'errorMessage', 'errorCause',
-    'cellStartedAt', 'cellEndedAt', 'memorySources',
+    'cellStartedAt', 'cellEndedAt', 'memorySources', 'arm',
   ];
   const lines = [header.join(',')];
   for (const run of runs) {
@@ -566,7 +567,7 @@ export function runsToCellsCSV(runs: readonly BenchRunResult[]): string {
     for (const cell of run.cells) {
       const span = cellPageSpan(cell);
       lines.push(
-        [...cellRow(run, cell), toWallClock?.(span?.start), toWallClock?.(span?.end), memorySourcesField(cell)]
+        [...cellRow(run, cell), toWallClock?.(span?.start), toWallClock?.(span?.end), memorySourcesField(cell), cell.arm]
           .map(csvField)
           .join(','),
       );
@@ -690,7 +691,9 @@ export function runtimeVersionColumn(packageName: string): string {
  * `reportedRamGB`, `reportedOtherApps` from `environment.userReportedHardware`;
  * empty when absent, and `reportedRamGB` empty for "Not sure"), then the
  * control-run marker (`controlKind`, `controlRuntimeOrder`: `harness.control`
- * with the order joined by `>`; empty on a protocol run).
+ * with the order joined by `>`; empty on a protocol run), and on a paired-arm
+ * control run `controlArms` (the arm ids in executed order, joined by `>`)
+ * and `controlArmRotation`.
  *
  * @param runs - Run results that passed shape validation.
  * @param validateOptions - Passed to `validateSubmission`; defaults to
@@ -726,7 +729,7 @@ export function runsToRunsCSV(
     ...rvColumns,
     'powerCharging', 'powerLevel',
     'reportedGpu', 'reportedChassis', 'reportedRamGB', 'reportedOtherApps',
-    'controlKind', 'controlRuntimeOrder',
+    'controlKind', 'controlRuntimeOrder', 'controlArms', 'controlArmRotation',
   ];
   const lines = [header.join(',')];
   for (const run of runs) {
@@ -764,6 +767,7 @@ export function runsToRunsCSV(
         env.userReportedHardware?.gpu, env.userReportedHardware?.chassis, env.userReportedHardware?.ramGB,
         env.userReportedHardware?.otherAppsRunning,
         run.harness.control?.kind, run.harness.control?.runtimeOrder.join('>'),
+        run.harness.control?.arms?.map((a) => a.id).join('>'), run.harness.control?.armRotation,
       ]
         .map(csvField)
         .join(','),

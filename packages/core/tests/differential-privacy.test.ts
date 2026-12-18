@@ -32,6 +32,7 @@ import {
   dpClassificationMiddleware,
   // Embedding middleware helpers
   wrapEmbeddingModel,
+  embedMany,
   // Mock utilities
   createMockEmbeddingModel,
   createMockClassificationModel,
@@ -280,6 +281,11 @@ describe('Noise Parameter Computation', () => {
       expect(computeLaplacianScale(2.0, 1.0)).toBe(2.0);
       expect(computeLaplacianScale(2.0, 2.0)).toBe(1.0);
       expect(computeLaplacianScale(2.0, 0.5)).toBe(4.0);
+    });
+
+    it('converts an L2 bound to an L1 bound for the given dimensions', () => {
+      expect(computeLaplacianScale(2.0, 1.0, 384)).toBeCloseTo(2 * Math.sqrt(384), 10);
+      expect(computeLaplacianScale(2.0, 4.0, 100)).toBeCloseTo(5, 10);
     });
   });
 });
@@ -678,6 +684,55 @@ describe('dpClassificationMiddleware()', () => {
     expect(typedResult.usage).toBeDefined();
   });
 
+  it('returns nothing that shows whether the label was changed', async () => {
+    const labels = ['positive', 'negative', 'neutral'];
+    const epsilon = 0.5;
+    const middleware = dpClassificationMiddleware({ epsilon, labels });
+
+    // Distinct scores per text, so any survivor of the original is visible
+    const texts = Array.from({ length: 600 }, (_, i) => `text ${i}`);
+    const originals = texts.map((_, i) => ({
+      label: labels[i % 3],
+      score: 0.5 + i / 2000,
+      allScores: { positive: i, negative: i + 1, neutral: i + 2 },
+      extra: `trace ${i}`,
+    }));
+    const model = createMockClassificationModel({ labels });
+    const { results } = (await middleware.wrapClassify!({
+      doClassify: async () => ({ results: originals, usage: { inputTokens: 1, durationMs: 1 } }),
+      texts,
+      model,
+    })) as { results: Array<Record<string, unknown>> };
+
+    const kept = results.filter((r, i) => r.label === originals[i].label);
+    const changed = results.filter((r, i) => r.label !== originals[i].label);
+    expect(kept.length).toBeGreaterThan(0);
+    expect(changed.length).toBeGreaterThan(0);
+
+    // Without the label, every result is the same object shape and values
+    const keepProbability = Math.exp(epsilon) / (Math.exp(epsilon) + labels.length - 1);
+    for (const { label, ...rest } of results) {
+      expect(labels).toContain(label);
+      expect(Object.keys(rest)).toEqual(['score']);
+      expect(rest.score).toBeCloseTo(keepProbability, 12);
+    }
+    expect(new Set(results.map((r) => r.score)).size).toBe(1);
+  });
+
+  it('never releases a label outside the configured set', async () => {
+    const middleware = dpClassificationMiddleware({ epsilon: 10, labels: ['a', 'b'] });
+    const model = createMockClassificationModel({ labels: ['a', 'b', 'secret'] });
+    const { results } = (await middleware.wrapClassify!({
+      doClassify: async () => ({
+        results: Array.from({ length: 200 }, () => ({ label: 'secret', score: 1 })),
+        usage: {},
+      }),
+      texts: [],
+      model,
+    })) as { results: Array<{ label: string }> };
+    expect(new Set(results.map((r) => r.label))).toEqual(new Set(['a', 'b']));
+  });
+
   it('throws on invalid config', () => {
     expect(() =>
       dpClassificationMiddleware({ epsilon: 0, labels: ['a'] })
@@ -686,6 +741,104 @@ describe('dpClassificationMiddleware()', () => {
     expect(() =>
       dpClassificationMiddleware({ epsilon: 1.0, labels: [] })
     ).toThrow('Labels must not be empty');
+  });
+});
+
+// ============================================================================
+// Calibration of the released noise
+// ============================================================================
+
+describe('noise calibration', () => {
+  /** Mean absolute noise per component over one large embedding. */
+  async function meanAbsoluteNoise(dimensions: number, epsilon: number): Promise<number> {
+    const base = createMockEmbeddingModel({ dimensions });
+    const model = wrapEmbeddingModel({
+      model: base,
+      middleware: dpEmbeddingMiddleware({ epsilon, mechanism: 'laplacian', sensitivity: 2 }),
+    });
+    const values = Array.from({ length: 40 }, (_, i) => `text ${i}`);
+    const plain = await base.doEmbed({ values });
+    const noisy = await model.doEmbed({ values });
+    let sum = 0;
+    for (let t = 0; t < values.length; t++) {
+      for (let d = 0; d < dimensions; d++) {
+        sum += Math.abs(noisy.embeddings[t][d] - plain.embeddings[t][d]);
+      }
+    }
+    return sum / (values.length * dimensions);
+  }
+
+  it('Laplacian noise follows the L1 bound of the embedding size', async () => {
+    // The mean absolute value of Laplace(0, b) is b = 2 * sqrt(d) / epsilon
+    for (const dimensions of [64, 400]) {
+      const expected = (2 * Math.sqrt(dimensions)) / 4;
+      const measured = await meanAbsoluteNoise(dimensions, 4);
+      expect(measured / expected).toBeGreaterThan(0.9);
+      expect(measured / expected).toBeLessThan(1.1);
+    }
+  });
+
+  /** Phi(x) by Simpson integration, independent of the code under test. */
+  function normalCdf(x: number): number {
+    const low = -40;
+    const steps = 400000;
+    const h = (x - low) / steps;
+    let sum = 0;
+    for (let i = 0; i <= steps; i++) {
+      const t = low + i * h;
+      sum += Math.exp((-t * t) / 2) * (i === 0 || i === steps ? 1 : i % 2 ? 4 : 2);
+    }
+    return ((sum * h) / 3) / Math.sqrt(2 * Math.PI);
+  }
+
+  /** Exact delta of the Gaussian mechanism (necessary and sufficient). */
+  function exactDelta(sensitivity: number, epsilon: number, sigma: number): number {
+    const shift = sensitivity / (2 * sigma);
+    const tilt = (epsilon * sigma) / sensitivity;
+    return normalCdf(shift - tilt) - Math.exp(epsilon) * normalCdf(-shift - tilt);
+  }
+
+  it('Gaussian sigma meets the exact (epsilon, delta) condition at every epsilon', () => {
+    for (const delta of [1e-5, 1e-2]) {
+      for (const epsilon of [0.1, 0.5, 1, 3, 8, 10, 20]) {
+        const sigma = computeGaussianSigma(2, epsilon, delta);
+        expect(exactDelta(2, epsilon, sigma), `epsilon ${epsilon}, delta ${delta}`).toBeLessThanOrEqual(
+          delta * (1 + 1e-4)
+        );
+      }
+    }
+  });
+
+  it('Gaussian sigma keeps the classical value where it is sufficient', () => {
+    for (const epsilon of [0.1, 0.5, 1, 3, 8]) {
+      expect(computeGaussianSigma(2, epsilon, 1e-5)).toBe(
+        (2 * Math.sqrt(2 * Math.log(1.25 / 1e-5))) / epsilon
+      );
+    }
+    const classicalAt10 = (2 * Math.sqrt(2 * Math.log(1.25 / 1e-5))) / 10;
+    expect(computeGaussianSigma(2, 10, 1e-5)).toBeGreaterThan(classicalAt10);
+    expect(computeGaussianSigma(2, 10, 1e-5)).toBeLessThan(classicalAt10 * 1.1);
+  });
+
+  it('rejects a delta that states no guarantee', () => {
+    expect(() => computeGaussianSigma(2, 1, 1)).toThrow('between 0 and 1');
+    expect(() => dpEmbeddingMiddleware({ epsilon: 1, delta: 1 })).toThrow('between 0 and 1');
+  });
+
+  it('charges the budget for every text of a batch, before the model runs', async () => {
+    const budget = await createPrivacyBudget({ maxEpsilon: 5, onExhausted: 'block' });
+    const base = createMockEmbeddingModel({ dimensions: 8 });
+    const model = wrapEmbeddingModel({
+      model: base,
+      middleware: dpEmbeddingMiddleware({ epsilon: 1 }, budget),
+    });
+
+    await embedMany({ model, values: ['a', 'b', 'c'] });
+    expect(budget.consumed()).toBe(3);
+    await expect(model.doEmbed({ values: ['d', 'e', 'f'] })).rejects.toThrow(
+      PrivacyBudgetExhaustedError
+    );
+    expect(budget.consumed()).toBe(3);
   });
 });
 

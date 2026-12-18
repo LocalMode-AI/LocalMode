@@ -15,8 +15,85 @@ type ZeroShotClassificationPipeline = Awaited<
   ReturnType<typeof import('@huggingface/transformers').pipeline<'zero-shot-classification'>>
 >;
 
+/** The sentence each candidate label is put into before it is compared with the text. */
+const HYPOTHESIS_TEMPLATE = 'This example is {}.';
+
+/** Tokenizer files without a real limit carry a placeholder near 1e30. */
+const LARGEST_REAL_TOKEN_LIMIT = 1_000_000;
+
+/**
+ * The most tokens one sequence may hold: the tokenizer's declared limit, capped
+ * by the model's position count when the config states one.
+ */
+function tokenLimit(pipe: ZeroShotClassificationPipeline): number | undefined {
+  const declared = pipe.tokenizer.model_max_length;
+  const positions = (pipe.model?.config as { max_position_embeddings?: unknown } | undefined)
+    ?.max_position_embeddings;
+
+  const limits: number[] = [];
+  if (Number.isFinite(declared) && declared > 0 && declared <= LARGEST_REAL_TOKEN_LIMIT) {
+    limits.push(declared);
+  }
+  if (typeof positions === 'number' && Number.isInteger(positions) && positions > 0) {
+    limits.push(positions);
+  }
+  return limits.length > 0 ? Math.min(...limits) : undefined;
+}
+
+/**
+ * Shorten `text` until it fits the model's token limit together with the
+ * longest label sentence.
+ *
+ * The pipeline encodes text and label sentence as one sequence and truncates
+ * that sequence at its end, so a text at the limit would push the label out and
+ * every label would get the same score. A tokenizer that declares no real limit
+ * does not truncate at all, and the model then fails on a sequence longer than
+ * its positions; the model's position count is the limit in that case.
+ */
+function fitTextToModel(
+  pipe: ZeroShotClassificationPipeline,
+  text: string,
+  candidateLabels: string[]
+): string {
+  const { tokenizer } = pipe;
+  const limit = tokenLimit(pipe);
+  if (limit === undefined) return text;
+
+  const countTokens = (value: string, pair?: string): number =>
+    tokenizer(value, { text_pair: pair ?? null, return_tensor: false }).input_ids.length;
+
+  let longest = '';
+  let longestTokens = -1;
+  for (const label of candidateLabels) {
+    const hypothesis = HYPOTHESIS_TEMPLATE.replace('{}', label);
+    const tokens = countTokens(hypothesis);
+    if (tokens > longestTokens) {
+      longest = hypothesis;
+      longestTokens = tokens;
+    }
+  }
+
+  if (countTokens(text, longest) <= limit) return text;
+
+  // Longest prefix known to fit; `high` is known not to
+  let low = 0;
+  let high = text.length;
+  while (high - low > 1) {
+    const middle = Math.floor((low + high) / 2);
+    if (countTokens(text.slice(0, middle), longest) <= limit) low = middle;
+    else high = middle;
+  }
+
+  // Do not split a surrogate pair
+  const last = text.charCodeAt(low - 1);
+  return text.slice(0, last >= 0xd800 && last <= 0xdbff ? low - 1 : low);
+}
+
 /**
  * Zero-shot classification model implementation using Transformers.js
+ *
+ * A text too long for the model is cut at its end, so only the beginning is
+ * classified; the candidate labels are always kept whole.
  */
 export class TransformersZeroShotModel implements ZeroShotClassificationModel {
   readonly modelId: string;
@@ -93,7 +170,8 @@ export class TransformersZeroShotModel implements ZeroShotClassificationModel {
     for (const text of texts) {
       abortSignal?.throwIfAborted();
 
-      const output = await pipe(text, candidateLabels, {
+      const output = await pipe(fitTextToModel(pipe, text, candidateLabels), candidateLabels, {
+        hypothesis_template: HYPOTHESIS_TEMPLATE,
         multi_label: multiLabel ?? false,
       });
 

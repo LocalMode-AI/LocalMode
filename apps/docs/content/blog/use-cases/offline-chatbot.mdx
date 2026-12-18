@@ -10,7 +10,7 @@ faq:
   - question: "Can an offline chatbot access a local knowledge base?"
     answer: "Yes. Embed your knowledge base documents into a VectorDB during setup. At query time, retrieve relevant context with db.search() and include it in the LLM prompt. This RAG pattern works entirely offline since both the VectorDB and LLM are local."
   - question: "Which browsers support the offline chatbot?"
-    answer: "Chrome, Firefox, and Edge support wllama v3. Safari does not yet support the Memory64 WebAssembly proposal that wllama v3 requires. For Safari users, use @wllama/wllama-compat or Transformers.js as a fallback."
+    answer: "Chrome, Firefox, and Edge run wllama 4's main build. Safari lacks the JSPI and wasm relaxed SIMD features that build uses, so wllama starts its slower compatibility build (@wllama/wllama-compat) there automatically; Transformers.js is another fallback."
 ---
 
 # Offline AI Chatbot

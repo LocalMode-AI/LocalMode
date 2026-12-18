@@ -12,8 +12,8 @@
 export { createWllama, wllama } from './provider.js';
 
 // Model implementations
-export { WllamaLanguageModel, createLanguageModel, resolveGpuLayers, predictGpuAccelerated, resolveMmprojUrl } from './model.js';
-export { createOffloadCapturingLogger, WLLAMA_COMPAT_CDN } from './wllama-loader.js';
+export { WllamaLanguageModel, createLanguageModel, resolveGpuLayers, predictGpuAccelerated, resolveMmprojUrl, normalizeLogitBias } from './model.js';
+export { createOffloadCapturingLogger, readLibllamaVersion, WLLAMA_COMPAT_CDN, WLLAMA_VERSION } from './wllama-loader.js';
 export type { OffloadedLayers, WllamaLoggerLike, WllamaWasmBuild, WllamaWasmBuildSetting } from './wllama-loader.js';
 export { WllamaEmbeddingModel } from './embedding.js';
 export { WllamaRerankerModel, createRerankerModel } from './reranker.js';
@@ -27,6 +27,7 @@ export {
   clearAllModelCache,
   refreshModel,
   isCrossOriginIsolated,
+  defaultThreadCount,
   resolveModelUrl,
 } from './utils.js';
 

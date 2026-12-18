@@ -226,7 +226,7 @@ npm install @localmode/core
 #### Semantic Cache
 
 - `createSemanticCache()` - Cache LLM responses using embedding similarity
-- `semanticCacheMiddleware()` - Transparent caching middleware for generateText/streamText
+- `semanticCacheMiddleware()` - Transparent caching middleware for generateText/streamText; reuses an answer only for an equal system prompt, history, and settings
 
 ### Translation — [Docs](https://localmode.dev/docs/core/translation)
 
@@ -655,14 +655,15 @@ import {
   loggingMiddleware,
   validationMiddleware,
   encryptionMiddleware, // encrypts metadata; vectors stay plaintext for the index
+  piiRedactionVectorDBMiddleware, // redacts PII in stored metadata
 } from '@localmode/core';
 ```
 
-VectorDB middleware hooks: `beforeAdd`/`afterAdd`, `wrapGet`/`afterGet`, `beforeSearch`/`wrapSearch`/`afterSearch`, `beforeDelete`/`afterDelete`, `afterUpdate`, `afterDeleteWhere`, `afterImport`, `beforeClear`/`afterClear`, and `onError`. The `wrapSearch`/`wrapGet` hooks receive a `doSearch()`/`doGet()` continuation, so a middleware can answer without touching the database; in a composed array the first middleware is outermost. An `onError` handler that returns `true` suppresses the error and the operation resolves with a neutral value (`get` → `null`, `search` → `[]`, `deleteWhere` → `0`, writes → `undefined`).
+VectorDB middleware hooks: `beforeAdd`/`afterAdd`, `wrapGet`/`afterGet`, `beforeSearch`/`wrapSearch`/`afterSearch`, `beforeDelete`/`afterDelete`, `beforeUpdate`/`afterUpdate`, `afterDeleteWhere`, `beforeImport`/`afterImport`, `beforeClear`/`afterClear`, `onError`, and `forCollection`. Databases from `collection()` run the same middleware. The `wrapSearch`/`wrapGet` hooks receive a `doSearch()`/`doGet()` continuation, so a middleware can answer without touching the database; in a composed array the first middleware is outermost. An `onError` handler that returns `true` suppresses the error and the operation resolves with a neutral value (`get` → `null`, `search` → `[]`, `deleteWhere` → `0`, writes → `undefined`).
 
 - `cachingMiddleware({ maxSearchResults, ttlMs })` answers repeated `search()`/`get()` calls from an LRU cache and invalidates it on add, update, delete, `deleteWhere`, import, and clear.
 - `loggingMiddleware()` logs each operation with its `durationMs`.
-- `encryptionMiddleware({ key })` encrypts metadata with AES-GCM. Vectors always stay plaintext because the index computes distances over them (`encryptVectors: true` throws a `ValidationError`); `encryptText: false` keeps string fields plaintext and filterable; `excludeFields` skips named fields.
+- `encryptionMiddleware({ key })` encrypts metadata with AES-GCM on every write: `add()`, `addMany()`, `update()`, `import()`, and in collections. Vectors always stay plaintext because the index computes distances over them (`encryptVectors: true` throws a `ValidationError`); `encryptText: false` keeps string fields plaintext and filterable; `excludeFields` skips named fields.
 
 ### Security
 

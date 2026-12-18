@@ -108,6 +108,7 @@ describe('the current-releases, ort-profile and llamacpp-profile control kinds',
     expect(CONTROL_KINDS).toEqual([
       'order-reversed', 'fixed-order', 'wasm-default', 'wasm-q8', 'wasm-threads', 'wllama-compat',
       'current-releases', 'ort-profile', 'llamacpp-profile', 'chrome-ai-tasks',
+      'wllama-cpu-ladder', 'wllama-webgpu-idle', 'ort-wasm-binaries',
     ]);
     for (const kind of ['current-releases', 'ort-profile', 'llamacpp-profile'] as const) {
       const order = controlRuntimeOrder(kind);
@@ -117,6 +118,7 @@ describe('the current-releases, ort-profile and llamacpp-profile control kinds',
     expect(CONTROL_PROFILE_SPECS).toEqual({
       'ort-profile': { profileKind: 'ort-operators', lanes: ['transformers-webgpu', 'transformers-wasm'] },
       'llamacpp-profile': { profileKind: 'llamacpp-delivery', lanes: ['wllama', 'wllama-webgpu'] },
+      'wllama-webgpu-idle': { profileKind: 'webgpu-queue', lanes: ['wllama'] },
     });
     expect(CURRENT_RELEASE_LANE_PACKAGES).toEqual({
       'transformers-webgpu': '@huggingface/transformers',
@@ -347,10 +349,10 @@ describe('the current-releases, ort-profile and llamacpp-profile control kinds',
     expect(cellProfileError({ runtimeId: 'transformers-webgpu' }, null)).toBeUndefined();
 
     expect(cellProfileError({ runtimeId: 'wllama', profile: deliveryProfile() }, null)).toBe(
-      'profile is set only on a ort-profile or llamacpp-profile control run',
+      'profile is set only on a ort-profile or llamacpp-profile or wllama-webgpu-idle control run',
     );
     expect(cellProfileError({ runtimeId: 'wllama', profile: deliveryProfile() }, { kind: 'current-releases' })).toBe(
-      'profile is set only on a ort-profile or llamacpp-profile control run',
+      'profile is set only on a ort-profile or llamacpp-profile or wllama-webgpu-idle control run',
     );
     expect(cellProfileError({ runtimeId: 'webllm', profile: ortProfile() }, ort)).toBe(
       'profile is set only on a transformers-webgpu or transformers-wasm cell of an ort-profile control run, not on webllm',
@@ -391,7 +393,7 @@ describe('the current-releases, ort-profile and llamacpp-profile control kinds',
     );
     // Through the run validator, with the cell's index.
     expect(validateRunShape(runWith([cell({ profile: deliveryProfile() })]))).toEqual([
-      'cells[0]: profile is set only on a ort-profile or llamacpp-profile control run',
+      'cells[0]: profile is set only on a ort-profile or llamacpp-profile or wllama-webgpu-idle control run',
     ]);
     expect(validateRunShape(runWith([cell({ profile: deliveryProfile() })], createHarnessControl('llamacpp-profile')))).toEqual([]);
   });

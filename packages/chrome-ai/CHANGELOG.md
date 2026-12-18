@@ -1,5 +1,17 @@
 # @localmode/chrome-ai
 
+## 2.3.1
+
+### Patch Changes
+
+- Fixed: separate calls on one `chromeAI.languageModel()` shared a conversation. With unchanged settings every `doGenerate()` / `doStream()` prompted the same Prompt API session, which remembers all earlier prompts and answers, so an independent call could see an earlier one's text, and the context window filled up over a series of calls. One clean session is now kept per `{ systemPrompt, messages, temperature, topK }` and never prompted; each call runs on its own `clone()` of it, or on a newly created session where `clone()` is missing or fails. To continue a conversation, pass `messages`, as with every other provider.
+- The session of a call is destroyed when the call ends: on completion, abort, error, a stop sequence, or a consumer that leaves the stream early.
+- Fixed: aborting the signal of the call that created the session, even after that call had finished, destroyed the session for every later call; aborting it during creation also failed the other calls waiting for it. Creation is now cancelled only when no call waits for it any more.
+- Fixed: a call with other settings destroyed the session under a call that was still running.
+- `destroy()` ends running and waiting calls with an `AbortError` and leaves no session behind.
+- Getting a session for a call never starts a model download and never needs a user activation; only creating the kept session can, with `allowDownload`, as before.
+- Types: `AILanguageModel.clone()` takes an optional `{ signal }`.
+
 ## 2.3.0
 
 ### Minor Changes

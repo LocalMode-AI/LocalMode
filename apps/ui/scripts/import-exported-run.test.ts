@@ -15,7 +15,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { NextRequest } from 'next/server';
-import { computeRunDigest, createHarnessControl, verifyRunDigest, type BenchRunResult } from '@localmode/bench';
+import { BENCH_PROTOCOL_VERSION, computeRunDigest, createHarnessControl, verifyRunDigest, type BenchRunResult } from '@localmode/bench';
 import { issueNonce } from '../src/lib/bench/nonce';
 import type { RunIndexEntry } from '../src/lib/bench/store';
 import { importExportedRun, ImportRunError } from './import-exported-run';
@@ -41,6 +41,8 @@ async function exportedRun(source = SOURCE_RUN, series?: BenchRunResult['harness
   const run = JSON.parse(readFileSync(join(FIXTURE, source), 'utf8')) as BenchRunResult;
   run.runId = RUN_ID;
   run.createdAt = '2026-10-03T08:00:00.000Z';
+  // The run page exports a run of the current protocol.
+  run.protocol = BENCH_PROTOCOL_VERSION;
   run.environment = { ...run.environment, userReportedDevice: 'prolific:0f1e2d3c4b5a' };
   if (series) run.harness = { ...run.harness, series };
   run.nonce = issueNonce(Date.now() - 25 * 3600_000);
