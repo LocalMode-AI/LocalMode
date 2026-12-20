@@ -267,7 +267,7 @@ describe('runtimeConfig.wllamaBuild on llama.cpp cells', () => {
     const archived = { ...runWith([cellWith({ wllamaBuild: 'memory64', n_threads: 5 })]), protocol: V5_PROTOCOL };
     expect(validateRunShape(archived, { anyProtocol: true })).toEqual([]);
     // A submission must carry the current protocol.
-    expect(validateRunShape(archived)).toEqual(['protocol must be "localmode-bench/6"']);
+    expect(validateRunShape(archived)).toEqual(['protocol must be "localmode-bench/7"']);
   });
 });
 
@@ -314,7 +314,7 @@ describe('runtimeConfig.wllamaVersion and libllamaVersion (protocol 6)', () => {
 
   it('validateRunShape applies the record rule to a current-protocol run', () => {
     expect(validateRunShape(runWith([cellWith({ wllamaBuild: 'main' })]))).toEqual([
-      'cells[0]: runtimeConfig.wllamaVersion is missing on a llama.cpp cell of a localmode-bench/6 run',
+      'cells[0]: runtimeConfig.wllamaVersion is missing on a llama.cpp cell of a localmode-bench/7 run',
     ]);
     expect(validateRunShape(runWith([cellWith({ wllamaBuild: 'main', ...V4 })]))).toEqual([]);
   });

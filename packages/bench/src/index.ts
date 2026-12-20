@@ -52,6 +52,9 @@ export type {
   HarnessControl,
   HarnessControlWasmLane,
   HarnessControlArm,
+  ThreadCalibrationSpec,
+  ThreadCalibrationProbe,
+  ThreadCalibrationRecord,
   WllamaBuild,
   ControlKind,
   UserReportedHardware,
@@ -164,6 +167,7 @@ export {
   ORT_WASM_STOCK_ARM,
   ORT_WASM_MAX_ARMS,
   ORT_WASM_FILE,
+  ORT_WASM_SECONDARY_MODELS,
   controlArms,
   controlArmRotation,
   controlArmsError,
@@ -171,6 +175,16 @@ export {
   armOrderError,
 } from './protocol.js';
 export type { RunPolicy, CreateHarnessControlOptions, ControlWasmLaneSpec, ControlArmOptions } from './protocol.js';
+export {
+  THREAD_CALIBRATION,
+  THREAD_CALIBRATION_ARM,
+  THREAD_CALIBRATION_FRACTIONS,
+  THREAD_CALIBRATION_PROMPT,
+  threadCalibrationCandidates,
+  calibrateThreads,
+  threadCalibrationError,
+} from './calibration.js';
+export type { CalibrationCandidate, CalibrateThreadsOptions } from './calibration.js';
 
 // Adapters
 export type {

@@ -104,8 +104,8 @@ describe('analyze.ts over a dataset holding a chrome-ai-tasks run', () => {
     expect(fields[header.indexOf('validationOk')]).toBe('true');
 
     const cells = readFileSync(join(out, 'cells.csv'), 'utf8');
-    expect(cells).toContain(`${task.runId},localmode-bench/6,chrome-ai/chrome-language-detector/detect-flores-pilot,`);
-    expect(cells).toContain(`${task.runId},localmode-bench/6,mediapipe/mediapipe-language-detector/detect-flores-pilot,`);
+    expect(cells).toContain(`${task.runId},localmode-bench/7,chrome-ai/chrome-language-detector/detect-flores-pilot,`);
+    expect(cells).toContain(`${task.runId},localmode-bench/7,mediapipe/mediapipe-language-detector/detect-flores-pilot,`);
     const iterations = readFileSync(join(out, 'iterations.csv'), 'utf8').split('\n').filter((l) => l.startsWith(task.runId));
     expect(iterations).toHaveLength(4);
 

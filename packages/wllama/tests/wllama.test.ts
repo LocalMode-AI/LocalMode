@@ -279,9 +279,154 @@ describe('@localmode/wllama', () => {
       });
 
       const callArgs = mockState.createChatCompletion.mock.calls[0][0] as Record<string, unknown>;
-      expect(callArgs.temp).toBe(0.5);
+      expect(callArgs.temperature).toBe(0.5);
       expect(callArgs.top_p).toBe(0.9);
       expect(callArgs.top_k).toBe(40);
+      expect(callArgs).not.toHaveProperty('temp');
+    });
+  });
+
+  // ─────────────────────────────────────────────────────────────
+  // Sampling request fields. wllama forwards the request body verbatim to
+  // llama.cpp's server request parser, which reads its own field names
+  // (`temperature`, `repeat_penalty`, `repeat_last_n`, `typical_p`,
+  // `frequency_penalty`, `presence_penalty`, `samplers`) and silently ignores
+  // anything else, falling back to its defaults (temperature 0.8, a random
+  // seed). A misnamed field therefore never fails; it only changes sampling.
+  // ─────────────────────────────────────────────────────────────
+  describe('sampling request fields', () => {
+    const LLAMA_STRUCT_NAMES = [
+      'temp',
+      'penalty_repeat',
+      'penalty_last_n',
+      'typ_p',
+      'penalty_freq',
+      'penalty_present',
+      'samplers_sequence',
+    ];
+
+    const ALL_OPTIONS = {
+      top_k: 40,
+      repeat_penalty: 1.1,
+      repeat_last_n: 64,
+      mirostat: 2,
+      mirostat_tau: 5,
+      mirostat_eta: 0.1,
+      min_p: 0.05,
+      seed: 42,
+      penalty_freq: 0.5,
+      penalty_present: 0.25,
+      typ_p: 0.95,
+      dynatemp_range: 0.3,
+      dynatemp_exponent: 1.5,
+      samplers_sequence: 'tkpm',
+      n_probs: 3,
+    };
+
+    const EXPECTED_SERVER_FIELDS = {
+      temperature: 0.4,
+      top_p: 0.8,
+      top_k: 40,
+      repeat_penalty: 1.1,
+      repeat_last_n: 64,
+      mirostat: 2,
+      mirostat_tau: 5,
+      mirostat_eta: 0.1,
+      min_p: 0.05,
+      seed: 42,
+      frequency_penalty: 0.5,
+      presence_penalty: 0.25,
+      typical_p: 0.95,
+      dynatemp_range: 0.3,
+      dynatemp_exponent: 1.5,
+      samplers: 'tkpm',
+      n_probs: 3,
+    };
+
+    function expectServerFields(body: Record<string, unknown>) {
+      expect(body).toMatchObject(EXPECTED_SERVER_FIELDS);
+      for (const name of LLAMA_STRUCT_NAMES) expect(body).not.toHaveProperty(name);
+    }
+
+    it('temperature 0 reaches the chat request as `temperature: 0`', async () => {
+      const model = new WllamaLanguageModel('test-model', { modelUrl: 'https://example.com/test.gguf' });
+      await model.doGenerate({ prompt: 'Hello', systemPrompt: 'Be concise', temperature: 0 });
+
+      const body = mockState.createChatCompletion.mock.calls[0][0] as Record<string, unknown>;
+      expect(body.temperature).toBe(0);
+      expect(body).not.toHaveProperty('temp');
+    });
+
+    it('temperature 0 reaches the streamed chat request as `temperature: 0`', async () => {
+      mockState.createChatCompletion.mockImplementation(async () => streamOf([
+        { choices: [{ index: 0, delta: { content: 'B' } }] },
+        { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+      ]));
+      const model = new WllamaLanguageModel('test-model', { modelUrl: 'https://example.com/test.gguf' });
+      for await (const _ of model.doStream({ prompt: 'Hello', systemPrompt: 'test', temperature: 0 })) { /* drain */ }
+
+      const body = mockState.createChatCompletion.mock.calls[0][0] as Record<string, unknown>;
+      expect(body.stream).toBe(true);
+      expect(body.temperature).toBe(0);
+      expect(body).not.toHaveProperty('temp');
+    });
+
+    it('temperature 0 reaches the raw completion request as `temperature: 0`', async () => {
+      const model = new WllamaLanguageModel('test-model', { modelUrl: 'https://example.com/test.gguf' });
+      await model.doGenerate({ prompt: 'Once upon a time', temperature: 0 });
+
+      const body = mockState.createCompletion.mock.calls[0][0] as Record<string, unknown>;
+      expect(body.temperature).toBe(0);
+      expect(body).not.toHaveProperty('temp');
+    });
+
+    it('the model-level default temperature is sent under the server field name', async () => {
+      const model = new WllamaLanguageModel('test-model', { modelUrl: 'https://example.com/test.gguf', temperature: 0 });
+      await model.doGenerate({ prompt: 'Hello', systemPrompt: 'Be concise' });
+
+      const body = mockState.createChatCompletion.mock.calls[0][0] as Record<string, unknown>;
+      expect(body.temperature).toBe(0);
+    });
+
+    it('every sampling option of the chat request uses the server field name', async () => {
+      const model = new WllamaLanguageModel('test-model', { modelUrl: 'https://example.com/test.gguf' });
+      await model.doGenerate({
+        prompt: 'Hello',
+        systemPrompt: 'Be concise',
+        temperature: 0.4,
+        topP: 0.8,
+        providerOptions: { wllama: ALL_OPTIONS },
+      });
+
+      expectServerFields(mockState.createChatCompletion.mock.calls[0][0] as Record<string, unknown>);
+    });
+
+    it('every sampling option of the streamed chat request uses the server field name', async () => {
+      mockState.createChatCompletion.mockImplementation(async () => streamOf([
+        { choices: [{ index: 0, delta: {}, finish_reason: 'stop' }] },
+      ]));
+      const model = new WllamaLanguageModel('test-model', { modelUrl: 'https://example.com/test.gguf' });
+      for await (const _ of model.doStream({
+        prompt: 'Hello',
+        systemPrompt: 'test',
+        temperature: 0.4,
+        topP: 0.8,
+        providerOptions: { wllama: ALL_OPTIONS },
+      })) { /* drain */ }
+
+      expectServerFields(mockState.createChatCompletion.mock.calls[0][0] as Record<string, unknown>);
+    });
+
+    it('every sampling option of the raw completion request uses the server field name', async () => {
+      const model = new WllamaLanguageModel('test-model', { modelUrl: 'https://example.com/test.gguf' });
+      await model.doGenerate({
+        prompt: 'Once upon a time',
+        temperature: 0.4,
+        topP: 0.8,
+        providerOptions: { wllama: ALL_OPTIONS },
+      });
+
+      expectServerFields(mockState.createCompletion.mock.calls[0][0] as Record<string, unknown>);
     });
   });
 

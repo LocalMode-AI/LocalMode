@@ -8,9 +8,18 @@
  */
 import { createContext, runInContext } from 'node:vm';
 import { describe, expect, it } from 'vitest';
-import { controlArms, createHarnessControl, LLM_WORKLOADS, QUALITY_WORKLOADS, type HarnessControl } from '@localmode/bench';
+import {
+  controlArms,
+  createHarnessControl,
+  LLM_WORKLOADS,
+  ORT_WASM_SECONDARY_MODELS,
+  QUALITY_WORKLOADS,
+  THREAD_CALIBRATION,
+  type HarnessControl,
+} from '@localmode/bench';
 import {
   CONTROL_STUDY_REFUSAL,
+  ORT_SECONDARY_MODEL_REFS,
   controlBannerText,
   controlHarness,
   mayUpload,
@@ -70,6 +79,33 @@ describe('parseArmRequest()', () => {
     expect(parseArmRequest('?tier=quick', null)).toEqual({ status: 'ok', options: {}, armOffset: 0 });
   });
 
+  it('reads queueProbe=off on the WebGPU idle kind only, and no other value', () => {
+    expect(parseArmRequest('?control=wllama-webgpu-idle&queueProbe=off&armOffset=2', 'wllama-webgpu-idle')).toEqual({ status: 'ok', options: { queueProbe: 'off' }, armOffset: 2 });
+    const refused = (q: string, kind: Parameters<typeof parseArmRequest>[1]) => {
+      const r = parseArmRequest(q, kind);
+      return r.status === 'refused' ? r.message : null;
+    };
+    expect(refused('?queueProbe=on', 'wllama-webgpu-idle')).toMatch(/queueProbe takes the value off only/);
+    expect(refused('?queueProbe=', 'wllama-webgpu-idle')).toMatch(/queueProbe takes the value off only/);
+    expect(refused('?queueProbe=off', 'wllama-cpu-ladder')).toMatch(/queueProbe parameter belongs to control=wllama-webgpu-idle, not to control=wllama-cpu-ladder/);
+    expect(refused('?queueProbe=off&ortBase=http://x/&ortArms=U', 'ort-wasm-binaries')).toMatch(/queueProbe parameter belongs to control=wllama-webgpu-idle/);
+    expect(refused('?queueProbe=off', null)).toMatch(/not to a protocol run/);
+  });
+
+  it('reads ortModel on the ONNX Runtime binary swap only, naming a secondary model', () => {
+    expect(parseArmRequest('?control=ort-wasm-binaries&ortBase=http://127.0.0.1:8123/&ortArms=U,P,P0&ortModel=llama-3.2-1b', 'ort-wasm-binaries')).toEqual({
+      status: 'ok',
+      options: { ortWasmBase: 'http://127.0.0.1:8123/', ortArms: ['U', 'P', 'P0'], ortModel: 'llama-3.2-1b' },
+      armOffset: 0,
+    });
+    const refused = (q: string, kind: Parameters<typeof parseArmRequest>[1]) => {
+      const r = parseArmRequest(q, kind);
+      return r.status === 'refused' ? r.message : null;
+    };
+    expect(refused('?ortBase=http://x/&ortArms=U&ortModel=qwen3-0.6b', 'ort-wasm-binaries')).toMatch(/ortModel must be one of smollm2-135m, llama-3.2-1b/);
+    expect(refused('?ortModel=smollm2-135m', 'wllama-webgpu-idle')).toMatch(/ortModel parameter belongs to control=ort-wasm-binaries/);
+  });
+
   it('the control parameter accepts the three kinds; a study link is refused; a run is never uploaded', () => {
     for (const kind of ['wllama-cpu-ladder', 'wllama-webgpu-idle', 'ort-wasm-binaries'] as const) {
       expect(parseControlRequest(`?control=${kind}`)).toEqual({ status: 'control', kind });
@@ -88,26 +124,44 @@ describe('parseArmRequest()', () => {
 });
 
 describe('controlHarness() on the paired-arm kinds', () => {
-  it('the CPU ladder: threads from the half rule of this browser, every logical processor and the given core count, rotated by the series index', () => {
+  it('the CPU ladder: threads from the half rule of this browser, every logical processor, the given core count and the calibrated arm, rotated by the series index', () => {
     const first = controlHarness('wllama-cpu-ladder', 10, undefined, { options: { deviceCoreThreads: 4 }, seriesIndex: 1 });
-    expect(first).toEqual(createHarnessControl('wllama-cpu-ladder', { hardwareConcurrency: 10, deviceCoreThreads: 4, armRotation: 0 }));
+    expect(first).toEqual(createHarnessControl('wllama-cpu-ladder', { hardwareConcurrency: 10, deviceCoreThreads: 4, threadCalibration: true, armRotation: 0 }));
     expect(first.arms?.map((a) => [a.id, a.threads, a.threadRule])).toEqual([
       ['3.5.1-memory64-half', 5, 'half'],
       ['4.1.0-compat-half', 5, 'half'],
       ['4.1.0-main-half', 5, 'half'],
       ['4.1.0-main-all', 10, 'all-logical'],
       ['4.1.0-main-cores', 4, 'device-cores'],
+      ['4.1.0-main-cal', undefined, 'calibrated'],
     ]);
     expect(first.modelCache).toBe('shared-opfs');
     const third = controlHarness('wllama-cpu-ladder', 10, undefined, { options: { deviceCoreThreads: 4 }, seriesIndex: 3 });
     expect(third.armRotation).toBe(2);
-    expect(third.arms?.map((a) => a.id)).toEqual(['4.1.0-main-half', '4.1.0-main-all', '4.1.0-main-cores', '3.5.1-memory64-half', '4.1.0-compat-half']);
-    // The offset shifts the series' starting arm; the sixth execution wraps to the first rotation.
-    expect(controlHarness('wllama-cpu-ladder', 10, undefined, { options: { deviceCoreThreads: 4 }, seriesIndex: 6 }).armRotation).toBe(0);
+    expect(third.arms?.map((a) => a.id)).toEqual(['4.1.0-main-half', '4.1.0-main-all', '4.1.0-main-cores', '4.1.0-main-cal', '3.5.1-memory64-half', '4.1.0-compat-half']);
+    // The offset shifts the series' starting arm; the seventh execution wraps to the first rotation.
+    expect(controlHarness('wllama-cpu-ladder', 10, undefined, { options: { deviceCoreThreads: 4 }, seriesIndex: 7 }).armRotation).toBe(0);
     expect(controlHarness('wllama-cpu-ladder', 10, undefined, { options: { deviceCoreThreads: 4 }, armOffset: 1, seriesIndex: 1 }).armRotation).toBe(1);
     // A run outside a series is its first execution.
     expect(controlHarness('wllama-cpu-ladder', 10).armRotation).toBe(0);
-    expect(controlHarness('wllama-cpu-ladder', 10).arms).toHaveLength(4);
+    expect(controlHarness('wllama-cpu-ladder', 10).arms).toHaveLength(5);
+  });
+
+  it('the CPU ladder always calibrates: the marker records the calibration, the candidates come from this browser and the core count', () => {
+    const ladder = controlHarness('wllama-cpu-ladder', 10);
+    expect(ladder.threadCalibration).toEqual(THREAD_CALIBRATION);
+    expect(ladder.arms!.at(-1)).toEqual({ id: '4.1.0-main-cal', wllamaVersion: '4.1.0', wllamaBuild: 'main', threadRule: 'calibrated', threadCandidates: [3, 4, 5, 6, 8, 10] });
+    expect(controlHarness('wllama-cpu-ladder', 22, undefined, { options: { deviceCoreThreads: 6 } }).arms!.at(-1)!.threadCandidates).toEqual([6, 8, 11, 14, 17, 22]);
+    expect(controlHarness('wllama-cpu-ladder', 10, undefined, { options: { deviceCoreThreads: 7 } }).arms!.at(-1)!.threadCandidates).toEqual([3, 4, 5, 6, 7, 8, 10]);
+    expect(controlHarness('wllama-webgpu-idle', 10)).not.toHaveProperty('threadCalibration');
+  });
+
+  it('the WebGPU idle kind records queueProbe off when the query asks for it', () => {
+    const request = parseArmRequest('?control=wllama-webgpu-idle&queueProbe=off', 'wllama-webgpu-idle');
+    expect(request.status).toBe('ok');
+    const off = controlHarness('wllama-webgpu-idle', 8, undefined, request.status === 'ok' ? { options: request.options } : undefined);
+    expect(off).toEqual(createHarnessControl('wllama-webgpu-idle', { hardwareConcurrency: 8, queueProbe: 'off' }));
+    expect(controlHarness('wllama-webgpu-idle', 8)).not.toHaveProperty('queueProbe');
   });
 
   it('the half rule keeps at least two threads', () => {
@@ -160,8 +214,48 @@ describe('planArmCells()', () => {
   it('a lane this device cannot run is planned with its reason, so the run records it as skipped', () => {
     const control = controlHarness('wllama-cpu-ladder', 8);
     const cells = planArmCells(control, lanesOf('quick', { wllama: 'no WebAssembly' }), 'quick', false);
-    expect(cells).toHaveLength(4);
+    // Five arms, each with its generation workload and the fidelity workload.
+    expect(cells).toHaveLength(10);
     expect(cells.every((c) => c.skipReason === 'runtime unavailable: no WebAssembly')).toBe(true);
+  });
+
+  it('always runs the fidelity workload once per arm on the CPU ladder, whatever the quality switch', () => {
+    const control = controlHarness('wllama-cpu-ladder', 10, undefined, { options: {}, seriesIndex: 1 });
+    const cells = planArmCells(control, lanesOf('quick'), 'quick', false);
+    expect(cells.map(plannedCellId)).toEqual(
+      control.arms!.flatMap((a) => [`wllama/smollm2-135m/chat-pp128-tg128@${a.id}`, `wllama/smollm2-135m/quality-mmlu-25@${a.id}`]),
+    );
+    expect(planArmCells(control, lanesOf('quick'), 'quick', true)).toEqual(cells);
+    expect(QUALITY_WORKLOADS[0]).toMatchObject({ id: 'quality-mmlu-25', items: 25 });
+  });
+
+  it('ortModel: the one secondary model replaces the suite models under every arm, at any tier, with the lane availability', () => {
+    for (const id of ['smollm2-135m', 'llama-3.2-1b'] as const) {
+      const control = controlHarness('ort-wasm-binaries', 8, undefined, { options: { ortWasmBase: 'http://127.0.0.1:8123/', ortArms: ['U', 'P'], ortModel: id } });
+      expect(control.ortModel).toBe(id);
+      for (const tier of ['quick', 'standard'] as const) {
+        const cells = planArmCells(control, lanesOf('standard'), tier, false);
+        const workloads = [...(tier === 'quick' ? [LLM_WORKLOADS[0]] : LLM_WORKLOADS).map((w) => w.id), 'quality-mmlu-25'];
+        expect(cells.map(plannedCellId)).toEqual(control.arms!.flatMap((a) => workloads.map((w) => `transformers-wasm/${id}/${w}@${a.id}`)));
+        expect(cells.every((c) => c.model === ORT_SECONDARY_MODEL_REFS[id] && c.skipReason === undefined)).toBe(true);
+      }
+      const unavailable = planArmCells(control, lanesOf('standard', { 'transformers-wasm': 'no WebAssembly' }), 'standard', false);
+      expect(unavailable.every((c) => c.skipReason === 'runtime unavailable: no WebAssembly')).toBe(true);
+    }
+  });
+
+  it('the secondary models are the onnx-community q4 builds, never on the WASM lane of a suite or the paired catalog', () => {
+    for (const [id, ref] of Object.entries(ORT_SECONDARY_MODEL_REFS)) {
+      expect(ref).toMatchObject({ benchModelId: id, runtimeId: 'transformers-wasm', providerModelId: ORT_WASM_SECONDARY_MODELS[id], task: 'llm', quantization: 'q4' });
+      // Llama 3.2 1B ONNX is a paired model of the WebGPU lane; neither build is one of the WASM lane.
+      expect(BENCH_MODELS.some((m) => m.runtimeId === 'transformers-wasm' && m.providerModelId === ref.providerModelId)).toBe(false);
+      expect(BENCH_MODELS.some((m) => m.runtimeId === 'transformers-wasm' && m.benchModelId === id)).toBe(false);
+    }
+    expect(Object.keys(ORT_SECONDARY_MODEL_REFS)).toEqual(Object.keys(ORT_WASM_SECONDARY_MODELS));
+    for (const suite of Object.keys(SUITE_MODELS) as Array<keyof typeof SUITE_MODELS>) {
+      const planned = lanesOf(suite).filter((l) => l.model.runtimeId === 'transformers-wasm').map((l) => l.model.providerModelId);
+      expect(planned.some((id) => Object.values(ORT_WASM_SECONDARY_MODELS).includes(id))).toBe(false);
+    }
   });
 
   it('a protocol or other control run plans no arm cells, and a cell id without an arm has no suffix', () => {
@@ -182,7 +276,10 @@ describe('createArmAdapters()', () => {
       ['wllama', '4.1.0'],
       ['wllama', '4.1.0'],
       ['wllama', '4.1.0'],
+      ['wllama', '4.1.0'],
     ]);
+    // Only the calibrated arm has the untimed step before its load.
+    expect([...adapters.entries()].filter(([, a]) => typeof a.prepareLoad === 'function').map(([id]) => id)).toEqual(['4.1.0-main-cal']);
     const ort = createArmAdapters(controlHarness('ort-wasm-binaries', 8, undefined, { options: { ortWasmBase: 'http://127.0.0.1:8123/', ortArms: ['U'] } }));
     expect([...ort.keys()]).toEqual(['stock', 'U']);
     expect([...ort.values()].every((a) => a.runtimeId === 'transformers-wasm')).toBe(true);

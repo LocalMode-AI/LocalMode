@@ -31,16 +31,39 @@ reader of results sees it is at https://localmode.ai/bench/methodology.
 
 ## Versions
 
-Protocol `localmode-bench/6` (`BENCH_PROTOCOL_VERSION`), result schema
+Protocol `localmode-bench/7` (`BENCH_PROTOCOL_VERSION`), result schema
 version 3 (`BENCH_SCHEMA_VERSION`; `ACCEPTED_SCHEMA_VERSIONS` is 2 and 3),
 plausibility rule set 2 (`PLAUSIBILITY_RULES_VERSION`). Archived runs stay
 published under their version and are never re-scored; the public leaderboard
 at localmode.ai shows the protocol versions in `LEADERBOARD_PROTOCOL_VERSIONS`
-(the current one and the previous one) in separate rows that never mix
-(`aggregateRuns()` groups by `run.protocol` and each row carries it; hosts
-choose which versions to show).
+(the current one, v7, and v5, the previous one with runs; v6 received none)
+in separate rows that never mix (`aggregateRuns()` groups by `run.protocol`
+and each row carries it; hosts choose which versions to show).
 
 ## Protocol history
+
+**v7** changes only the llama.cpp lanes (`wllama`, `wllama-webgpu`): they
+generate with the sampling settings the workloads ask for. wllama forwards a
+request body verbatim to llama.cpp's server request parser, which reads its
+own field names and ignores any other field, and the provider sent `temp`
+(with `penalty_repeat`, `penalty_last_n`, `typ_p`, `penalty_freq`,
+`penalty_present` and `samplers_sequence`). Under v1 to v6 every llama.cpp
+request therefore sampled at llama.cpp's default temperature 0.8 with a
+random seed, the workloads' temperature 0 included, so outputs differed run
+to run: repeated tinyMMLU runs of one model on one device reproduced a median
+of 3 of 25 raw outputs on these lanes under v5, against 25 of 25 on the
+Transformers.js WASM, LiteRT and WebLLM lanes. v7 runs `@localmode/wllama`
+4.0.1, which sends `temperature` (greedy at 0) and the other sampler names
+llama.cpp reads. A greedy decode changes what the lanes generate (output
+text, its length, where a stop token falls), so their timed and quality cells
+are not comparable with earlier ones; their settings are otherwise those of
+v6, and every rule tied to v6 (the wllama version record) stays in force.
+Every other lane measures as under v6. v6 received no runs, so the
+leaderboard shows v5 rows beside v7 rows; nothing is re-scored. Runs of the
+llama.cpp lanes on wllama 3.5.1 (v5 and earlier) also carry a stale text
+prefix: when a request stops at `max_tokens`, wllama 3.5.1 delivers its last
+pending text at the start of the next request's output (wllama 4.1.0 does
+not).
 
 **v6** changes the llama.cpp lanes and the Chrome AI lane. The llama.cpp lanes run wllama 4.1.0 (llama.cpp
 build `b13358-08c00f2`) instead of wllama 3.5.1 (`b9640-dd4623a`). wllama 4
@@ -454,6 +477,11 @@ The paired-arm kinds (since 0.12.0), `wllama-cpu-ladder`,
 they ran, each a `HarnessControlArm`) and `armRotation`, plus
 `hardwareConcurrency`, `modelCache: 'shared-opfs'` and, when given,
 `deviceCoreThreads` on the llama.cpp kinds, or `ortWasmBase` on
+`ort-wasm-binaries`. Since 0.13.0 three optional fields, each on its kind
+only: `threadCalibration` on `wllama-cpu-ladder` (exactly
+`THREAD_CALIBRATION`, `{ warmTokens: 8, probeTokens: 32, capFactor: 2 }`;
+it adds the calibrated arm), `queueProbe: 'off'` on `wllama-webgpu-idle`
+and `ortModel` (a key of `ORT_WASM_SECONDARY_MODELS`) on
 `ort-wasm-binaries`. `controlArms(kind, options)` gives the canonical arm
 list; `arms` must be that list rotated left by `armRotation`
 (`controlArmsError()`), and every one of these fields is refused on any other
@@ -467,6 +495,7 @@ record. The arms:
 | | `4.1.0-main-half` | wllama 4.1.0, main build | half rule |
 | | `4.1.0-main-all` | wllama 4.1.0, main build | `hardwareConcurrency` |
 | | `4.1.0-main-cores` (only with `deviceCoreThreads`) | wllama 4.1.0, main build | `deviceCoreThreads` |
+| | `4.1.0-main-cal` (only with `threadCalibration`, since 0.13.0) | wllama 4.1.0, main build | calibrated at load from `threadCandidates` |
 | `wllama-webgpu-idle` | `3.5.1-memory64-half`, `3.6.0-memory64-half`, `4.1.0-main-half` | wllama 3.5.1, 3.6.0 (the first release that hides WebGPU from its worker when `n_gpu_layers` is 0), 4.1.0 | half rule |
 | `ort-wasm-binaries` | `stock`, then one per id in `ortArms` | the ONNX Runtime binaries Transformers.js loads by default; those served at `${ortWasmBase}${id}/` | lane default |
 
@@ -707,7 +736,42 @@ as skipped (`no adapter registered for arm <id>`).
   OPFS cache keys files by URL, and every arm loads the same GGUF URL):
   `modelCache: 'shared-opfs'`, and each cell's `load.cached` records whether
   its load found the files; run a warm-up execution first so every arm
-  loads warm.
+  loads warm. Since 0.13.0 the ladder runs the tinyMMLU fidelity workload
+  (`quality-mmlu-25`: 48-token budget, `<think>` stripped, raw outputs
+  stored) once per arm, quality lane on or off, so per-item agreement
+  between arms can be computed from the stored outputs.
+- The calibrated arm (since 0.13.0), `4.1.0-main-cal`
+  (`threadRule: 'calibrated'`), has no fixed thread count. Its
+  `threadCandidates` are `threadCalibrationCandidates(hardwareConcurrency,
+  deviceCoreThreads)`: `max(2, Math.round(f * hardwareConcurrency))` for
+  f = 0.25, 0.375, 0.5, 0.625, 0.75 and 1, without repeats, plus
+  `deviceCoreThreads` when given and missing, ascending ({3, 4, 5, 6, 8, 10}
+  at 10 logical processors, {4, 6, 8, 10, 12, 16} at 16, {6, 8, 11, 14, 17,
+  22} at 22). wllama sets the thread count only at load, so before the arm's
+  timed load the host runs `calibrateThreads()` in the adapter's
+  `prepareLoad()` (untimed, under the load watchdog): per candidate in
+  order, a fresh model at that count, a request of 8 warm tokens (which also
+  loads llama.cpp), then a 32-token probe at temperature 0 on
+  `THREAD_CALIBRATION_PROMPT`, with the lane's settings (prompt cache off).
+  A probe that runs longer than twice the shortest probe completed before
+  it is stopped and marked `capped` (a pool over every logical processor can
+  decode a hundred times slower than the best count); a candidate whose
+  load or request fails records its `error`. The arm then loads at the
+  uncapped, error-free candidate with the highest probe decode rate
+  (`(tokens - 1)` over the span from the first to the last chunk; the first
+  on a tie), and every cell of the arm, warm reload included, records
+  `threadCalibration`: per candidate `threads`, `warmMs`, `probeMs`,
+  `tokens`, `tokPerS` (null below 2 tokens), `capped` and any `error`, plus
+  `chosen` and `calibrationMs` (the wall time of the whole calibration). The
+  cell's `load` span is the final load only; add `calibrationMs` for the
+  arm's full load cost. The validator (`threadCalibrationError()`, through
+  `armCellError()`) requires the record on every ok or invalid cell of the
+  arm, one probe per candidate in order, consistent times, rates and caps,
+  `chosen` the fastest uncapped candidate and `runtimeConfig.n_threads`
+  equal to it, and refuses the record on every other cell. When no
+  candidate completes its probe the arm's cells are errors. The page always
+  adds the calibrated arm to the ladder; a ladder run of 0.12.0 has neither
+  the marker field nor the arm and still validates.
 - `wllama-webgpu-idle` runs the same CPU lane on wllama 3.5.1, 3.6.0 and
   4.1.0 and records, per cell, `webgpu_page` (whether the page exposes
   `navigator.gpu`), `webgpu_adapter`, `webgpu_worker` (whether wllama's
@@ -724,7 +788,12 @@ as skipped (`no adapter registered for arm <id>`).
   `resolveMs` (a `GapStats` of the settle times). `workDoneCalls` over
   `chunks` is the WebGPU synchronizations per generated token of a lane that
   offloads nothing. On Firefox, WebGPU is behind `dom.webgpu.enabled` where
-  it is not on by default; set the pref in the profile the run uses.
+  it is not on by default; set the pref in the profile the run uses. With
+  `queueProbe=off` on the runner link (since 0.13.0; marker
+  `queueProbe: 'off'`) the arms run without the probe module, so the
+  counter cannot perturb what it measures: the cells record `webgpu_page`
+  only, no `webgpu_worker`, no `webgpu_worker_hidden` and no profile, and
+  the validator refuses those fields on such a run.
 - `ort-wasm-binaries` runs the Transformers.js WASM lane on each ONNX
   Runtime binary: before the worker's first session it sets
   `env.backends.onnx.wasm.wasmPaths` to the arm's
@@ -744,12 +813,32 @@ as skipped (`no adapter registered for arm <id>`).
   Cache API under their URL, so a binary changed under the same URL needs a
   fresh profile or a new URL. The lane needs a suite with a Transformers.js
   WASM language model (Standard or Thorough).
+- Secondary models of `ort-wasm-binaries` (since 0.13.0):
+  `ortModel=<id>` on the runner link (marker `ortModel`) runs one model of
+  `ORT_WASM_SECONDARY_MODELS` under every arm instead of the suite's model,
+  at any tier: `smollm2-135m` (`onnx-community/SmolLM2-135M-Instruct-ONNX`)
+  or `llama-3.2-1b` (`onnx-community/Llama-3.2-1B-Instruct-ONNX`), both at
+  their q4 files, which the worker loads as a text-generation pipeline
+  because they are not in the provider's language model catalog. They are
+  measured on the WASM lane inside this kind only, never on the WASM lane
+  of a suite or the paired catalog (the paired catalog runs the same Llama
+  3.2 1B build on the Transformers.js WebGPU lane). One model per execution: Llama 3.2 1B creates its ONNX Runtime
+  session only in a page whose heap has not held another model
+  (`std::bad_alloc` otherwise, the lane's known limitation), and each arm
+  already loads in a fresh worker, so a page per model keeps every arm of
+  that model on a fresh heap. Run each model as its own series. The
+  validator requires every cell of such a run to be that model, and
+  refuses a secondary model on a run without `ortModel`; the runner refuses
+  either plan before anything loads.
 - On localmode.ai:
   `/bench/run?tier=quick&quality=off&runs=5&cooldown=5&cold=off&control=wllama-cpu-ladder&coreThreads=4` and
   `/bench/run?tier=quick&quality=off&runs=3&cooldown=5&cold=off&control=wllama-webgpu-idle`; on a runner
   served from the device that serves the binaries,
   `/bench/run?tier=standard&quality=off&runs=4&cooldown=5&cold=off&control=ort-wasm-binaries&ortBase=http://127.0.0.1:8123/&ortArms=U,P,P0`
-  (a public origin fetching from the device meets the browser's local-network rules).
+  (a public origin fetching from the device meets the browser's local-network rules),
+  with `&ortModel=smollm2-135m` or `&ortModel=llama-3.2-1b` for a secondary
+  model, and `&queueProbe=off` on the WebGPU idle link to run it without
+  the counter.
   A series of `armCount` executions (or a multiple) runs every arm first
   equally often.
 
@@ -1057,7 +1146,7 @@ cell without timed iterations keeps one placeholder row):
 | `errorName`, `errorMessage`, `errorCause` | The error that ended the cell |
 | `cellStartedAt`, `cellEndedAt` | Since 0.9.3: when the cell began and ended, as ISO 8601 UTC wall-clock times rounded to the millisecond (`2026-09-25T05:36:10.630Z`). Start and end are the earliest and latest page-relative timestamp the cell records: `load.startT` and `load.endT`, the load progress samples, `load.endT + warmupMs` (a lower bound of the warmup end), `startT` and `endT` of every kept and discarded iteration, and the `at` of every failed attempt. A page time `t` maps to `createdAt - (suiteEnd - t)`, where `suiteEnd` is the `t` of the run's last `suite-end` event: the runner stamps `createdAt` right after recording that event, in the same synchronous step, so the offset between them is below a millisecond. The span never reaches past what the cell recorded, so the first cell of a model group starts at its load, and the untimed tail of a cell (the part of a failed attempt after its last record) is not covered. Both empty on a skipped cell, on a cell that records no timestamp (a quality cell that reuses the model an earlier cell loaded and has no failed attempt: the quality lanes record no timing), and on a run without a `suite-end` event. The mapping assumes `performance.now()` advanced with the wall clock through the run; a device that slept mid-run shifts the cells before the sleep later by the time asleep on browsers that pause `performance.now()` during sleep |
 | `memorySources` | Since 0.11.2: the API that produced each memory value, `<point>:<api>` joined with `\|` in protocol order (`baseline:uaSpecific\|postLoad:legacyHeap\|postRun:legacyHeap`), from the cell's `memory.sources`; empty on a cell that records none (every run before 0.11.2) |
-| `arm` | Since 0.12.0, after `memorySources`: the arm of a paired-arm control run the cell ran under (`cell.arm`); empty elsewhere. The cell's other arm fields (`wllamaVersion`, `libllamaVersion`, `wllamaBuild`, `rpc_workers`, `webgpu_*`, `ortWasmUrl`, `ortWasmSha256`) are in the run file only |
+| `arm` | Since 0.12.0, after `memorySources`: the arm of a paired-arm control run the cell ran under (`cell.arm`); empty elsewhere. The cell's other arm fields (`wllamaVersion`, `libllamaVersion`, `wllamaBuild`, `rpc_workers`, `webgpu_*`, `ortWasmUrl`, `ortWasmSha256`, and since 0.13.0 `threadCalibration`) are in the run file only; the calibrated arm's chosen count is its `n_threads` |
 
 **runs.csv**, one row per run:
 
@@ -1090,4 +1179,4 @@ cell without timed iterations keeps one placeholder row):
 | `reportedRamGB` | Since 0.9.4: `environment.userReportedHardware.ramGB`, the reported RAM bucket in GB (the top bucket "128 GB or more" is 128); empty when absent or answered "Not sure" (`null`) |
 | `reportedOtherApps` | Since 0.9.4: `environment.userReportedHardware.otherAppsRunning`, `true` or `false`; empty when absent |
 | `controlKind`, `controlRuntimeOrder` | Since 0.9.6, after `reportedOtherApps`: `harness.control.kind` (`order-reversed`, since 0.9.7 `fixed-order`, since 0.9.8 `wasm-default`, since 0.9.9 `wasm-q8` and `wasm-threads`) and the runtime order the control run used, joined by `>`; empty on a protocol run. `leaderboard.csv` never includes a control run |
-| `controlArms`, `controlArmRotation` | Since 0.12.0, after `controlRuntimeOrder`: on a paired-arm control run, the arm ids in the order they ran, joined by `>`, and `harness.control.armRotation`; empty elsewhere |
+| `controlArms`, `controlArmRotation` | Since 0.12.0, after `controlRuntimeOrder`: on a paired-arm control run, the arm ids in the order they ran, joined by `>`, and `harness.control.armRotation`; empty elsewhere. The marker's other fields (`deviceCoreThreads`, `ortWasmBase`, and since 0.13.0 `threadCalibration`, `queueProbe`, `ortModel`) are in the run file only |

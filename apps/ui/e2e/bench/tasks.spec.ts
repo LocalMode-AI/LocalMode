@@ -285,7 +285,7 @@ async function expectValidRun(run: BenchRunResult, phase: string) {
   expect(run.harness.control!.kind).toBe('chrome-ai-tasks');
   expect(tasks.protocol).toBe(TASKS_PROTOCOL_VERSION);
   expect(tasks.phase).toBe(phase);
-  expect(run.protocol).toBe('localmode-bench/6');
+  expect(run.protocol).toBe('localmode-bench/7');
   expect(run.fingerprint).not.toBeNull();
   expect(run.environment.pageOrigin).toBe(PAGE_ORIGIN);
   // The page sees the browser's own identity (no user-agent override on the context).

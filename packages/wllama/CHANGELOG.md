@@ -1,5 +1,11 @@
 # @localmode/wllama
 
+## 4.0.1
+
+### Patch Changes
+
+- fix: `temperature`, `topP` and the sampling options of `providerOptions.wllama` reach llama.cpp under the field names its server request parser reads. wllama forwards the request body verbatim to that parser, which ignores unknown fields, and the provider sent `temp`, `penalty_repeat`, `penalty_last_n`, `typ_p`, `penalty_freq`, `penalty_present` and `samplers_sequence`: every request since the move to `@wllama/wllama` 3 sampled at llama.cpp's default temperature 0.8 with a random seed whatever `temperature` asked for, and those options had no effect. The request now carries `temperature`, `repeat_penalty`, `repeat_last_n`, `typical_p`, `frequency_penalty`, `presence_penalty` and `samplers`; the documented option names are unchanged, so `temperature: 0` is greedy and repeatable again.
+
 ## 4.0.0
 
 ### Major Changes

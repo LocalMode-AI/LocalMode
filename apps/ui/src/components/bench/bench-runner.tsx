@@ -48,6 +48,7 @@ import {
   controlHarness,
   effectiveControlKind,
   mayUpload,
+  ORT_SECONDARY_MODEL_REFS,
   parseArmRequest,
   parseControlRequest,
   planArmCells,
@@ -1438,8 +1439,14 @@ export function BenchRunner() {
               : undefined,
           )
         : undefined;
-      // A paired-arm run plans one lane under every arm; every other run plans the suite.
-      const cells = control?.arms ? planArmCells(control, lanes, suite, includeQuality) : buildCells();
+      // A paired-arm run plans one lane under every arm; every other run plans the suite. An
+      // ort-wasm-binaries run with ortModel plans that secondary model at the WASM lane's availability.
+      const wasmLane = availability?.lanes['transformers-wasm'];
+      const armLanes =
+        control?.ortModel !== undefined && ORT_SECONDARY_MODEL_REFS[control.ortModel]
+          ? [{ model: ORT_SECONDARY_MODEL_REFS[control.ortModel], available: wasmLane?.ok ?? false, ...(wasmLane?.reason !== undefined ? { reason: wasmLane.reason } : {}) }]
+          : lanes;
+      const cells = control?.arms ? planArmCells(control, armLanes, suite, includeQuality) : buildCells();
       if (control?.arms && cells.length === 0) {
         throw new Error(`The ${control.kind} control run needs a suite with a ${control.armLane} language model; pick another tier.`);
       }

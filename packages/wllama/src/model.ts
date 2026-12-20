@@ -354,28 +354,35 @@ export class WllamaLanguageModel implements LanguageModel {
     return this.loadPromise;
   }
 
-  /** @internal */
+  /**
+   * @internal Sampling fields of a completion request, under the names
+   * llama.cpp's server request parser reads. wllama forwards the request body
+   * verbatim to that parser, which ignores any other field and falls back to
+   * its defaults (temperature 0.8, a random seed), so the documented option
+   * names `penalty_freq`, `penalty_present`, `typ_p` and `samplers_sequence`
+   * are translated here.
+   */
   private buildSamplingParams(
     temperature: number,
     topP: number,
     wllamaOpts: Record<string, unknown>
   ): Record<string, unknown> {
-    const params: Record<string, unknown> = { temp: temperature, top_p: topP };
+    const params: Record<string, unknown> = { temperature, top_p: topP };
     if (wllamaOpts.top_k != null) params.top_k = wllamaOpts.top_k;
-    if (wllamaOpts.repeat_penalty != null) params.penalty_repeat = wllamaOpts.repeat_penalty;
-    if (wllamaOpts.repeat_last_n != null) params.penalty_last_n = wllamaOpts.repeat_last_n;
+    if (wllamaOpts.repeat_penalty != null) params.repeat_penalty = wllamaOpts.repeat_penalty;
+    if (wllamaOpts.repeat_last_n != null) params.repeat_last_n = wllamaOpts.repeat_last_n;
     if (wllamaOpts.mirostat != null) params.mirostat = wllamaOpts.mirostat;
     if (wllamaOpts.mirostat_tau != null) params.mirostat_tau = wllamaOpts.mirostat_tau;
     if (wllamaOpts.mirostat_eta != null) params.mirostat_eta = wllamaOpts.mirostat_eta;
     if (wllamaOpts.min_p != null) params.min_p = wllamaOpts.min_p;
     if (wllamaOpts.seed != null) params.seed = wllamaOpts.seed;
-    if (wllamaOpts.penalty_freq != null) params.penalty_freq = wllamaOpts.penalty_freq;
-    if (wllamaOpts.penalty_present != null) params.penalty_present = wllamaOpts.penalty_present;
-    if (wllamaOpts.typ_p != null) params.typ_p = wllamaOpts.typ_p;
+    if (wllamaOpts.penalty_freq != null) params.frequency_penalty = wllamaOpts.penalty_freq;
+    if (wllamaOpts.penalty_present != null) params.presence_penalty = wllamaOpts.penalty_present;
+    if (wllamaOpts.typ_p != null) params.typical_p = wllamaOpts.typ_p;
     if (wllamaOpts.dynatemp_range != null) params.dynatemp_range = wllamaOpts.dynatemp_range;
     if (wllamaOpts.dynatemp_exponent != null) params.dynatemp_exponent = wllamaOpts.dynatemp_exponent;
     if (wllamaOpts.logit_bias != null) params.logit_bias = normalizeLogitBias(wllamaOpts.logit_bias);
-    if (wllamaOpts.samplers_sequence != null) params.samplers_sequence = wllamaOpts.samplers_sequence;
+    if (wllamaOpts.samplers_sequence != null) params.samplers = wllamaOpts.samplers_sequence;
     if (wllamaOpts.n_probs != null) params.n_probs = wllamaOpts.n_probs;
     if (wllamaOpts.grammar != null) params.grammar = wllamaOpts.grammar;
     return params;

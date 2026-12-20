@@ -20,6 +20,7 @@ import type {
   LoadRecord,
   MemorySample,
   QualityWorkloadSpec,
+  ThreadCalibrationRecord,
 } from './types.js';
 import { BENCH_PROTOCOL_VERSION, BENCH_SCHEMA_VERSION } from './types.js';
 import type {
@@ -39,6 +40,7 @@ import {
   controlRuntimeVersionsError,
   CONTROL_KINDS,
   MIN_GENERATED_CHARS,
+  ORT_WASM_SECONDARY_MODELS,
   orderCells,
   RUNTIME_EXECUTION_ORDER,
   type RunPolicy,
@@ -264,7 +266,8 @@ function resolveRuntimeOrder(harness: HarnessInfo): readonly BenchRuntimeId[] {
 /**
  * The problem with the planned cells' arms, or undefined: on a paired-arm
  * control run every cell must run the kind's lane under one of the marker's
- * arms; on every other run no cell names an arm.
+ * arms (on `ort-wasm-binaries`, the `ortModel` secondary model exactly when
+ * the marker names one); on every other run no cell names an arm.
  */
 function plannedArmError(cells: readonly PlannedCell[], control: HarnessInfo['control']): string | undefined {
   const lane = control ? CONTROL_ARM_LANES[control.kind] : undefined;
@@ -278,6 +281,18 @@ function plannedArmError(cells: readonly PlannedCell[], control: HarnessInfo['co
     if (cell.model.runtimeId !== lane) return `a ${control!.kind} control run runs the ${lane} lane only; a planned cell is on ${cell.model.runtimeId}`;
     if (cell.arm === undefined) return `every planned cell of a ${control!.kind} control run names its arm`;
     if (!ids.has(cell.arm)) return `planned arm ${JSON.stringify(cell.arm)} is not one of harness.control.arms`;
+  }
+  if (control!.kind === 'ort-wasm-binaries') {
+    const secondary = control!.ortModel !== undefined ? ORT_WASM_SECONDARY_MODELS[control!.ortModel] : undefined;
+    const secondaries = Object.values(ORT_WASM_SECONDARY_MODELS);
+    for (const cell of cells) {
+      const id = cell.model.providerModelId;
+      if (secondary !== undefined ? id !== secondary : secondaries.includes(id)) {
+        return secondary !== undefined
+          ? `an ort-wasm-binaries run with ortModel ${JSON.stringify(control!.ortModel)} plans ${secondary} only; a planned cell runs ${id}`
+          : `${id} is a secondary model of ort-wasm-binaries; plan it only on a run whose harness.control.ortModel names it`;
+      }
+    }
   }
   return undefined;
 }
@@ -336,6 +351,11 @@ interface GroupContext extends RunSuiteOptions {
   baselineMemory: MemoryReading | null;
   cellIndexRef: () => number;
   totalCells: number;
+}
+
+/** A copy of a calibration record, so no two cells share one object. */
+function copyCalibration(record: ThreadCalibrationRecord): ThreadCalibrationRecord {
+  return { ...record, candidates: record.candidates.map((c) => ({ ...c })) };
 }
 
 /** Load one model, run all its workloads, dispose. Errors isolate per group. */
@@ -405,6 +425,23 @@ async function runModelGroup(group: ModelGroup, ctx: GroupContext): Promise<Benc
   for (let attempt = 1; attempt <= Math.max(1, ctx.policy.maxAttempts); attempt++) {
     try {
       throwIfAborted(ctx.abortSignal);
+      // Untimed: an adapter step that must precede the timed load (the
+      // calibrated arm's thread calibration), under the same watchdog.
+      const prepare = isEmbedding ? undefined : (adapter as LLMRuntimeAdapter).prepareLoad;
+      if (prepare) {
+        ctx.hooks?.onActivity?.({ cellId: firstCellId, phase: 'load' });
+        await withWatchdog<void>(
+          (signal, kick) =>
+            prepare.call(adapter, model, {
+              abortSignal: signal,
+              onProgress: (p) => {
+                kick();
+                ctx.hooks?.onActivity?.({ cellId: firstCellId, phase: 'load', ...(typeof p.pct === 'number' ? { pct: p.pct } : {}) });
+              },
+            }),
+          { parent: ctx.abortSignal, stallMs: ctx.policy.loadStallMs, timeoutMs: ctx.policy.loadTimeoutMs, what: 'load' },
+        );
+      }
       const cached = await adapter.isModelCached(model);
       const progress: Array<{ t: number; pct: number }> = [];
       const loadStart = hrNow();
@@ -547,6 +584,8 @@ async function runModelGroup(group: ModelGroup, ctx: GroupContext): Promise<Benc
     const cell = baseCell(workload);
     cell.resolvedBackend = loaded.resolvedBackend;
     if (loaded.runtimeConfig) cell.runtimeConfig = { ...loaded.runtimeConfig };
+    const calibration = (loaded as LoadedLLM).threadCalibration;
+    if (calibration) cell.threadCalibration = copyCalibration(calibration);
     if (!attachedLoad) {
       cell.load = loadRecord;
       cell.warmupMs = warmupMs;
@@ -723,6 +762,7 @@ async function runModelGroup(group: ModelGroup, ctx: GroupContext): Promise<Benc
       // report once unloaded.
       const resolvedBackend = reloaded.resolvedBackend;
       const runtimeConfig = reloaded.runtimeConfig ? { ...reloaded.runtimeConfig } : undefined;
+      const reloadCalibration = (reloaded as LoadedLLM).threadCalibration;
       await safeDispose(reloaded);
       const warmCell: BenchCellResult = {
         cellId: `${model.runtimeId}/${model.benchModelId}/warm-reload${armSuffix}`,
@@ -734,6 +774,7 @@ async function runModelGroup(group: ModelGroup, ctx: GroupContext): Promise<Benc
         workloadKind: 'llm-generate',
         resolvedBackend,
         ...(runtimeConfig ? { runtimeConfig } : {}),
+        ...(reloadCalibration ? { threadCalibration: copyCalibration(reloadCalibration) } : {}),
         load: { cached: true, startT: start, endT: end, declaredBytes: model.sizeBytes },
         iterations: [],
         status: 'ok',

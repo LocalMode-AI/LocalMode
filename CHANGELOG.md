@@ -5,6 +5,26 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.16.29] - 2026-12-19
+
+**Released:** `@localmode/wllama` 4.0.1, `@localmode/bench` 0.13.0.
+
+### Upgrade notes
+
+- **LocalMode Bench protocol `localmode-bench/7`.** The llama.cpp lanes now generate greedily at the workloads' temperature 0 (see the wllama 4.0.1 fix below), so their cells are not comparable with those of earlier protocols. Submissions must carry v7; the leaderboard shows v7 beside v5 (v6 received no runs). Nothing is re-scored.
+
+### Added
+
+- **bench 0.13.0:** protocol `localmode-bench/7`: only the llama.cpp lanes (`wllama`, `wllama-webgpu`) change, now running wllama 4.0.1 whose requests carry the sampling settings llama.cpp reads; every other lane measures as under v6 and every rule tied to v6 stays in force. `LEADERBOARD_PROTOCOL_VERSIONS` is v7 and v5; archived v5 and v6 runs still validate with `anyProtocol`. The /bench methodology page, the leaderboard note, NOTES, README and SETUP document it.
+- **bench 0.13.0:** `wllama-cpu-ladder` gains a calibrated arm, `4.1.0-main-cal`, that picks its thread count before its load: per candidate (fractions of the logical processor count from a quarter to all of them, plus the device core count when given) it loads the model, generates 8 warm tokens and a 32-token probe, stops a probe that runs past twice the shortest completed one, and then loads at the candidate with the highest probe decode rate. The calibration runs in the new optional adapter hook `prepareLoad()`, untimed and under the load watchdog, and every cell of the arm records it (`threadCalibration`: each candidate's times, tokens, rate and cap, the chosen count and `calibrationMs`); `threadCalibrationError()` validates the record. The ladder also runs the tinyMMLU fidelity workload once per arm, raw outputs stored, so per-item agreement between arms can be computed.
+- **bench 0.13.0:** `wllama-webgpu-idle` takes `queueProbe: 'off'` to run the arms without the WebGPU queue counter (the cells then record `webgpu_page` only and carry no profile), and `ort-wasm-binaries` takes `ortModel` to run one secondary model (`ORT_WASM_SECONDARY_MODELS`: SmolLM2 135M Instruct or Llama 3.2 1B Instruct, the onnx-community q4 builds) under every arm, one model per page so each starts on a fresh ONNX Runtime heap. The secondary models run on the WASM lane in this kind only, never on the WASM lane of a suite or the paired catalog. No new CSV columns; control runs are never scored.
+- **ui:** `/bench/run` always adds the calibrated arm to `control=wllama-cpu-ladder` and plans tinyMMLU per arm, accepts `queueProbe=off` on `control=wllama-webgpu-idle` and `ortModel=smollm2-135m|llama-3.2-1b` on `control=ort-wasm-binaries`; the Transformers.js WASM worker loads a secondary model as a q4 text-generation pipeline. The /bench methodology page documents the calibrated arm, the queue switch and the secondary models.
+
+### Fixed
+
+- **wllama 4.0.1:** sampling settings reach llama.cpp. The provider sent `temp` (and `penalty_repeat`, `penalty_last_n`, `typ_p`, `penalty_freq`, `penalty_present`, `samplers_sequence`), field names llama.cpp's server request parser ignores, so every wllama request since `@wllama/wllama` 3 sampled at llama.cpp's default temperature 0.8 with a random seed, `temperature: 0` included, and those options did nothing. Requests now carry `temperature`, `repeat_penalty`, `repeat_last_n`, `typical_p`, `frequency_penalty`, `presence_penalty` and `samplers`; the option names callers pass are unchanged. In LocalMode Bench this means every `wllama` and `wllama-webgpu` cell recorded so far, timed and quality alike, generated with that default sampling rather than greedily: repeated tinyMMLU runs of one model on one device reproduced a median of 3 of 25 raw outputs on those lanes (25 of 25 on the Transformers.js WASM, LiteRT and WebLLM lanes).
+- **tests:** the analysis CLI suites (`packages/bench/tests/analyze-cli.test.ts`, `tasks-analyze-cli.test.ts`) run `scripts/analyze.ts` through the root `node_modules/.bin/tsx`, which no root dependency installed, so they failed on a clean checkout; the root package now declares `tsx` (`^4.23.15`, the range apps/ui uses).
+
 ## [2.16.28] - 2026-12-18
 
 **Released:** `@localmode/core` 2.8.0, `@localmode/transformers` 4.2.1, `@localmode/chrome-ai` 2.3.1, `@localmode/wllama` 4.0.0, `@localmode/bench` 0.12.0.

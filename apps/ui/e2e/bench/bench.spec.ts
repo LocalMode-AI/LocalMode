@@ -188,7 +188,7 @@ test.describe('bench shell (zero model bytes)', () => {
     await expect(
       page.getByRole('heading', { level: 1, name: /localmode bench methodology/i }),
     ).toBeVisible();
-    await expect(page.getByText('localmode-bench/6').first()).toBeVisible();
+    await expect(page.getByText('localmode-bench/7').first()).toBeVisible();
     for (const section of ['Metric definitions', 'Run policy', 'Statistics', 'Submission integrity']) {
       await expect(page.getByRole('heading', { name: section })).toBeVisible();
     }
@@ -716,7 +716,7 @@ test.describe('bench real run (WASM lanes)', () => {
         decodeCharsPerSec?: { median: number };
       }>;
     };
-    expect(exported.protocol).toBe('localmode-bench/6');
+    expect(exported.protocol).toBe('localmode-bench/7');
     expect(exported.digest).toMatch(/^[0-9a-f]{64}$/);
     // The dataset row carries a 12-hex SHA-256 prefix of the participant id, never the id.
     expect(exported.environment.userReportedDevice).toMatch(/^prolific:[0-9a-f]{12}$/);
@@ -904,7 +904,7 @@ test.describe('bench real run (WASM lanes)', () => {
       cells: Array<{ cellId: string; status: string; memory?: { postRun?: number } }>;
     };
     expect(partial.partial).toBe(true);
-    expect(partial.protocol).toBe('localmode-bench/6');
+    expect(partial.protocol).toBe('localmode-bench/7');
     expect(partial.suite).toBe('quick');
     expect(partial.harness.version).toBe(BENCH_PACKAGE_VERSION);
     // The environment landed before the first cell, so a crash during the first
@@ -2126,7 +2126,7 @@ test.describe('control run: reversed and fixed runtime order, WASM lane at runti
 
     expect(run.harness.control).toEqual({ kind: 'fixed-order', runtimeOrder: PROTOCOL_ORDER });
     expect(run.harness.series).toBeUndefined();
-    expect(run.protocol).toBe('localmode-bench/6');
+    expect(run.protocol).toBe('localmode-bench/7');
     expect(run.digest).toMatch(/^[0-9a-f]{64}$/);
     expect(run.nonce).toBeUndefined();
     // Every quick cell is present exactly once, in the protocol runtime order (catalog order within a runtime).
@@ -2222,7 +2222,7 @@ test.describe('control run: reversed and fixed runtime order, WASM lane at runti
       runtimeOrder: PROTOCOL_ORDER,
       wasmLane: { dtype: 'q8', numThreads: cores, simd: true },
     });
-    expect(run.protocol).toBe('localmode-bench/6');
+    expect(run.protocol).toBe('localmode-bench/7');
     expect(run.digest).toMatch(/^[0-9a-f]{64}$/);
     expect(run.nonce).toBeUndefined();
     // Protocol runtime order, every cell once.
@@ -2297,7 +2297,7 @@ test.describe('control run: reversed and fixed runtime order, WASM lane at runti
       const [run] = (await Promise.all(downloads)) as Array<ExportedRun & { protocol?: string; nonce?: string; digest?: string }>;
 
       expect(run.harness.control).toEqual({ kind: spec.kind, runtimeOrder: PROTOCOL_ORDER, wasmLane: spec.wasmLane(cores) });
-      expect(run.protocol).toBe('localmode-bench/6');
+      expect(run.protocol).toBe('localmode-bench/7');
       expect(run.digest).toMatch(/^[0-9a-f]{64}$/);
       expect(run.nonce).toBeUndefined();
       const ids = run.cells.map((c) => c.cellId);
@@ -2376,7 +2376,7 @@ test.describe('control run: reversed and fixed runtime order, WASM lane at runti
     const [run] = (await Promise.all(downloads)) as Array<ExportedRun & { protocol?: string; nonce?: string; digest?: string }>;
 
     expect(run.harness.control).toEqual({ kind: 'wllama-compat', runtimeOrder: PROTOCOL_ORDER, wllamaBuild: 'compat' });
-    expect(run.protocol).toBe('localmode-bench/6');
+    expect(run.protocol).toBe('localmode-bench/7');
     expect(run.digest).toMatch(/^[0-9a-f]{64}$/);
     expect(run.nonce).toBeUndefined();
     const ranks = run.cells.map((c) => PROTOCOL_ORDER.indexOf(c.runtimeId));
@@ -2469,7 +2469,7 @@ test.describe('control run: reversed and fixed runtime order, WASM lane at runti
     for (const run of [first, second] as Array<ExportedRun & { protocol?: string; nonce?: string; digest?: string }>) {
       expect(run.harness.control).toEqual({ kind: 'order-reversed', runtimeOrder: REVERSED });
       expect(run.harness.series).toMatchObject({ count: 2 });
-      expect(run.protocol).toBe('localmode-bench/6');
+      expect(run.protocol).toBe('localmode-bench/7');
       expect(run.digest).toMatch(/^[0-9a-f]{64}$/);
       // Never uploaded, so it never fetched an upload token.
       expect(run.nonce).toBeUndefined();

@@ -24,13 +24,16 @@
  * the arms of each model in a rotated order: `wllama-cpu-ladder` (the
  * llama.cpp CPU lane on wllama 3.5.1's default build, wllama 4.1.0's
  * compatibility and main builds at the half rule, the main build on every
- * logical processor, and, given `coreThreads=<n>`, at the device's
- * performance-core or physical-core count), `wllama-webgpu-idle` (the same
- * CPU lane on wllama 3.5.1, 3.6.0 and 4.1.0, counting the worker's WebGPU
- * queue synchronizations) and `ort-wasm-binaries` (the Transformers.js WASM
- * lane on the stock ONNX Runtime binary and on each binary named by
+ * logical processor, given `coreThreads=<n>` at the device's
+ * performance-core or physical-core count, and at a thread count it
+ * calibrates before its load, with the tinyMMLU fidelity workload per arm),
+ * `wllama-webgpu-idle` (the same CPU lane on wllama 3.5.1, 3.6.0 and 4.1.0,
+ * counting the worker's WebGPU queue synchronizations unless
+ * `queueProbe=off`) and `ort-wasm-binaries` (the Transformers.js WASM lane
+ * on the stock ONNX Runtime binary and on each binary named by
  * `ortArms=<id,...>` under `ortBase=<url>/`, with the tinyMMLU fidelity
- * workload per arm); `armOffset=<n>` shifts the rotation of a series. A
+ * workload per arm, on the suite's model or, given `ortModel=<id>`, on one
+ * secondary model); `armOffset=<n>` shifts the rotation of a series. A
  * control run is opted into only by the `?control=<kind>` query
  * parameter (no other control on the page turns it on), is marked
  * `harness.control` in its run file, is never uploaded (Export JSON only),
@@ -46,6 +49,7 @@ import {
   createHarnessControl,
   isControlRun,
   LLM_WORKLOADS,
+  ORT_WASM_SECONDARY_MODELS,
   QUALITY_WORKLOADS,
   type BenchModelRef,
   type ControlArmOptions,
@@ -83,7 +87,40 @@ const BANNER_TEXT: Record<ControlKind, string> = {
 };
 
 /** The query parameters of the paired-arm kinds. */
-export const ARM_QUERY_PARAMS = ['coreThreads', 'ortBase', 'ortArms', 'armOffset'] as const;
+export const ARM_QUERY_PARAMS = ['coreThreads', 'ortBase', 'ortArms', 'armOffset', 'queueProbe', 'ortModel'] as const;
+
+/**
+ * The secondary models of `ort-wasm-binaries` (`ortModel=<id>`), as the
+ * Transformers.js WASM lane runs them: q4, at the q4 weights plus the config
+ * and tokenizer files the Hub serves. They are planned only by
+ * `planArmCells` on a run whose marker names them, never on the WASM lane of
+ * a suite or the paired catalog (the catalog pairs the Llama 3.2 1B build on
+ * the WebGPU lane only).
+ */
+export const ORT_SECONDARY_MODEL_REFS: Readonly<Record<string, BenchModelRef>> = Object.freeze({
+  'smollm2-135m': {
+    benchModelId: 'smollm2-135m',
+    runtimeId: 'transformers-wasm',
+    providerModelId: ORT_WASM_SECONDARY_MODELS['smollm2-135m'],
+    displayName: 'SmolLM2 135M Instruct (ONNX, WASM)',
+    task: 'llm',
+    parameterCount: '135M',
+    quantization: 'q4',
+    sizeBytes: 184_108_683,
+    contextLength: 8192,
+  },
+  'llama-3.2-1b': {
+    benchModelId: 'llama-3.2-1b',
+    runtimeId: 'transformers-wasm',
+    providerModelId: ORT_WASM_SECONDARY_MODELS['llama-3.2-1b'],
+    displayName: 'Llama 3.2 1B Instruct (ONNX, WASM)',
+    task: 'llm',
+    parameterCount: '1B',
+    quantization: 'q4',
+    sizeBytes: 1_704_452_405,
+    contextLength: 8192,
+  },
+});
 
 /** What the arm parameters of a query ask for. */
 export type ArmRequest =
@@ -107,6 +144,12 @@ function intParam(value: string | null): number | undefined {
  *   binaries from (`<ortBase><id>/`), and the arm ids.
  * - `armOffset=<n>` (every paired-arm kind, optional): the rotation of the
  *   series' first execution.
+ * - `queueProbe=off` (`wllama-webgpu-idle` only, optional): run the arms
+ *   without the WebGPU queue counter; recorded as `queueProbe: 'off'`.
+ * - `ortModel=<id>` (`ort-wasm-binaries` only, optional): run one secondary
+ *   model (a key of `ORT_WASM_SECONDARY_MODELS`) under every arm instead of
+ *   the suite's model; one model per page, so its ONNX Runtime heaps start
+ *   fresh.
  *
  * A parameter on a kind it does not belong to is refused, so it never
  * quietly changes nothing. The values themselves are checked by
@@ -126,16 +169,21 @@ export function parseArmRequest(search: string, kind: ControlKind | null): ArmRe
     kind === 'wllama-cpu-ladder'
       ? ['coreThreads', 'armOffset']
       : kind === 'wllama-webgpu-idle'
-        ? ['armOffset']
+        ? ['armOffset', 'queueProbe']
         : kind === 'ort-wasm-binaries'
-          ? ['ortBase', 'ortArms', 'armOffset']
+          ? ['ortBase', 'ortArms', 'armOffset', 'ortModel']
           : [];
   const stray = given.find((p) => !allowed.includes(p));
   if (stray) {
-    return {
-      status: 'refused',
-      message: `The ${stray} parameter belongs to ${stray === 'coreThreads' ? 'control=wllama-cpu-ladder' : stray === 'armOffset' ? 'a paired-arm control run' : 'control=ort-wasm-binaries'}, not to ${kind ? `control=${kind}` : 'a protocol run'}. Remove it.`,
-    };
+    const owner =
+      stray === 'coreThreads'
+        ? 'control=wllama-cpu-ladder'
+        : stray === 'queueProbe'
+          ? 'control=wllama-webgpu-idle'
+          : stray === 'armOffset'
+            ? 'a paired-arm control run'
+            : 'control=ort-wasm-binaries';
+    return { status: 'refused', message: `The ${stray} parameter belongs to ${owner}, not to ${kind ? `control=${kind}` : 'a protocol run'}. Remove it.` };
   }
   const armOffset = params.has('armOffset') ? intParam(params.get('armOffset')) : 0;
   if (armOffset === undefined) return { status: 'refused', message: 'armOffset must be a non-negative integer.' };
@@ -156,6 +204,17 @@ export function parseArmRequest(search: string, kind: ControlKind | null): ArmRe
     }
     options.ortWasmBase = base;
     options.ortArms = ids;
+    if (params.has('ortModel')) {
+      const id = params.get('ortModel')?.trim() ?? '';
+      if (!Object.hasOwn(ORT_WASM_SECONDARY_MODELS, id)) {
+        return { status: 'refused', message: `ortModel must be one of ${Object.keys(ORT_WASM_SECONDARY_MODELS).join(', ')}.` };
+      }
+      options.ortModel = id;
+    }
+  }
+  if (params.has('queueProbe')) {
+    if (params.get('queueProbe')?.trim() !== 'off') return { status: 'refused', message: 'queueProbe takes the value off only (leave it out to run the queue counter).' };
+    options.queueProbe = 'off';
   }
   return { status: 'ok', options, armOffset };
 }
@@ -266,6 +325,8 @@ export function controlHarness(
     const options: ControlArmOptions = {
       ...(arms?.options ?? {}),
       ...(kind === 'ort-wasm-binaries' ? {} : { hardwareConcurrency: wasmDefaultThreads(hardwareConcurrency) }),
+      // The ladder always has its calibrated arm.
+      ...(kind === 'wllama-cpu-ladder' ? { threadCalibration: true } : {}),
     };
     const armCount = controlArms(kind, options).length;
     return createHarnessControl(kind, { ...options, armRotation: controlArmRotation(arms?.seriesIndex, armCount, arms?.armOffset ?? 0) });
@@ -314,10 +375,12 @@ export interface PlannedLane {
  * lane in the suite, under every arm, in the order the runner executes them
  * (models in suite order; within a model, the arms in `control.arms` order;
  * within an arm, the suite's generation workloads, then the tinyMMLU fidelity
- * workload when the quality lane is on, and always on `ort-wasm-binaries`,
- * whose arms compare their raw outputs item by item). A lane this device
- * cannot run is planned with its reason and recorded as skipped. Other lanes
- * are not planned: the run compares the arms of one lane.
+ * workload when the quality lane is on, and always on `ort-wasm-binaries`
+ * and `wllama-cpu-ladder`, whose arms compare their raw outputs item by
+ * item). With `ortModel` the one secondary model replaces the suite's
+ * models, at the lane's availability. A lane this device cannot run is
+ * planned with its reason and recorded as skipped. Other lanes are not
+ * planned: the run compares the arms of one lane.
  *
  * @param control - The run's paired-arm control record.
  * @param lanes - The suite's lanes with their availability.
@@ -329,9 +392,20 @@ export function planArmCells(control: HarnessControl, lanes: readonly PlannedLan
   const lane = CONTROL_ARM_LANES[control.kind];
   if (lane === undefined || !control.arms) return [];
   const workloads: PlannedCell['workload'][] = suite === 'quick' ? [LLM_WORKLOADS[0]] : [...LLM_WORKLOADS];
-  if (includeQuality || control.kind === 'ort-wasm-binaries') workloads.push(QUALITY_WORKLOADS[0]);
+  if (includeQuality || control.kind === 'ort-wasm-binaries' || control.kind === 'wllama-cpu-ladder') workloads.push(QUALITY_WORKLOADS[0]);
+  const secondary = control.ortModel !== undefined ? ORT_SECONDARY_MODEL_REFS[control.ortModel] : undefined;
+  let planned: readonly PlannedLane[] = lanes;
+  if (control.ortModel !== undefined) {
+    if (!secondary) return [];
+    const laneOf = lanes.find((l) => l.model.runtimeId === lane && l.model.task === 'llm');
+    planned = [
+      laneOf
+        ? { model: secondary, available: laneOf.available, ...(laneOf.reason !== undefined ? { reason: laneOf.reason } : {}) }
+        : { model: secondary, available: false, reason: `the suite has no ${lane} lane` },
+    ];
+  }
   const cells: PlannedCell[] = [];
-  for (const { model, available, reason } of lanes) {
+  for (const { model, available, reason } of planned) {
     if (model.runtimeId !== lane || model.task !== 'llm') continue;
     for (const arm of control.arms) {
       for (const workload of workloads) {

@@ -124,7 +124,7 @@ describe('validateRunShape() on a chrome-ai-tasks run', () => {
   });
 
   it('keeps: protocol, schema, series bounds', () => {
-    expect(shapeOf(makeTaskRun({ protocol: 'localmode-bench/4' as never }))).toContain('protocol must be "localmode-bench/6"');
+    expect(shapeOf(makeTaskRun({ protocol: 'localmode-bench/4' as never }))).toContain('protocol must be "localmode-bench/7"');
     expect(shapeOf(makeTaskRun({ schemaVersion: 1 as never }))[0]).toMatch(/schemaVersion/);
     const run = makeTaskRun();
     run.harness.series = { id: 'block', index: 3, count: 2 };

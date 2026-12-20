@@ -52,12 +52,13 @@ under `quarantine/` instead of `runs/`.
 
 ## Protocol
 
-The current protocol is `localmode-bench/6` (`BENCH_PROTOCOL_VERSION`),
+The current protocol is `localmode-bench/7` (`BENCH_PROTOCOL_VERSION`),
 result schema 3, plausibility rule set 2. Any change to a prompt, budget,
 policy number or integrity rule bumps the protocol version; archived runs
 stay published under the version they were measured with and are never
 re-scored. The leaderboard shows the versions in
-`LEADERBOARD_PROTOCOL_VERSIONS` (v6 and v5) in separate rows that never mix.
+`LEADERBOARD_PROTOCOL_VERSIONS` (v7 and v5; v6 received no runs) in separate
+rows that never mix.
 
 Metric definitions (TTFT, decode rate, prefill, stream coherence, the
 end-to-end rate), run policy, validity gates and statistics are on the
@@ -134,9 +135,12 @@ The paired-arm kinds run one lane under several arms within one execution,
 in an order rotated per execution of a series (`controlArms()`,
 `controlArmRotation()`; the host passes one adapter per arm as
 `armAdapters`, and each cell id ends in `@<arm>`): a ladder of wllama
-releases, builds and thread counts on the llama.cpp CPU lane; wllama 3.5.1,
-3.6.0 and 4.1.0 on that lane with WebGPU queue counts; and swapped ONNX
-Runtime binaries on the Transformers.js WASM lane. See
+releases, builds and thread counts on the llama.cpp CPU lane, including an
+arm that calibrates its thread count before its load (`calibrateThreads()`,
+since 0.13.0); wllama 3.5.1, 3.6.0 and 4.1.0 on that lane with WebGPU queue
+counts (or without the counter, `queueProbe: 'off'`); and swapped ONNX
+Runtime binaries on the Transformers.js WASM lane, on the suite's model or
+one secondary model (`ortModel`). See
 [NOTES.md](./NOTES.md#paired-arm-kinds).
 
 `chrome-ai-tasks` is not a suite run: `runTaskSession()` runs one task

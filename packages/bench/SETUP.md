@@ -80,8 +80,9 @@ stamping `scrubbedAt` when a pre-schema-3 page's payload had to be cleaned.
    `protocol`).
 
 The leaderboard aggregates index entries whose `protocol` is one of
-`LEADERBOARD_PROTOCOL_VERSIONS` (the current `localmode-bench/6` and the
-previous `localmode-bench/5`), in separate rows that never mix; entries
+`LEADERBOARD_PROTOCOL_VERSIONS` (the current `localmode-bench/7` and
+`localmode-bench/5`, the previous version with runs; `localmode-bench/6`
+received none), in separate rows that never mix; entries
 without the field predate v2 and are excluded. After a protocol bump the
 previous version's rows therefore stay on the leaderboard beside the new
 version's as those runs arrive. Archived runs stay in `runs/` as-is and are

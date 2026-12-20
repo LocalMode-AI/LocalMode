@@ -177,7 +177,7 @@ describe('createHarnessControl() on the paired-arm kinds', () => {
       const options = kind === 'wasm-default' || kind === 'wasm-threads' ? { numThreads: 4 } : kind === 'current-releases' ? undefined : {};
       if (kind === 'current-releases') continue;
       const control = createHarnessControl(kind, options);
-      for (const key of ['armLane', 'arms', 'armRotation', 'hardwareConcurrency', 'deviceCoreThreads', 'modelCache', 'ortWasmBase']) {
+      for (const key of ['armLane', 'arms', 'armRotation', 'hardwareConcurrency', 'deviceCoreThreads', 'modelCache', 'ortWasmBase', 'threadCalibration', 'queueProbe', 'ortModel']) {
         expect(control).not.toHaveProperty(key);
       }
     }

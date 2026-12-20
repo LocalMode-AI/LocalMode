@@ -50,8 +50,13 @@ async function loadModules(runtime: RuntimeSet | undefined) {
  * an embedding model) and ONNX Runtime's own WASM thread count.
  */
 export interface WorkerLaneSettings {
-  /** Load the model's `q8` files (Transformers.js's default on the WASM device). */
-  dtype?: 'q8';
+  /**
+   * Load the model's `q8` files (Transformers.js's default on the WASM
+   * device), or, for a language model outside the provider's catalog (a
+   * secondary model of `ort-wasm-binaries`), its `q4` files through an
+   * explicit text-generation pipeline.
+   */
+  dtype?: 'q8' | 'q4';
   /** ONNX Runtime WASM thread count (`env.backends.onnx.wasm.numThreads`), set before the worker's first session. */
   numThreads?: number;
   /** Load the `current-releases` bundle instead of the pinned provider and Transformers.js. */

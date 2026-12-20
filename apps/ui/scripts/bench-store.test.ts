@@ -22,7 +22,7 @@ import { makeRun } from '../../../packages/bench/tests/helpers';
 function entry(overrides: Partial<RunIndexEntry> & { runId: string }): RunIndexEntry {
   return {
     createdAt: '2026-07-16T00:00:00.000Z',
-    protocol: 'localmode-bench/6',
+    protocol: 'localmode-bench/7',
     suite: 'quick',
     deviceClass: 'macos/apple-metal-3',
     browser: 'Chrome',
@@ -114,13 +114,15 @@ describe('aggregateIndex() with errata', () => {
 describe('aggregateIndex()', () => {
   it('shows the current and the previous protocol side by side, never mixed, and nothing older', () => {
     const rows = aggregateIndex([
+      entry({ runId: 'a7', protocol: 'localmode-bench/7' }),
+      entry({ runId: 'b7', protocol: 'localmode-bench/7' }),
       entry({ runId: 'a6', protocol: 'localmode-bench/6' }),
-      entry({ runId: 'b6', protocol: 'localmode-bench/6' }),
       entry({ runId: 'a5', protocol: 'localmode-bench/5' }),
       entry({ runId: 'a4', protocol: 'localmode-bench/4' }),
     ]);
+    // v6 is not on the leaderboard: v7 changed its llama.cpp lanes, and v5 is the previous version with runs.
     expect(rows.map((r) => [r.protocol, r.submissions])).toEqual([
-      ['localmode-bench/6', 2],
+      ['localmode-bench/7', 2],
       ['localmode-bench/5', 1],
     ]);
   });
@@ -175,7 +177,7 @@ describe('aggregateIndex()', () => {
       entry({ runId: 'previous', protocol: 'localmode-bench/5' }),
     ]);
     expect(rows.map((r) => [r.protocol, r.submissions])).toEqual([
-      ['localmode-bench/6', 1],
+      ['localmode-bench/7', 1],
       ['localmode-bench/5', 1],
     ]);
   });
@@ -201,7 +203,7 @@ describe('toIndexEntry() → aggregateIndex() (protocol v2 fields)', () => {
       sizeBytes: 614_236_160,
     };
     return {
-      protocol: 'localmode-bench/6',
+      protocol: 'localmode-bench/7',
       schemaVersion: 3,
       runId: 'run-v2-0001',
       createdAt: '2026-09-19T00:00:00.000Z',
@@ -255,7 +257,7 @@ describe('toIndexEntry() → aggregateIndex() (protocol v2 fields)', () => {
   it('carries protocol, end-to-end rate, stream flag, and parse rate into the index and the leaderboard row', () => {
     const run = v2Run();
     const entry = toIndexEntry(run, summarizeRun(run), false, 'runs/2026/09/run-v2-0001.json');
-    expect(entry.protocol).toBe('localmode-bench/6');
+    expect(entry.protocol).toBe('localmode-bench/7');
     const chat = entry.cells.find((c) => c.workloadId === 'chat-pp128-tg128')!;
     expect(chat.streamIncremental).toBe(false);
     expect(chat.ttftMs).toBeUndefined();

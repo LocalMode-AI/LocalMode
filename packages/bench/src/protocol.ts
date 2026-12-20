@@ -23,6 +23,7 @@ import type {
   WllamaBuild,
 } from './types.js';
 import { controlTasksError, taskRuntimeOrder } from './tasks/protocol.js';
+import { THREAD_CALIBRATION, THREAD_CALIBRATION_ARM, threadCalibrationCandidates, threadCalibrationError } from './calibration.js';
 
 /**
  * ~128-token prompt (509 characters). Original text, public domain.
@@ -231,7 +232,7 @@ export const WLLAMA_BUILDS: readonly WllamaBuild[] = ['compat', 'main', 'memory6
  * The first protocol whose llama.cpp lanes run wllama 4 (`main` build) and
  * record `runtimeConfig.wllamaVersion` and `runtimeConfig.libllamaVersion`
  * beside `wllamaBuild`. Every earlier protocol ran wllama 3.5.1, whose default
- * build was `memory64`.
+ * build was `memory64`. The rule holds for every later protocol.
  */
 export const WLLAMA_VERSION_RECORD_PROTOCOL = 6;
 
@@ -402,7 +403,37 @@ export interface CreateHarnessControlOptions {
    * `.`, `_` and `-`, at most 32 characters, never `stock`).
    */
   ortArms?: string[];
+  /**
+   * `wllama-cpu-ladder` only (since bench 0.13.0): add the calibrated arm
+   * `4.1.0-main-cal`, which picks its thread count at load
+   * (`calibrateThreads`), and record `THREAD_CALIBRATION` on the marker.
+   */
+  threadCalibration?: boolean;
+  /**
+   * `wllama-webgpu-idle` only, optional (since bench 0.13.0): `off` runs the
+   * arms without the WebGPU queue counter (see `HarnessControl.queueProbe`).
+   */
+  queueProbe?: 'off';
+  /**
+   * `ort-wasm-binaries` only, optional (since bench 0.13.0): the secondary
+   * model the execution runs, a key of `ORT_WASM_SECONDARY_MODELS`.
+   */
+  ortModel?: string;
 }
+
+/**
+ * The secondary models of `ort-wasm-binaries` (since bench 0.13.0), bench
+ * model id to the Transformers.js model it loads at q4: language models the
+ * Transformers.js WASM lane runs with the stock binary, measured inside this
+ * kind only (one per execution, `ortModel=<id>`) and never on the WASM lane
+ * of a suite or the paired catalog (the catalog pairs the Llama 3.2 1B build
+ * on the WebGPU lane only). Llama 3.2 1B loads only in a page whose ONNX Runtime
+ * heap has not held another model, which is why each execution runs one.
+ */
+export const ORT_WASM_SECONDARY_MODELS: Readonly<Record<string, string>> = Object.freeze({
+  'smollm2-135m': 'onnx-community/SmolLM2-135M-Instruct-ONNX',
+  'llama-3.2-1b': 'onnx-community/Llama-3.2-1B-Instruct-ONNX',
+});
 
 /**
  * The lane each paired-arm control kind runs (since bench 0.12.0); every
@@ -430,7 +461,10 @@ const ARM_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9._-]{0,31}$/;
 const SHA256_PATTERN = /^[0-9a-f]{64}$/;
 
 /** Options for `controlArms`: the subset of `CreateHarnessControlOptions` that shapes the arms. */
-export type ControlArmOptions = Pick<CreateHarnessControlOptions, 'hardwareConcurrency' | 'deviceCoreThreads' | 'ortWasmBase' | 'ortArms'>;
+export type ControlArmOptions = Pick<
+  CreateHarnessControlOptions,
+  'hardwareConcurrency' | 'deviceCoreThreads' | 'ortWasmBase' | 'ortArms' | 'threadCalibration' | 'queueProbe' | 'ortModel'
+>;
 
 /** `max(2, ceil(logical / 2))`: the llama.cpp lanes' thread count. */
 function halfRule(logical: number): number {
@@ -450,8 +484,10 @@ function wllamaArm(version: string, build: 'memory64' | 'compat' | 'main', rule:
  * the order rotation 0 runs them.
  *
  * - `wllama-cpu-ladder`: `3.5.1-memory64-half` (wllama 3.5.1's default
- *   build), `4.1.0-compat-half`, `4.1.0-main-half`, `4.1.0-main-all`, and
- *   `4.1.0-main-cores` when `deviceCoreThreads` is given; `half` is
+ *   build), `4.1.0-compat-half`, `4.1.0-main-half`, `4.1.0-main-all`,
+ *   `4.1.0-main-cores` when `deviceCoreThreads` is given, and
+ *   `4.1.0-main-cal` with `threadCalibration` (its thread count is chosen at
+ *   load from `threadCandidates`); `half` is
  *   `max(2, ceil(hardwareConcurrency / 2))`, `all` is `hardwareConcurrency`.
  * - `wllama-webgpu-idle`: `3.5.1-memory64-half`, `3.6.0-memory64-half` (the
  *   first release that hides WebGPU from the worker when `n_gpu_layers` is
@@ -472,8 +508,11 @@ export function controlArms(kind: ControlKind, options: ControlArmOptions = {}):
   const lane = CONTROL_ARM_LANES[kind];
   if (lane === undefined) throw new TypeError(`${kind} is not a paired-arm control kind (${Object.keys(CONTROL_ARM_LANES).join(', ')})`);
   if (kind === 'ort-wasm-binaries') {
-    for (const key of ['hardwareConcurrency', 'deviceCoreThreads'] as const) {
+    for (const key of ['hardwareConcurrency', 'deviceCoreThreads', 'threadCalibration', 'queueProbe'] as const) {
       if (options[key] !== undefined) throw new TypeError(`ort-wasm-binaries takes no ${key}`);
+    }
+    if (options.ortModel !== undefined && !Object.hasOwn(ORT_WASM_SECONDARY_MODELS, options.ortModel)) {
+      throw new TypeError(`ortModel must be one of ${Object.keys(ORT_WASM_SECONDARY_MODELS).join(', ')}`);
     }
     const base = options.ortWasmBase;
     if (typeof base !== 'string' || !/^https?:\/\/[^\s]+\/$/.test(base) || base.length > 200) {
@@ -493,7 +532,7 @@ export function controlArms(kind: ControlKind, options: ControlArmOptions = {}):
     }
     return [{ id: ORT_WASM_STOCK_ARM, wasmBase: null }, ...ids.map((id) => ({ id, wasmBase: `${base}${id}/` }))];
   }
-  for (const key of ['ortWasmBase', 'ortArms'] as const) {
+  for (const key of ['ortWasmBase', 'ortArms', 'ortModel'] as const) {
     if (options[key] !== undefined) throw new TypeError(`${kind} takes no ${key}; only ort-wasm-binaries does`);
   }
   const logical = options.hardwareConcurrency;
@@ -502,9 +541,14 @@ export function controlArms(kind: ControlKind, options: ControlArmOptions = {}):
   }
   const half = halfRule(logical);
   if (kind === 'wllama-webgpu-idle') {
-    if (options.deviceCoreThreads !== undefined) throw new TypeError('wllama-webgpu-idle takes no deviceCoreThreads; only wllama-cpu-ladder does');
+    for (const key of ['deviceCoreThreads', 'threadCalibration'] as const) {
+      if (options[key] !== undefined) throw new TypeError(`wllama-webgpu-idle takes no ${key}; only wllama-cpu-ladder does`);
+    }
+    if (options.queueProbe !== undefined && options.queueProbe !== 'off') throw new TypeError('queueProbe must be "off" when given');
     return [wllamaArm('3.5.1', 'memory64', 'half', half), wllamaArm('3.6.0', 'memory64', 'half', half), wllamaArm('4.1.0', 'main', 'half', half)];
   }
+  if (options.queueProbe !== undefined) throw new TypeError('wllama-cpu-ladder takes no queueProbe; only wllama-webgpu-idle does');
+  if (options.threadCalibration !== undefined && typeof options.threadCalibration !== 'boolean') throw new TypeError('threadCalibration must be a boolean');
   const cores = options.deviceCoreThreads;
   if (cores !== undefined && !isPositiveInt(cores, logical)) {
     throw new TypeError(`deviceCoreThreads must be an integer from 1 to hardwareConcurrency (${logical})`);
@@ -515,6 +559,17 @@ export function controlArms(kind: ControlKind, options: ControlArmOptions = {}):
     wllamaArm('4.1.0', 'main', 'half', half),
     wllamaArm('4.1.0', 'main', 'all-logical', logical),
     ...(cores !== undefined ? [wllamaArm('4.1.0', 'main', 'device-cores', cores)] : []),
+    ...(options.threadCalibration
+      ? [
+          {
+            id: THREAD_CALIBRATION_ARM,
+            wllamaVersion: '4.1.0',
+            wllamaBuild: 'main' as const,
+            threadRule: 'calibrated' as const,
+            threadCandidates: threadCalibrationCandidates(logical, cores),
+          },
+        ]
+      : []),
   ];
 }
 
@@ -545,14 +600,35 @@ function rotateArms<T>(arms: readonly T[], rotation: number): T[] {
 }
 
 /** The keys a paired-arm marker may carry beyond `kind` and `runtimeOrder`, per kind. */
-const ARM_MARKER_KEYS = ['armLane', 'arms', 'armRotation', 'hardwareConcurrency', 'deviceCoreThreads', 'modelCache', 'ortWasmBase'] as const;
+const ARM_MARKER_KEYS = [
+  'armLane',
+  'arms',
+  'armRotation',
+  'hardwareConcurrency',
+  'deviceCoreThreads',
+  'modelCache',
+  'ortWasmBase',
+  'threadCalibration',
+  'queueProbe',
+  'ortModel',
+] as const;
 
-/** Whether two arm records are equal field for field. */
+/** Whether two arm records are equal field for field (array fields element by element). */
 function sameArm(a: unknown, b: HarnessControlArm): boolean {
   if (typeof a !== 'object' || a === null || Array.isArray(a)) return false;
   const rec = a as Record<string, unknown>;
   const keys = Object.keys(b) as Array<keyof HarnessControlArm>;
-  return Object.keys(rec).length === keys.length && keys.every((k) => rec[k] === b[k]);
+  const same = (x: unknown, y: unknown) =>
+    Array.isArray(y) ? Array.isArray(x) && x.length === y.length && x.every((v, i) => v === y[i]) : x === y;
+  return Object.keys(rec).length === keys.length && keys.every((k) => same(rec[k], b[k]));
+}
+
+/** Whether a marker's `threadCalibration` is exactly `THREAD_CALIBRATION`. */
+function isThreadCalibrationSpec(value: unknown): boolean {
+  if (typeof value !== 'object' || value === null || Array.isArray(value)) return false;
+  const rec = value as Record<string, unknown>;
+  const keys = Object.keys(THREAD_CALIBRATION) as Array<keyof typeof THREAD_CALIBRATION>;
+  return Object.keys(rec).length === keys.length && keys.every((k) => rec[k] === THREAD_CALIBRATION[k]);
 }
 
 /**
@@ -563,7 +639,11 @@ function sameArm(a: unknown, b: HarnessControlArm): boolean {
  * list (`controlArms`, rebuilt from the marker's own `hardwareConcurrency` and
  * `deviceCoreThreads`, or, for `ort-wasm-binaries`, from `ortWasmBase` and
  * the arm ids) rotated left by `armRotation`; the llama.cpp kinds also carry
- * `modelCache: 'shared-opfs'`. Every other kind carries none of these fields.
+ * `modelCache: 'shared-opfs'`. Since bench 0.13.0 the ladder may carry
+ * `threadCalibration` (exactly `THREAD_CALIBRATION`, which adds the
+ * calibrated arm), the WebGPU idle kind `queueProbe: 'off'`, and the ONNX
+ * Runtime kind `ortModel` (a key of `ORT_WASM_SECONDARY_MODELS`), each on
+ * its kind only. Every other kind carries none of these fields.
  * Shared by `createHarnessControl`, the runner and `validateRunShape`.
  *
  * @param control - A control marker whose `kind` is one of `CONTROL_KINDS`.
@@ -591,8 +671,11 @@ export function controlArmsError(control: { kind: ControlKind } & Partial<Record
   let canonical: HarnessControlArm[];
   try {
     if (control.kind === 'ort-wasm-binaries') {
-      for (const key of ['hardwareConcurrency', 'deviceCoreThreads', 'modelCache'] as const) {
+      for (const key of ['hardwareConcurrency', 'deviceCoreThreads', 'modelCache', 'threadCalibration', 'queueProbe'] as const) {
         if (control[key] !== undefined) return `harness.control.${key} is not set on an ort-wasm-binaries control run`;
+      }
+      if (control.ortModel !== undefined && !(typeof control.ortModel === 'string' && Object.hasOwn(ORT_WASM_SECONDARY_MODELS, control.ortModel))) {
+        return `harness.control.ortModel must be one of ${Object.keys(ORT_WASM_SECONDARY_MODELS).join(', ')}`;
       }
       const first = canonicalGiven[0] as { id?: unknown } | null;
       if (typeof first !== 'object' || first === null || first.id !== ORT_WASM_STOCK_ARM) {
@@ -602,10 +685,22 @@ export function controlArmsError(control: { kind: ControlKind } & Partial<Record
       canonical = controlArms(control.kind, { ortWasmBase: control.ortWasmBase as string, ortArms: ids as string[] });
     } else {
       if (control.modelCache !== 'shared-opfs') return `harness.control.modelCache must be "shared-opfs" on a ${control.kind} control run`;
-      if (control.ortWasmBase !== undefined) return `harness.control.ortWasmBase is set only on an ort-wasm-binaries control run`;
+      for (const key of ['ortWasmBase', 'ortModel'] as const) {
+        if (control[key] !== undefined) return `harness.control.${key} is set only on an ort-wasm-binaries control run`;
+      }
+      if (control.kind === 'wllama-webgpu-idle') {
+        if (control.threadCalibration !== undefined) return 'harness.control.threadCalibration is set only on a wllama-cpu-ladder control run';
+        if (control.queueProbe !== undefined && control.queueProbe !== 'off') return 'harness.control.queueProbe must be "off" when present';
+      } else {
+        if (control.queueProbe !== undefined) return 'harness.control.queueProbe is set only on a wllama-webgpu-idle control run';
+        if (control.threadCalibration !== undefined && !isThreadCalibrationSpec(control.threadCalibration)) {
+          return `harness.control.threadCalibration must be ${JSON.stringify(THREAD_CALIBRATION)}`;
+        }
+      }
       canonical = controlArms(control.kind, {
         hardwareConcurrency: control.hardwareConcurrency as number,
         ...(control.deviceCoreThreads !== undefined ? { deviceCoreThreads: control.deviceCoreThreads as number } : {}),
+        ...(control.threadCalibration !== undefined ? { threadCalibration: true } : {}),
       });
     }
   } catch (error) {
@@ -637,9 +732,18 @@ function markerArm(control: { arms?: unknown }, id: unknown): HarnessControlArm 
  *   `webgpu_page`, `webgpu_worker` and `webgpu_worker_hidden` (its
  *   `webgpu-queue` profile is checked by `cellProfileError`; like every
  *   profile, one that could not be taken leaves a `profile-error` event).
+ *   With `queueProbe: 'off'` (since bench 0.13.0) such a cell records
+ *   `webgpu_page` only: no worker was probed.
+ * - The calibrated arm (`threadRule` `calibrated`, since bench 0.13.0): a
+ *   `threadCalibration` record consistent with the arm
+ *   (`threadCalibrationError`), and `n_threads` its `chosen` count; every
+ *   other cell carries no `threadCalibration`.
  * - `ort-wasm-binaries`: `ortWasmUrl`, the URL of the `.wasm` ONNX Runtime
  *   instantiated (under the arm's `wasmBase`; for `stock` under none of the
- *   arms' bases), and `ortWasmSha256`, its 64-hex-digit sha256.
+ *   arms' bases), and `ortWasmSha256`, its 64-hex-digit sha256. With
+ *   `ortModel` (since bench 0.13.0) every cell runs that secondary model
+ *   (`model.providerModelId` its entry of `ORT_WASM_SECONDARY_MODELS`);
+ *   without it no cell runs a secondary model.
  *
  * Every other run carries no `arm`, and no `ortWasmUrl`/`ortWasmSha256` or
  * `rpc_workers`/`webgpu_page`/`webgpu_worker`/`webgpu_worker_hidden` in
@@ -652,8 +756,17 @@ function markerArm(control: { arms?: unknown }, id: unknown): HarnessControlArm 
  * armCellError({ runtimeId: 'wllama', arm: 'x' }, null); // 'arm is set only on a paired-arm control run ...'
  */
 export function armCellError(
-  cell: { runtimeId?: unknown; cellId?: unknown; arm?: unknown; status?: unknown; runtimeConfig?: unknown; profile?: unknown },
-  control?: { kind?: unknown; arms?: unknown; armLane?: unknown } | null,
+  cell: {
+    runtimeId?: unknown;
+    cellId?: unknown;
+    arm?: unknown;
+    status?: unknown;
+    runtimeConfig?: unknown;
+    profile?: unknown;
+    threadCalibration?: unknown;
+    model?: unknown;
+  },
+  control?: { kind?: unknown; arms?: unknown; armLane?: unknown; queueProbe?: unknown; ortModel?: unknown } | null,
 ): string | undefined {
   const kind = control?.kind as ControlKind | undefined;
   const lane = kind !== undefined ? CONTROL_ARM_LANES[kind] : undefined;
@@ -662,6 +775,7 @@ export function armCellError(
   const has = (key: string) => config !== undefined && key in config;
   if (lane === undefined) {
     if (cell.arm !== undefined) return `arm is set only on a paired-arm control run (${Object.keys(CONTROL_ARM_LANES).join(', ')})`;
+    if (cell.threadCalibration !== undefined) return `threadCalibration is set only on a cell of the wllama-cpu-ladder calibrated arm (${THREAD_CALIBRATION_ARM})`;
     for (const key of ['ortWasmUrl', 'ortWasmSha256']) if (has(key)) return `runtimeConfig.${key} is set only on an ort-wasm-binaries control run`;
     for (const key of ['rpc_workers', 'webgpu_page', 'webgpu_worker', 'webgpu_worker_hidden']) {
       if (has(key)) return `runtimeConfig.${key} is set only on a wllama-cpu-ladder or wllama-webgpu-idle control run`;
@@ -673,14 +787,33 @@ export function armCellError(
   if (arm === undefined) return `arm ${JSON.stringify(cell.arm)} is not one of harness.control.arms`;
   if (cell.runtimeId !== lane) return `a ${kind} control run runs the ${lane} lane only, not ${String(cell.runtimeId)}`;
   if (typeof cell.cellId !== 'string' || !cell.cellId.endsWith(`@${arm.id}`)) return `cellId must end with "@${arm.id}" on a cell of arm ${arm.id}`;
+  const calibrated = arm.threadRule === 'calibrated';
+  if (!calibrated && cell.threadCalibration !== undefined) {
+    return `threadCalibration is set only on a cell of the calibrated arm (${THREAD_CALIBRATION_ARM}), not on arm ${arm.id}`;
+  }
   if (kind === 'ort-wasm-binaries') {
     for (const key of ['rpc_workers', 'webgpu_page', 'webgpu_worker', 'webgpu_worker_hidden']) {
       if (has(key)) return `runtimeConfig.${key} is set only on a wllama-cpu-ladder or wllama-webgpu-idle control run`;
+    }
+    const model = cell.model as { providerModelId?: unknown } | undefined;
+    const providerModelId = typeof model === 'object' && model !== null ? model.providerModelId : undefined;
+    const secondary = typeof control!.ortModel === 'string' ? ORT_WASM_SECONDARY_MODELS[control!.ortModel] : undefined;
+    if (secondary !== undefined && providerModelId !== secondary) {
+      return `every cell of an ort-wasm-binaries run with ortModel ${JSON.stringify(control!.ortModel)} runs ${secondary}, not ${String(providerModelId)}`;
+    }
+    if (secondary === undefined && Object.values(ORT_WASM_SECONDARY_MODELS).includes(providerModelId as string)) {
+      return `${String(providerModelId)} is a secondary model of ort-wasm-binaries; it runs only on a run whose harness.control.ortModel names it`;
     }
   } else {
     for (const key of ['ortWasmUrl', 'ortWasmSha256']) if (has(key)) return `runtimeConfig.${key} is set only on an ort-wasm-binaries control run`;
   }
   if (!(cell.status === 'ok' || cell.status === 'invalid') || config === undefined) return undefined;
+  let threads = arm.threads;
+  if (calibrated) {
+    const calibrationError = threadCalibrationError(cell.threadCalibration, arm);
+    if (calibrationError) return calibrationError;
+    threads = (cell.threadCalibration as { chosen: number }).chosen;
+  }
   if (kind === 'ort-wasm-binaries') {
     const url = config.ortWasmUrl;
     if (typeof url !== 'string' || !/^https?:\/\//.test(url) || !url.endsWith(`/${ORT_WASM_FILE}`)) {
@@ -696,7 +829,7 @@ export function armCellError(
     return undefined;
   }
   const expect: Array<[string, unknown]> = [
-    ['n_threads', arm.threads],
+    ['n_threads', threads],
     ['n_gpu_layers', 0],
     ['n_ctx', WLLAMA_ARM_CONTEXT],
     ['cache_prompt', false],
@@ -718,8 +851,15 @@ export function armCellError(
   if (major >= 4 && config.rpc_workers !== 0) return `runtimeConfig.rpc_workers must be 0 on arm ${arm.id} (RPC workers pinned off)`;
   if (major < 4 && has('rpc_workers')) return `runtimeConfig.rpc_workers is set only on a wllama 4 arm; wllama ${arm.wllamaVersion} has no RPC workers`;
   if (kind === 'wllama-webgpu-idle') {
-    for (const key of ['webgpu_page', 'webgpu_worker', 'webgpu_worker_hidden']) {
-      if (typeof config[key] !== 'boolean') return `runtimeConfig.${key} must be a boolean on a cell of a wllama-webgpu-idle control run`;
+    if (control!.queueProbe === 'off') {
+      if (typeof config.webgpu_page !== 'boolean') return 'runtimeConfig.webgpu_page must be a boolean on a cell of a wllama-webgpu-idle control run';
+      for (const key of ['webgpu_worker', 'webgpu_worker_hidden']) {
+        if (has(key)) return `runtimeConfig.${key} is not recorded on a wllama-webgpu-idle run with queueProbe "off" (no worker was probed)`;
+      }
+    } else {
+      for (const key of ['webgpu_page', 'webgpu_worker', 'webgpu_worker_hidden']) {
+        if (typeof config[key] !== 'boolean') return `runtimeConfig.${key} must be a boolean on a cell of a wllama-webgpu-idle control run`;
+      }
     }
   }
   return undefined;
@@ -870,18 +1010,20 @@ export function createHarnessControl(kind: ControlKind, options: CreateHarnessCo
       arms: rotateArms(canonical, rotation),
       armRotation: rotation,
       ...(kind === 'ort-wasm-binaries'
-        ? { ortWasmBase: options.ortWasmBase }
+        ? { ortWasmBase: options.ortWasmBase, ...(options.ortModel !== undefined ? { ortModel: options.ortModel } : {}) }
         : {
             hardwareConcurrency: options.hardwareConcurrency,
             ...(options.deviceCoreThreads !== undefined ? { deviceCoreThreads: options.deviceCoreThreads } : {}),
             modelCache: 'shared-opfs' as const,
+            ...(options.threadCalibration ? { threadCalibration: { ...THREAD_CALIBRATION } } : {}),
+            ...(options.queueProbe !== undefined ? { queueProbe: options.queueProbe } : {}),
           }),
     };
     const error = controlArmsError(control);
     if (error) throw new TypeError(error);
     return control;
   }
-  for (const key of ['armRotation', 'hardwareConcurrency', 'deviceCoreThreads', 'ortWasmBase', 'ortArms'] as const) {
+  for (const key of ['armRotation', 'hardwareConcurrency', 'deviceCoreThreads', 'ortWasmBase', 'ortArms', 'threadCalibration', 'queueProbe', 'ortModel'] as const) {
     if (options[key] !== undefined) {
       throw new TypeError(`createHarnessControl('${kind}') takes no ${key}; only the paired-arm kinds (${Object.keys(CONTROL_ARM_LANES).join(', ')}) do`);
     }
@@ -1077,7 +1219,7 @@ export function wllamaBuildError(
 
 /**
  * The problem with a cell's wllama version record, or undefined when it is
- * fine (since bench 0.12.0, protocol `localmode-bench/6`).
+ * fine (since bench 0.12.0, protocol `localmode-bench/6`; in force for every later protocol).
  *
  * - `runtimeConfig.wllamaVersion` (the `@wllama/wllama` release, `4.1.0`) and
  *   `runtimeConfig.libllamaVersion` (the llama.cpp build it bundles, as
@@ -1094,8 +1236,8 @@ export function wllamaBuildError(
  * @param protocol - The run's `protocol`, when known.
  * @returns The error message, or undefined.
  * @example
- * wllamaVersionError({ runtimeId: 'wllama', runtimeConfig: { wllamaBuild: 'main' } }, 'localmode-bench/6');
- * // 'runtimeConfig.wllamaVersion is missing on a llama.cpp cell of a localmode-bench/6 run'
+ * wllamaVersionError({ runtimeId: 'wllama', runtimeConfig: { wllamaBuild: 'main' } }, 'localmode-bench/7');
+ * // 'runtimeConfig.wllamaVersion is missing on a llama.cpp cell of a localmode-bench/7 run'
  * @see wllamaBuildError
  */
 export function wllamaVersionError(
@@ -1270,9 +1412,10 @@ function webGpuQueueProfileError(profile: Record<string, unknown>): string | und
  * `llamacpp-profile` run, each in its bounded shape (at most
  * `PROFILE_MAX_OPERATOR_ROWS` operator rows plus an `(other)` row per phase and timing source, at most
  * `PROFILE_MAX_ITERATIONS` requests, histograms over
- * `LLAMACPP_PROFILE_BIN_EDGES_MS`). Any other run or lane carries none. A
- * profiled lane's cell may lack one (a cell that errored, or one the host
- * does not profile).
+ * `LLAMACPP_PROFILE_BIN_EDGES_MS`). Any other run or lane carries none, nor
+ * does a `wllama-webgpu-idle` run with `queueProbe: 'off'`. A profiled
+ * lane's cell may lack one (a cell that errored, or one the host does not
+ * profile).
  *
  * @param cell - A cell-shaped value.
  * @param control - The run's `harness.control`, when it has one.
@@ -1283,7 +1426,7 @@ function webGpuQueueProfileError(profile: Record<string, unknown>): string | und
  */
 export function cellProfileError(
   cell: { runtimeId?: unknown; profile?: unknown },
-  control?: { kind?: unknown } | null,
+  control?: { kind?: unknown; queueProbe?: unknown } | null,
 ): string | undefined {
   if (cell.profile === undefined) return undefined;
   const kind = control?.kind as ControlKind | undefined;
@@ -1292,6 +1435,7 @@ export function cellProfileError(
     const kinds = CONTROL_KINDS.filter((k) => CONTROL_PROFILE_SPECS[k] !== undefined);
     return `profile is set only on a ${kinds.join(' or ')} control run`;
   }
+  if (control?.queueProbe === 'off') return `profile is not set on a ${kind} control run with queueProbe "off" (the queue counter did not run)`;
   if (!spec.lanes.includes(cell.runtimeId as BenchRuntimeId)) {
     return `profile is set only on a ${spec.lanes.join(' or ')} cell of an ${kind} control run, not on ${String(cell.runtimeId)}`;
   }

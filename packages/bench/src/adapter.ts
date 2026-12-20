@@ -10,7 +10,7 @@
  * works, including models from other libraries.
  */
 
-import type { BenchCellProfile, BenchModelRef, BenchRuntimeId, BenchWorkloadKind, ProviderUsage } from './types.js';
+import type { BenchCellProfile, BenchModelRef, BenchRuntimeId, BenchWorkloadKind, ProviderUsage, ThreadCalibrationRecord } from './types.js';
 
 /** Structural subset of `@localmode/core`'s StreamChunk. */
 export interface BenchStreamChunk {
@@ -113,6 +113,12 @@ export interface LoadedLLM {
   settle?(options: { abortSignal?: AbortSignal }): Promise<void>;
   /** Optional: the model's profiler on a profile control run (see `BenchCellProfiler`). */
   profiler?: BenchCellProfiler;
+  /**
+   * Optional (since bench 0.13.0): what the thread calibration of a
+   * `wllama-cpu-ladder` calibrated arm measured before this load (see
+   * `calibrateThreads`); the runner records it on every cell of the group.
+   */
+  threadCalibration?: ThreadCalibrationRecord;
   dispose(): Promise<void>;
 }
 
@@ -143,6 +149,19 @@ export interface LLMRuntimeAdapter {
     model: BenchModelRef,
     options: { onProgress?: (p: AdapterLoadProgress) => void; abortSignal?: AbortSignal },
   ): Promise<LoadedLLM>;
+  /**
+   * Optional (since bench 0.13.0): an untimed step the runner awaits before
+   * each timed `load` of a group, under the load watchdog (`onProgress`
+   * keeps it alive). The `wllama-cpu-ladder` calibrated arm runs its thread
+   * calibration here (`calibrateThreads`), so the timed load span covers the
+   * final load at the chosen count only; the calibration's own wall time is
+   * recorded as `threadCalibration.calibrationMs`. It may download the model,
+   * so the cache probe runs after it.
+   */
+  prepareLoad?(
+    model: BenchModelRef,
+    options: { onProgress?: (p: AdapterLoadProgress) => void; abortSignal?: AbortSignal },
+  ): Promise<void>;
 }
 
 /** Adapter for an embedding runtime lane. */

@@ -6,16 +6,18 @@
  */
 
 /** Protocol identifier embedded in every result. Bump only with a spec change. */
-export const BENCH_PROTOCOL_VERSION = 'localmode-bench/6';
+export const BENCH_PROTOCOL_VERSION = 'localmode-bench/7';
 
 /**
  * Protocol versions the public leaderboard aggregates, newest first. Rows never
- * mix versions; each row carries its own. v5 stays beside v6 because v6 changed
- * only the llama.cpp lanes (the wllama 4 runtime and its build record), so
- * every other lane measures identically under both and the v5 archive remains
- * readable next to the current rows.
+ * mix versions; each row carries its own. v5 stays beside v7 because v6 and v7
+ * changed only the llama.cpp lanes and the Chrome AI lane (v6: the wllama 4
+ * runtime, its build record and one Prompt API session per call; v7: the
+ * llama.cpp lanes generate with the requested sampling settings, greedy at
+ * temperature 0), so the other lanes measure identically and the v5 archive
+ * remains readable next to the current rows. v6 received no runs.
  */
-export const LEADERBOARD_PROTOCOL_VERSIONS: readonly string[] = ['localmode-bench/6', 'localmode-bench/5'];
+export const LEADERBOARD_PROTOCOL_VERSIONS: readonly string[] = ['localmode-bench/7', 'localmode-bench/5'];
 
 /** Result JSON schema version (independent of the protocol semantics version). */
 export const BENCH_SCHEMA_VERSION = 3;
@@ -279,6 +281,15 @@ export interface BenchCellResult {
    * run.
    */
   arm?: string;
+  /**
+   * What the thread calibration measured (since bench 0.13.0): set on every
+   * cell of the `wllama-cpu-ladder` calibrated arm (`4.1.0-main-cal`) whose
+   * model loaded, whose `runtimeConfig.n_threads` is the chosen count; absent
+   * on every other cell. The calibration runs untimed before the load
+   * (`LLMRuntimeAdapter.prepareLoad`), so the cell's `load` span covers the
+   * final load at the chosen count only.
+   */
+  threadCalibration?: ThreadCalibrationRecord;
   /**
    * Task API record of a cell of a `chrome-ai-tasks` control run (since bench
    * 0.10.0): the API, its availability around `create()`, `inputQuota` and the
@@ -1002,6 +1013,73 @@ export interface HarnessControl {
    * `stock` loads its ONNX Runtime binaries from, as `<ortWasmBase><arm id>/`.
    */
   ortWasmBase?: string;
+  /**
+   * `wllama-cpu-ladder` only (since bench 0.13.0): the thread calibration
+   * the `4.1.0-main-cal` arm runs before its load, exactly
+   * `THREAD_CALIBRATION`. When present the ladder has that arm; a ladder run
+   * of bench 0.12.0 has neither. Each cell of the arm records what the
+   * calibration measured (`BenchCellResult.threadCalibration`).
+   */
+  threadCalibration?: ThreadCalibrationSpec;
+  /**
+   * `wllama-webgpu-idle` only, optional (since bench 0.13.0): `off` when the
+   * run left the WebGPU queue counter out, so every arm ran without the
+   * module that wraps `onSubmittedWorkDone` in wllama's worker. Its cells
+   * then carry no `webgpu-queue` profile and no `webgpu_worker` or
+   * `webgpu_worker_hidden`. Absent: the counter ran.
+   */
+  queueProbe?: 'off';
+  /**
+   * `ort-wasm-binaries` only, optional (since bench 0.13.0): the secondary
+   * model this execution ran under every arm, one of the keys of
+   * `ORT_WASM_SECONDARY_MODELS`, instead of the suite's Transformers.js WASM
+   * language model. One model per execution, so each starts in a fresh page.
+   */
+  ortModel?: string;
+}
+
+/**
+ * The thread calibration of the `wllama-cpu-ladder` calibrated arm (since
+ * bench 0.13.0; see `THREAD_CALIBRATION`): per candidate thread count, a
+ * fresh load and `warmTokens` warm tokens, then a `probeTokens`-token probe,
+ * stopped once it runs longer than `capFactor` times the shortest probe that
+ * completed before it.
+ */
+export interface ThreadCalibrationSpec {
+  warmTokens: number;
+  probeTokens: number;
+  capFactor: number;
+}
+
+/** One candidate of a thread calibration (`ThreadCalibrationRecord.candidates`). */
+export interface ThreadCalibrationProbe {
+  /** The thread count the candidate loaded with (`n_threads`). */
+  threads: number;
+  /** The first request on the fresh model: llama.cpp's load (wllama loads on first use) plus the warm tokens, ms. */
+  warmMs: number;
+  /** The probe request, from its start to its last chunk (or to the cap), ms. */
+  probeMs: number;
+  /** Non-empty chunks the probe received (one per token on the llama.cpp lanes). */
+  tokens: number;
+  /** Decode rate of the probe, `(tokens - 1)` over the span from its first to its last chunk, tokens/s; null below 2 tokens. */
+  tokPerS: number | null;
+  /** True when the probe was stopped at the cap; such a candidate is never chosen. */
+  capped: boolean;
+  /** Why the candidate could not be measured (its load or a request failed); never chosen. */
+  error?: string;
+}
+
+/**
+ * What the thread calibration of a `wllama-cpu-ladder` calibrated arm
+ * measured (since bench 0.13.0), recorded on every cell of the arm.
+ */
+export interface ThreadCalibrationRecord {
+  /** Every candidate in the order it ran (ascending thread count). */
+  candidates: ThreadCalibrationProbe[];
+  /** The thread count the arm then loaded with: the uncapped, error-free candidate with the highest `tokPerS` (the first on a tie). */
+  chosen: number;
+  /** Wall time from the first candidate's load to the end of the last candidate, ms. */
+  calibrationMs: number;
 }
 
 /**
@@ -1021,9 +1099,15 @@ export interface HarnessControlArm {
   /**
    * Where `threads` comes from: `half` (`max(2, ceil(hardwareConcurrency / 2))`),
    * `all-logical` (`hardwareConcurrency`) or `device-cores`
-   * (`deviceCoreThreads`).
+   * (`deviceCoreThreads`); `calibrated` (since bench 0.13.0) has no fixed
+   * `threads`, it picks one of `threadCandidates` at load.
    */
-  threadRule?: 'half' | 'all-logical' | 'device-cores';
+  threadRule?: 'half' | 'all-logical' | 'device-cores' | 'calibrated';
+  /**
+   * The calibrated arm only: the thread counts its calibration tries, in
+   * order (`threadCalibrationCandidates`).
+   */
+  threadCandidates?: number[];
   /**
    * `ort-wasm-binaries`: the base URL of the arm's ONNX Runtime binaries
    * (`ort-wasm-simd-threaded.asyncify.{wasm,mjs}` under it), or null for the

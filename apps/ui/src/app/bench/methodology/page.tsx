@@ -60,7 +60,7 @@ export default function BenchMethodologyPage() {
         <div className="flex flex-col gap-3">
           <h1 className="text-3xl font-bold tracking-tight sm:text-4xl">{TITLE}</h1>
           <p>
-            Protocol <code className="rounded bg-muted px-1 font-mono text-sm">localmode-bench/6</code>.
+            Protocol <code className="rounded bg-muted px-1 font-mono text-sm">localmode-bench/7</code>.
             Any change to prompts, budgets, policy numbers, or integrity rules bumps this version;
             archived runs are never re-scored silently. The reference implementation is the
             open-source <code className="rounded bg-muted px-1 font-mono text-sm">@localmode/bench</code>{' '}
@@ -360,21 +360,40 @@ export default function BenchMethodologyPage() {
               4.1.0&apos;s compatibility and main builds at half the logical processors, on the main
               build at every logical processor, and, with{' '}
               <code className="font-mono text-sm">coreThreads=N</code>, on the main build at the
-              device&apos;s performance-core or physical-core count, which the browser does not expose;
-              every cell records the wllama and libllama versions, the build and the thread counts.{' '}
+              device&apos;s performance-core or physical-core count, which the browser does not expose,
+              and on the main build at a calibrated thread count: before that arm&apos;s timed load,
+              untimed, the page loads the model at each candidate count (from a quarter to all of the
+              logical processors, plus the core count when given), generates 8 warm tokens and a
+              32-token probe, stops a probe that runs past twice the shortest completed one, and loads
+              at the candidate with the highest probe decode rate; that arm&apos;s cells record every
+              candidate&apos;s probe, the chosen count and the calibration time. Every cell records the
+              wllama and libllama versions, the build and the thread counts, and every arm runs the
+              tinyMMLU fidelity workload with its raw outputs stored, so the answers compare item by
+              item across arms.{' '}
               <code className="font-mono text-sm">/bench/run?control=wllama-webgpu-idle</code> runs the
               same CPU lane on wllama 3.5.1, 3.6.0 (the first release that hides WebGPU from its worker
               when no layer is offloaded) and 4.1.0, records whether the page and the worker expose
               WebGPU and whether wllama hid it, and counts, per request, the worker&apos;s WebGPU queue
               synchronizations (<code className="font-mono text-sm">onSubmittedWorkDone</code> calls
-              and the time each took to settle).{' '}
+              and the time each took to settle); with{' '}
+              <code className="font-mono text-sm">queueProbe=off</code> it runs the arms without that
+              counter, so the cells record only whether the page exposes WebGPU, and the run records
+              the switch.{' '}
               <code className="font-mono text-sm">/bench/run?control=ort-wasm-binaries</code> runs the
               Transformers.js WASM lane on the stock ONNX Runtime binary and on other builds of it
               served from <code className="font-mono text-sm">ortBase</code> (one directory per arm
               named in <code className="font-mono text-sm">ortArms</code>), with the tinyMMLU fidelity
               workload per arm, so the outputs compare item by item; every cell records the URL and the
-              sha256 of the binary it ran. The paired-arm kinds need a tier with a language model on
-              their lane (ort-wasm-binaries: Standard or Thorough).{' '}
+              sha256 of the binary it ran. With{' '}
+              <code className="font-mono text-sm">ortModel=smollm2-135m</code> or{' '}
+              <code className="font-mono text-sm">ortModel=llama-3.2-1b</code> it runs that one
+              secondary model (SmolLM2 135M Instruct or Llama 3.2 1B Instruct, the onnx-community q4
+              builds) under every arm instead of the suite&apos;s model, one model per page so each
+              starts on a fresh ONNX Runtime heap; the run records the model. The secondary models run
+              on the WASM lane in this kind only, never on the WASM lane of a suite or the leaderboard
+              (the suites run Llama 3.2 1B on the WebGPU lane). The paired-arm kinds
+              need a tier with a language model on their lane (ort-wasm-binaries without ortModel:
+              Standard or Thorough).{' '}
               <code className="font-mono text-sm">chrome-ai-tasks</code> is not a suite run: on its own
               page it runs Chrome&apos;s built-in Summarizer, Translator and Language Detector against
               open fallback models run in the page, one item per call, and records each item&apos;s
@@ -434,8 +453,9 @@ export default function BenchMethodologyPage() {
             &quot;..., or similar&quot; buckets). Leaderboard rows are subclass rows; the class is
             shown beneath. Nothing typed by a submitter enters either. Rows never mix protocol
             versions: every row carries the version its runs were measured under, and the
-            leaderboard shows the current protocol and the previous one side by side (v5 beside v4,
-            because v5 changed only the llama.cpp lanes and every other lane measures identically).
+            leaderboard shows the current protocol beside the previous one that has runs (v7 beside
+            v5, because v6 and v7 changed only the llama.cpp lanes and the Chrome AI lane, every other
+            lane measures identically, and v6 received no runs).
             Older archived runs stay in the dataset and never enter a leaderboard row.
           </p>
         </Section>
@@ -625,6 +645,28 @@ export default function BenchMethodologyPage() {
 
         <Section id="changelog" title="Protocol changelog">
           <ul className="list-disc space-y-2 pl-5">
+            <li>
+              <strong className="text-foreground">localmode-bench/7</strong> (2026-12-19) - the
+              llama.cpp lanes generate with the sampling settings the workloads ask for. wllama
+              forwards a request body verbatim to llama.cpp&apos;s server request parser, which
+              ignores any field it does not read, and the provider sent{' '}
+              <code className="font-mono text-sm">temp</code> where llama.cpp reads{' '}
+              <code className="font-mono text-sm">temperature</code> (and six other sampler options
+              under names it ignores). Under v1 to v6 every llama.cpp request therefore sampled at
+              llama.cpp&apos;s default temperature 0.8 with a random seed, the workloads&apos;
+              temperature 0 included: repeated tinyMMLU runs of one model on one device reproduced a
+              median of 3 of 25 raw outputs on these lanes under v5, against 25 of 25 on the
+              Transformers.js WASM, LiteRT and WebLLM lanes. v7 runs{' '}
+              <code className="font-mono text-sm">@localmode/wllama</code> 4.0.1, which sends{' '}
+              <code className="font-mono text-sm">temperature</code> (greedy at 0) and the sampler
+              names llama.cpp reads. A greedy decode changes what these lanes generate, so their
+              timed and quality cells are not comparable with earlier ones; their settings and the
+              rules of v6 are otherwise unchanged. Every other lane measures exactly as under v6. v6
+              received no runs, so the leaderboard shows v5 rows beside v7 rows; nothing is
+              re-scored. Runs of the llama.cpp lanes on wllama 3.5.1 (v5 and earlier) also carry a
+              stale text prefix: after a request stops at its token budget, wllama 3.5.1 delivers
+              that request&apos;s last pending text at the start of the next request&apos;s output.
+            </li>
             <li>
               <strong className="text-foreground">localmode-bench/6</strong> (2026-12-17) - the
               llama.cpp lanes run wllama 4.1.0 (llama.cpp build b13358-08c00f2) instead of wllama
