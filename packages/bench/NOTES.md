@@ -769,7 +769,11 @@ as skipped (`no adapter registered for arm <id>`).
   arm, one probe per candidate in order, consistent times, rates and caps,
   `chosen` the fastest uncapped candidate and `runtimeConfig.n_threads`
   equal to it, and refuses the record on every other cell. When no
-  candidate completes its probe the arm's cells are errors. The page always
+  candidate completes its probe the arm's cells are errors. A capped
+  probe's request is stopped in the worker and settles before the
+  candidate's model is unloaded (since 0.13.1, with `@localmode/wllama`
+  4.0.2), so `calibrationMs` includes that wait (the token in flight) and
+  the unload leaves no rejection behind. The page always
   adds the calibrated arm to the ladder; a ladder run of 0.12.0 has neither
   the marker field nor the arm and still validates.
 - `wllama-webgpu-idle` runs the same CPU lane on wllama 3.5.1, 3.6.0 and

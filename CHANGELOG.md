@@ -5,6 +5,16 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.16.30] - 2026-12-20
+
+**Released:** `@localmode/wllama` 4.0.2, `@localmode/bench` 0.13.1.
+
+### Fixed
+
+- **ui:** the /bench page no longer waits forever on Chrome Built-in AI. Its capability probe awaited `LanguageModel.availability()` without a bound; Chrome for Testing 156.0.8078.80 launched with `--disable-features=WebGPUService` returns a promise that never settles, so the page stayed on "Probing device capabilities…" with no lane available and Run disabled (observed for 300 s; without the switch the call answers in 7 ms). The call is now raced against the same 3 s bound as the WebGPU adapter probes (`probeChromeAIStatus()`, `CHROME_AI_PROBE_TIMEOUT_MS` in `src/lib/bench/chrome-ai-download.ts`): past it the Chrome AI lane is unavailable, the page lists the reason ("LanguageModel.availability() did not settle within 3 s") and the chrome-ai adapter returns it, so a run records it on the lane's cells as `runtime unavailable: …`. A call that settles first clears its timer, and one that rejects after the bound is handled.
+- **wllama 4.0.2:** a stream left before its end no longer leaves an unhandled rejection. `doStream()` read `@wllama/wllama` 4's own async iterator, which keeps the request running in the worker after its consumer stops; when the model was unloaded next (`unload()`), wllama rejected the request inside that iterator, where nothing awaited it, and the page logged "Error: The model was unloaded". LocalMode Bench's thread calibration hit it on every probe stopped at its cap (Firefox 162, wllama 4.1.0). The provider now runs the request through wllama's callback form: a consumer that leaves early (a `break`, a return or an abort) stops the request in the worker, which frees its slot, and the stream settles before the generator ends, so an unload that follows has nothing left to reject. A stream read to its end delivers the same chunks through the same wllama callback, and the request body is unchanged.
+- **bench 0.13.1:** the harness version that runs record in `harness.version` for the runner with both fixes above; no change in the package. The protocol stays `localmode-bench/7`: the Chrome AI probe runs before any cell, and the calibration stop is untimed teardown after a capped probe, so neither changes what a cell measures, its thread choice, or its probe timings. A capped candidate's request now settles before its model is unloaded, so `threadCalibration.calibrationMs` of such a calibration includes that wait (the token in flight).
+
 ## [2.16.29] - 2026-12-19
 
 **Released:** `@localmode/wllama` 4.0.1, `@localmode/bench` 0.13.0.

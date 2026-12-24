@@ -43,7 +43,9 @@ import {
   chromeAIDownloadInFlight,
   chromeAIDownloadPct,
   chromeAIStatus,
+  chromeAITimeoutReason,
   onChromeAIDownloadProgress,
+  probeChromeAIStatus,
 } from './chrome-ai-download';
 
 type ProgressCb = (p: { pct?: number }) => void;
@@ -1160,7 +1162,8 @@ function makeChromeAIAdapter(): LLMRuntimeAdapter {
       if (!isPromptAPISupported()) {
         return { ok: false, reason: 'Prompt API not supported (needs Chrome 148+ desktop)' };
       }
-      const status = await chromeAIStatus();
+      const { status, timedOut } = await probeChromeAIStatus();
+      if (timedOut) return { ok: false, reason: chromeAITimeoutReason() };
       if (status === 'available') return { ok: true };
       if ((status === 'downloadable' || status === 'downloading') && chromeAIDownloadInFlight()) {
         return { ok: true };

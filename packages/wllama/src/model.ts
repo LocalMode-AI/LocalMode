@@ -143,6 +143,18 @@ export function resolveMmprojUrl(
 }
 
 /**
+ * Thrown from wllama's `onData` callback once the consumer of a stream has
+ * left: wllama then cancels the request and frees its slot. It never reaches
+ * a caller; the stream that throws it has already finished for its consumer.
+ */
+class StreamClosedError extends Error {
+  constructor() {
+    super('The stream was closed by its consumer');
+    this.name = 'StreamClosedError';
+  }
+}
+
+/**
  * wllama Language Model implementation.
  *
  * @example
@@ -613,42 +625,96 @@ export class WllamaLanguageModel implements LanguageModel {
     try {
       const oaiMessages = this.buildOAIMessages(messages, systemPrompt, prompt);
 
-      const stream = await wllamaInstance.createChatCompletion({
+      // The request runs through wllama's callback form, which this generator
+      // owns: wllama's own async iterator (`stream: true` without `onData`)
+      // keeps generating after a consumer leaves early, and the unload that
+      // follows rejects a promise inside that iterator which nothing awaits
+      // ("The model was unloaded", an unhandled rejection). Here every chunk
+      // goes into a queue, the request's promise always has a handler, and a
+      // consumer that leaves before the end stops the request (the next
+      // `onData` throws, so wllama cancels it and frees the slot) and waits
+      // for it to settle before the generator finishes.
+      const queue: Array<Record<string, unknown>> = [];
+      let finished = false;
+      let failed = false;
+      let failure: unknown;
+      let stopRequested = false;
+      let wake: (() => void) | null = null;
+      const notify = () => {
+        const resume = wake;
+        wake = null;
+        resume?.();
+      };
+      const request = (wllamaInstance.createChatCompletion({
         messages: oaiMessages,
         max_tokens: maxTokens,
         stream: true,
         ...(responseFormat ? { response_format: responseFormat } : {}),
         ...this.buildChatPassthrough(wllamaOpts),
         ...sampling,
-      } as never) as unknown as AsyncIterable<Record<string, unknown>>;
+        onData: (chunk: Record<string, unknown>) => {
+          if (stopRequested) throw new StreamClosedError();
+          queue.push(chunk);
+          notify();
+        },
+      } as never) as unknown as Promise<void>).then(
+        () => {
+          finished = true;
+          notify();
+        },
+        (error: unknown) => {
+          failed = true;
+          failure = error;
+          notify();
+        },
+      );
 
       let fullText = '';
       let lastFinishReason: FinishReason = 'stop';
       let lastUsage: Record<string, number> | undefined;
 
-      for await (const chunk of stream) {
-        if (abortSignal?.aborted) break;
+      try {
+        while (true) {
+          const chunk = queue.shift();
+          if (chunk === undefined) {
+            if (failed) throw failure;
+            if (finished) break;
+            await new Promise<void>((resolve) => {
+              wake = resolve;
+            });
+            continue;
+          }
+          if (abortSignal?.aborted) break;
 
-        const choices = chunk.choices as Array<Record<string, unknown>> | undefined;
-        const choice = choices?.[0];
-        if (!choice) continue;
+          const choices = chunk.choices as Array<Record<string, unknown>> | undefined;
+          const choice = choices?.[0];
+          if (!choice) continue;
 
-        const delta = choice.delta as Record<string, unknown> | undefined;
-        const content = (delta?.content as string) || '';
-        const reasoningContent = (delta?.reasoning_content as string) || '';
-        const tokenText = content || reasoningContent;
+          const delta = choice.delta as Record<string, unknown> | undefined;
+          const content = (delta?.content as string) || '';
+          const reasoningContent = (delta?.reasoning_content as string) || '';
+          const tokenText = content || reasoningContent;
 
-        if (tokenText) {
-          fullText += tokenText;
-          yield { text: tokenText, done: false };
+          if (tokenText) {
+            fullText += tokenText;
+            yield { text: tokenText, done: false };
+          }
+
+          if (choice.finish_reason) {
+            lastFinishReason = this.mapFinishReason(choice.finish_reason as string);
+          }
+
+          if (chunk.usage) {
+            lastUsage = chunk.usage as Record<string, number>;
+          }
         }
-
-        if (choice.finish_reason) {
-          lastFinishReason = this.mapFinishReason(choice.finish_reason as string);
-        }
-
-        if (chunk.usage) {
-          lastUsage = chunk.usage as Record<string, number>;
+      } finally {
+        // Left before the end (abort, an early return or a throw): stop the
+        // request and let it settle, so nothing is left running in the worker
+        // and no rejection escapes when the model is unloaded next.
+        if (!finished && !failed) {
+          stopRequested = true;
+          await request;
         }
       }
 

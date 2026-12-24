@@ -141,3 +141,110 @@ describe('chrome-ai bench adapter', () => {
     expect(await lane.isAvailable()).toEqual({ ok: false, reason: 'Gemini Nano not ready (unavailable)' });
   });
 });
+
+/**
+ * Chrome for Testing 156 launched with `--disable-features=WebGPUService`
+ * exposes `LanguageModel`, but its `availability()` promise never settles.
+ * The page's capability probe awaited it unbounded, so the page stayed on
+ * "Probing device capabilities…" with Run disabled. These tests install that
+ * never-settling `availability()` and check that the probe, the lane mapping
+ * and the chrome-ai adapter give up after the same 3 s bound as the WebGPU
+ * adapter probes, with the Chrome AI lane unavailable and the reason recorded.
+ * Each call is raced against a sentinel past the bound, so the pre-fix code
+ * fails on the sentinel instead of hanging the suite.
+ */
+describe('a LanguageModel.availability() that never settles', () => {
+  const SENTINEL_MS = 4_500;
+  const pending = <T>(p: Promise<T>) =>
+    Promise.race([p.then((value) => ({ settled: true as const, value })), new Promise<{ settled: false }>((r) => setTimeout(() => r({ settled: false }), SENTINEL_MS))]);
+
+  function installHangingPromptApi(): { calls: number; rejectLate(error: Error): void } {
+    let reject: (e: Error) => void = () => undefined;
+    const state = {
+      calls: 0,
+      rejectLate(error: Error) {
+        reject(error);
+      },
+    };
+    (globalThis as { LanguageModel?: unknown }).LanguageModel = {
+      availability() {
+        state.calls += 1;
+        return new Promise<string>((_resolve, rej) => {
+          reject = rej;
+        });
+      },
+      async create() {
+        throw new Error('create() must not be called by a probe');
+      },
+    };
+    (globalThis as { self?: unknown }).self = globalThis;
+    return state;
+  }
+
+  it('chromeAIStatus() resolves unavailable once the 3 s bound passes', { timeout: 10_000 }, async () => {
+    const fake = installHangingPromptApi();
+    const mod = await import('../src/lib/bench/chrome-ai-download');
+    const started = performance.now();
+    const outcome = await pending(mod.chromeAIStatus());
+    const elapsed = performance.now() - started;
+    expect(outcome, 'chromeAIStatus() never settled').toEqual({ settled: true, value: 'unavailable' });
+    expect(fake.calls).toBe(1);
+    expect(elapsed).toBeGreaterThanOrEqual(2_900);
+    expect(elapsed).toBeLessThan(SENTINEL_MS);
+  });
+
+  it('the page probe records why the Chrome AI lane is unavailable', { timeout: 10_000 }, async () => {
+    installHangingPromptApi();
+    const mod = await import('../src/lib/bench/chrome-ai-download');
+    const outcome = await pending(mod.probeChromeAIStatus());
+    expect(outcome).toEqual({ settled: true, value: { status: 'unavailable', timedOut: true } });
+    expect(mod.chromeAILaneAvailability({ status: 'unavailable', timedOut: true })).toEqual({
+      ok: false,
+      reason: 'Gemini Nano unavailable: LanguageModel.availability() did not settle within 3 s',
+    });
+    // A device that answered keeps its own reason.
+    expect(mod.chromeAILaneAvailability({ status: 'unavailable', timedOut: false })).toEqual({
+      ok: false,
+      reason: 'Gemini Nano unavailable on this device',
+    });
+    expect(mod.chromeAILaneAvailability({ status: 'downloadable', timedOut: false })).toEqual({
+      ok: true,
+      note: 'Chrome downloads Gemini Nano once when you click Run',
+    });
+  });
+
+  it('the chrome-ai adapter reports the lane unavailable, with the timeout as the reason the runner records', { timeout: 10_000 }, async () => {
+    installHangingPromptApi();
+    const { createLLMAdapters } = await import('../src/lib/bench/adapters');
+    const lane = createLLMAdapters().get('chrome-ai')!;
+    const outcome = await pending(lane.isAvailable());
+    expect(outcome, 'isAvailable() never settled').toEqual({
+      settled: true,
+      value: { ok: false, reason: 'Gemini Nano unavailable: LanguageModel.availability() did not settle within 3 s' },
+    });
+  });
+
+  it('a rejection that arrives after the bound is handled, and no timer is left behind once availability() settles', { timeout: 10_000 }, async () => {
+    const fake = installHangingPromptApi();
+    const unhandled: unknown[] = [];
+    const onUnhandled = (reason: unknown) => unhandled.push(reason);
+    process.on('unhandledRejection', onUnhandled);
+    try {
+      const mod = await import('../src/lib/bench/chrome-ai-download');
+      const outcome = await pending(mod.chromeAIStatus());
+      expect(outcome).toEqual({ settled: true, value: 'unavailable' });
+      fake.rejectLate(new Error('availability() failed late'));
+      await new Promise((r) => setTimeout(r, 50));
+      expect(unhandled).toEqual([]);
+
+      // A call that settles first clears its timer: no pending timer keeps the 3 s bound alive.
+      installFakePromptApi({ availability: 'available' });
+      const timers = vi.spyOn(globalThis, 'clearTimeout');
+      expect(await mod.chromeAIStatus()).toBe('available');
+      expect(timers).toHaveBeenCalled();
+      timers.mockRestore();
+    } finally {
+      process.off('unhandledRejection', onUnhandled);
+    }
+  });
+});

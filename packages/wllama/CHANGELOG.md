@@ -1,5 +1,11 @@
 # @localmode/wllama
 
+## 4.0.2
+
+### Patch Changes
+
+- fix: a stream left before its end no longer leaves an unhandled rejection or a request running in the worker. `doStream()` read `@wllama/wllama` 4's own async iterator (`createChatCompletion({ stream: true })`), which keeps generating after its consumer stops; the next `unload()` rejected the request inside that iterator, where nothing awaited it, and the page logged "Error: The model was unloaded". The request now runs through wllama's callback form (`onData`), owned by the generator: a consumer that leaves early (a `break`, a return, a throw, or the `abortSignal`) makes the next `onData` throw, so wllama cancels the request and frees its slot, and the generator waits for the request to settle before it ends. A stream read to its end delivers the same chunks in the same order, the request body is unchanged, and an `unload()` while a consumer is still reading fails that stream with a `GenerationError` as before.
+
 ## 4.0.1
 
 ### Patch Changes

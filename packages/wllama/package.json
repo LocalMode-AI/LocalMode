@@ -1,6 +1,6 @@
 {
   "name": "@localmode/wllama",
-  "version": "4.0.1",
+  "version": "4.0.2",
   "description": "wllama provider for @localmode - GGUF model inference via llama.cpp WASM with metadata inspection and browser compatibility checking",
   "license": "MIT",
   "author": "LocalMode",

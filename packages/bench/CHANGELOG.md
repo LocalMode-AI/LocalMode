@@ -1,5 +1,13 @@
 # @localmode/bench
 
+## 0.13.1
+
+Protocol `localmode-bench/7` (schema 3, plausibility rules 2 and task sub-protocol `tasks/2` unchanged).
+
+- fix: no code change in the package; `harness.version` 0.13.1 marks runs of the /bench runner that carries two fixes. The page's Chrome Built-in AI probe is bounded at 3 s (on Chrome for Testing 156 with `--disable-features=WebGPUService`, `LanguageModel.availability()` never settled and the page never enabled Run); past the bound the Chrome AI lane is unavailable and its cells record `runtime unavailable: Gemini Nano unavailable: LanguageModel.availability() did not settle within 3 s`. And `@localmode/wllama` 4.0.2 stops a stream its consumer leaves early and lets it settle before the model is unloaded, so the calibrated arm of `wllama-cpu-ladder` no longer logs "Error: The model was unloaded" after a probe stopped at its cap.
+- Neither fix changes what is measured: the probe runs before any cell, and the calibration's thread choice, warm and probe times, token counts, rates and caps are taken as before; only `calibrationMs` of a calibration with a capped candidate now includes the stopped request's settling (the token in flight). The protocol stays `localmode-bench/7`; nothing is re-scored.
+- docs: `NOTES.md` (the calibrated arm: a capped probe's request settles before its model is unloaded).
+
 ## 0.13.0
 
 Protocol `localmode-bench/7` (schema 3, plausibility rules 2 and task sub-protocol `tasks/2` unchanged). The paired-arm kinds below are export-only control runs, never scored.

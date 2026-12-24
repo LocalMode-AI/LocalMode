@@ -18,17 +18,86 @@ function factory(): PromptApiFactory | undefined {
   return (globalThis as { LanguageModel?: PromptApiFactory }).LanguageModel;
 }
 
-/** `LanguageModel.availability()` folded to the five states the runner cares about. */
-export async function chromeAIStatus(): Promise<ChromeAIStatus> {
+/**
+ * How long the page waits for `LanguageModel.availability()` before it
+ * treats Gemini Nano as unavailable: the same 3 s bound as the WebGPU adapter
+ * probes. Chrome for Testing 156 launched with `--disable-features=WebGPUService`
+ * returned a promise that never settled, which held the page on its capability
+ * probe with every lane unavailable and Run disabled.
+ */
+export const CHROME_AI_PROBE_TIMEOUT_MS = 3_000;
+
+/** What one availability probe found: the folded state, and whether `availability()` ran past the bound. */
+export interface ChromeAIProbe {
+  status: ChromeAIStatus;
+  /** True when `availability()` did not settle within the bound; `status` is then `unavailable`. */
+  timedOut: boolean;
+}
+
+/**
+ * `LanguageModel.availability()` folded to the five states the runner cares
+ * about, raced against `timeoutMs`. A call that does not settle in time reads
+ * `unavailable` with `timedOut: true`; its promise keeps a handler, so a late
+ * rejection is never reported as unhandled, and the timer is cleared once the
+ * call settles first.
+ *
+ * @param timeoutMs - The bound (default `CHROME_AI_PROBE_TIMEOUT_MS`).
+ * @returns The state and whether the bound was hit.
+ * @example
+ * const { status, timedOut } = await probeChromeAIStatus();
+ */
+export async function probeChromeAIStatus(timeoutMs: number = CHROME_AI_PROBE_TIMEOUT_MS): Promise<ChromeAIProbe> {
   const api = factory();
-  if (!api) return 'unsupported';
+  if (!api) return { status: 'unsupported', timedOut: false };
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const settled = (async (): Promise<ChromeAIProbe> => {
+    try {
+      const s = await api.availability();
+      if (s === 'available' || s === 'downloadable' || s === 'downloading') return { status: s, timedOut: false };
+      return { status: 'unavailable', timedOut: false };
+    } catch {
+      return { status: 'unsupported', timedOut: false };
+    }
+  })();
+  const timeout = new Promise<ChromeAIProbe>((resolve) => {
+    timer = setTimeout(() => resolve({ status: 'unavailable', timedOut: true }), timeoutMs);
+  });
   try {
-    const s = await api.availability();
-    if (s === 'available' || s === 'downloadable' || s === 'downloading') return s;
-    return 'unavailable';
-  } catch {
-    return 'unsupported';
+    return await Promise.race([settled, timeout]);
+  } finally {
+    clearTimeout(timer);
   }
+}
+
+/** `LanguageModel.availability()` folded to the five states the runner cares about (bounded; see `probeChromeAIStatus`). */
+export async function chromeAIStatus(timeoutMs?: number): Promise<ChromeAIStatus> {
+  return (await probeChromeAIStatus(timeoutMs)).status;
+}
+
+/** Why Gemini Nano is not a lane when `availability()` ran past the bound. */
+export function chromeAITimeoutReason(timeoutMs: number = CHROME_AI_PROBE_TIMEOUT_MS): string {
+  return `Gemini Nano unavailable: LanguageModel.availability() did not settle within ${timeoutMs / 1000} s`;
+}
+
+/**
+ * The Chrome AI lane as the page's capability probe shows it: a lane when
+ * Gemini Nano is ready or downloadable (the Run click starts the download),
+ * otherwise unavailable with the reason, including a probe that ran past the
+ * bound.
+ *
+ * @param probe - What `probeChromeAIStatus()` found.
+ * @returns `{ ok, reason?, note? }` for the lane list.
+ * @example
+ * chromeAILaneAvailability(await probeChromeAIStatus());
+ */
+export function chromeAILaneAvailability(probe: ChromeAIProbe): { ok: boolean; reason?: string; note?: string } {
+  if (probe.status === 'available') return { ok: true };
+  if (probe.status === 'downloadable' || probe.status === 'downloading') {
+    return { ok: true, note: 'Chrome downloads Gemini Nano once when you click Run' };
+  }
+  if (probe.timedOut) return { ok: false, reason: chromeAITimeoutReason() };
+  if (probe.status === 'unavailable') return { ok: false, reason: 'Gemini Nano unavailable on this device' };
+  return { ok: false, reason: 'Prompt API not supported' };
 }
 
 type ProgressListener = (pct: number) => void;

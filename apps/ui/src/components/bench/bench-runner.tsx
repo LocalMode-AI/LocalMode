@@ -34,8 +34,9 @@ import {
 import { BENCH_MODELS, SUITE_MODELS, estimateDownloadBytes } from '@/lib/bench/catalog';
 import { wllamaAvailability, type ProfileFile } from '@/lib/bench/adapters';
 import {
-  chromeAIStatus,
+  chromeAILaneAvailability,
   onChromeAIDownloadProgress,
+  probeChromeAIStatus,
   startChromeAIDownload,
   type ChromeAIStatus,
 } from '@/lib/bench/chrome-ai-download';
@@ -252,15 +253,10 @@ async function probeLaneAvailability(): Promise<{
   }
   // Gemini Nano is a lane whenever Chrome can supply it: ready now, or after
   // the one-time download the Run click starts (Chrome needs a user activation).
-  const chromeAIState = await chromeAIStatus();
-  const chromeAI: LaneAvailability =
-    chromeAIState === 'available'
-      ? { ok: true }
-      : chromeAIState === 'downloadable' || chromeAIState === 'downloading'
-        ? { ok: true, note: 'Chrome downloads Gemini Nano once when you click Run' }
-        : chromeAIState === 'unavailable'
-          ? { ok: false, reason: 'Gemini Nano unavailable on this device' }
-          : { ok: false, reason: 'Prompt API not supported' };
+  // availability() is bounded: a call that never settles leaves the lane unavailable, not the page probing.
+  const chromeAIProbe = await probeChromeAIStatus();
+  const chromeAIState = chromeAIProbe.status;
+  const chromeAI: LaneAvailability = chromeAILaneAvailability(chromeAIProbe);
   const gpuGate: LaneAvailability = webgpu ? { ok: true } : { ok: false, reason: 'no WebGPU' };
   const wllamaGate = await wllamaAvailability();
   return {

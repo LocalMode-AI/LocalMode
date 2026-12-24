@@ -96,7 +96,19 @@ function MockWllama(_paths: unknown, config?: { logger?: { debug: (...a: unknown
         if (typeof get === 'function') mockState.usedResources = get();
         return mockState.loadModelFromUrl(...args);
       },
-      createChatCompletion: (...args: unknown[]) => mockState.createChatCompletion(...args),
+      // Like wllama 4: stream=true with onData delivers every chunk to onData and
+      // resolves once the request ends (an onData throw rejects it); the
+      // async-iterator form is wllama's wrapper over that same callback path.
+      createChatCompletion: async (...args: unknown[]) => {
+        const result = await mockState.createChatCompletion(...args);
+        const options = args[0] as { stream?: boolean; onData?: (chunk: unknown) => void } | undefined;
+        if (options?.stream && typeof options.onData === 'function'
+          && result && typeof (result as AsyncIterable<unknown>)[Symbol.asyncIterator] === 'function') {
+          for await (const chunk of result as AsyncIterable<unknown>) options.onData(chunk);
+          return undefined;
+        }
+        return result;
+      },
       createCompletion: (...args: unknown[]) => mockState.createCompletion(...args),
       createEmbedding: vi.fn().mockResolvedValue({
         object: 'list',
