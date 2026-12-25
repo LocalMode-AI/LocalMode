@@ -12,7 +12,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { describe, expect, it } from 'vitest';
 
-import { ITEMS, TRACKS } from '../src/lib/coursework/catalog';
+import { COURSEWORK_RELEASE, ITEMS, TRACKS } from '../src/lib/coursework/catalog';
 import { canonicalRoute, categoryRoute, routeServedCategories } from '../src/app/blocks/category-map';
 
 const here = dirname(fileURLToPath(import.meta.url));
@@ -53,6 +53,14 @@ function strings(value: unknown): string[] {
 }
 
 describe('coursework catalog', () => {
+  it('links to LocalMode source at a fixed version, never at a moving branch', () => {
+    const refs = strings(ITEMS).flatMap((text) =>
+      [...text.matchAll(/github\.com\/LocalMode-AI\/LocalMode\/(?:blob|tree)\/([^/)\s]+)/g)].map((m) => m[1]),
+    );
+    expect(refs.length).toBeGreaterThan(0);
+    for (const ref of refs) expect(ref === COURSEWORK_RELEASE || /^[0-9a-f]{7,40}$/.test(ref), ref).toBe(true);
+  });
+
   it('has five tracks, each with items', () => {
     expect(TRACKS.map((t) => t.id)).toEqual([
       'ai-engineering',

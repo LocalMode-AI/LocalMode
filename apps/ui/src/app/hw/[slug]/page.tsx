@@ -29,13 +29,32 @@ import { SiteFooter } from '@/components/site-footer';
 import { JsonLd } from '@/components/json-ld';
 import { RichInline, RichText } from '@/components/coursework/rich-text';
 import { CodeBlock, PrintButton, ProgressMeter, QuizRunner, TaskChecklist } from '@/components/coursework/interactive';
-import { ITEMS, KIND_LABEL, LEVEL_LABEL, formatHours, getItem, getTrack, itemsOfTrack } from '@/lib/coursework/catalog';
+import {
+  COURSEWORK_RELEASE,
+  ITEMS,
+  KIND_LABEL,
+  LEVEL_LABEL,
+  formatHours,
+  getItem,
+  getTrack,
+  itemsOfTrack,
+} from '@/lib/coursework/catalog';
 import type { CourseworkItem, EvidenceKind, TeamSize } from '@/lib/coursework/types';
 import { breadcrumbGraph } from '@/lib/structured-data';
 import { ogImageUrl } from '@/lib/og';
 import { cn } from '@/lib/utils';
 
-const GITHUB_BLOB = 'https://github.com/LocalMode-AI/LocalMode/blob/main/';
+const GITHUB_REPO = 'https://github.com/LocalMode-AI/LocalMode';
+/** Works for files and folders: GitHub redirects a folder to its tree page. */
+const SOURCE_BASE = `${GITHUB_REPO}/blob/${COURSEWORK_RELEASE}/`;
+/** Where a student's own copy of the site runs (`pnpm --filter ui dev`). */
+const LOCAL_SITE = 'http://localhost:3000';
+
+const RELEASE_SETUP = `git clone --branch ${COURSEWORK_RELEASE} --depth 1 ${GITHUB_REPO}.git
+cd LocalMode
+pnpm install
+pnpm --filter "./packages/**" build
+pnpm --filter ui dev`;
 
 export const dynamicParams = false;
 
@@ -115,6 +134,53 @@ function AtAGlance({ item }: { item: CourseworkItem }) {
   );
 }
 
+/** Shown when results depend on one release: how to run that release instead of the live site. */
+function ReleaseSetup({ item }: { item: CourseworkItem }) {
+  // Assignments done in a fork fetch the tag in one of their own tasks.
+  const ownSetup = item.tasks.findIndex((t) => t.code?.some((c) => c.content.includes(`tag ${COURSEWORK_RELEASE}`)));
+  return (
+    <section
+      aria-labelledby="release-heading"
+      className="flex flex-col gap-3 rounded-xl border border-amber-600/30 bg-amber-500/5 p-5 text-sm text-muted-foreground"
+    >
+      <h2 id="release-heading" className="text-base font-semibold text-foreground">
+        Use the coursework release
+      </h2>
+      <p>
+        This assignment depends on how one release of LocalMode behaves. Use that release on your computer. Newer versions and
+        the live site may behave differently.
+      </p>
+      {ownSetup >= 0 ? (
+        <p>
+          <a href={`#task-${ownSetup + 1}`} className="font-medium text-primary underline underline-offset-4">
+            Task {ownSetup + 1}
+          </a>{' '}
+          has the commands.
+        </p>
+      ) : (
+        <>
+          <p>You need Git, Node 22.13 or newer, and pnpm.</p>
+          <CodeBlock snippet={{ lang: 'bash', caption: 'Download, build and start the release', content: RELEASE_SETUP }} />
+        </>
+      )}
+      {item.uses.blocks.length ? (
+        <p>
+          Then open{' '}
+          <a
+            href={`${LOCAL_SITE}/blocks`}
+            target="_blank"
+            rel="noopener noreferrer"
+            className="font-medium text-primary underline underline-offset-4"
+          >
+            localhost:3000/blocks
+          </a>
+          . The first page takes a while to appear.
+        </p>
+      ) : null}
+    </section>
+  );
+}
+
 /** What to know, install or read first. */
 function Prerequisites({ items }: { items: string[] }) {
   if (!items.length) return null;
@@ -141,8 +207,12 @@ function UsesPanel({ item }: { item: CourseworkItem }) {
   const { packages, blocks, components, repoPaths } = item.uses;
   const groups: { label: string; entries: { label: string; href: string; external: boolean }[] }[] = [
     {
-      label: 'Live blocks',
-      entries: blocks.map((b) => ({ label: b.replace(/^\/blocks\/?/, '') || 'gallery', href: b, external: false })),
+      label: item.pinned ? 'Blocks on your computer' : 'Live blocks',
+      entries: blocks.map((b) => ({
+        label: b.replace(/^\/blocks\/?/, '') || 'gallery',
+        href: item.pinned ? `${LOCAL_SITE}${b}` : b,
+        external: Boolean(item.pinned),
+      })),
     },
     {
       label: 'Packages',
@@ -154,7 +224,7 @@ function UsesPanel({ item }: { item: CourseworkItem }) {
     },
     {
       label: 'Source files',
-      entries: repoPaths.map((p) => ({ label: p, href: `${GITHUB_BLOB}${p}`, external: true })),
+      entries: repoPaths.map((p) => ({ label: p, href: `${SOURCE_BASE}${p}`, external: true })),
     },
   ];
   return (
@@ -288,6 +358,7 @@ export default async function CourseworkItemPage({ params }: { params: Promise<{
         <div className="grid grid-cols-1 gap-10 lg:grid-cols-[minmax(0,1fr)_280px]">
           <article className="flex min-w-0 flex-col gap-12">
             {!isQuiz ? <AtAGlance item={item} /> : null}
+            {item.pinned ? <ReleaseSetup item={item} /> : null}
 
             <Section id="overview" title={isQuiz ? 'Overview' : 'Scenario'}>
               <RichText text={item.scenario} />

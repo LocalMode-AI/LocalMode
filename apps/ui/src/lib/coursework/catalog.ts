@@ -10,6 +10,9 @@ import { NETWORKING_ITEMS } from './tracks/networking';
 import { PROJECT_STUDIO_ITEMS } from './tracks/project-studio';
 import { SECURITY_FOUNDATIONS_ITEMS } from './tracks/security-foundations';
 
+/** The git tag students work with: source links and local copies use it, so later releases never change an assignment. */
+export const COURSEWORK_RELEASE = 'coursework-2026';
+
 /** Every track, in display order. */
 export const TRACKS: CourseworkTrack[] = [
   {

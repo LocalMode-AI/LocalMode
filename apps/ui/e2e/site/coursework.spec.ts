@@ -23,7 +23,7 @@
 import { expect, test, type Page } from '@playwright/test';
 
 import { E2E_HW_SOL_PASSWORD } from '../hw-sol-env';
-import { ITEMS } from '../../src/lib/coursework/catalog';
+import { COURSEWORK_RELEASE, ITEMS } from '../../src/lib/coursework/catalog';
 
 const PASSWORD = process.env.HW_SOL_PASSWORD ?? E2E_HW_SOL_PASSWORD;
 
@@ -93,6 +93,36 @@ test.describe('coursework catalog (/hw)', () => {
       await expect(page.getByRole('heading', { level: 1, name: item.title })).toBeVisible();
     }
     expect(errors).toEqual([]);
+  });
+
+  test('an assignment tied to one release says how to run it and links to that release only', async ({ page }) => {
+    const pinned = ITEMS.filter((i) => i.pinned);
+    expect(pinned.length).toBeGreaterThan(0);
+    const clone = `git clone --branch ${COURSEWORK_RELEASE} --depth 1 https://github.com/LocalMode-AI/LocalMode.git`;
+    for (const item of ITEMS) {
+      await page.goto(`/hw/${item.slug}`);
+      const box = page.getByRole('region', { name: 'Use the coursework release' });
+      await expect(box, item.slug).toHaveCount(item.pinned ? 1 : 0);
+      for (const path of item.uses.repoPaths) {
+        await expect(page.getByRole('link', { name: path, exact: true }).first(), item.slug).toHaveAttribute(
+          'href',
+          `https://github.com/LocalMode-AI/LocalMode/blob/${COURSEWORK_RELEASE}/${path}`,
+        );
+      }
+      if (!item.pinned) continue;
+      const fetchesTag = item.tasks.findIndex((t) => t.code?.some((c) => c.content.includes(`tag ${COURSEWORK_RELEASE}`)));
+      if (fetchesTag >= 0) {
+        await expect(box.getByRole('link', { name: `Task ${fetchesTag + 1}` })).toHaveAttribute('href', `#task-${fetchesTag + 1}`);
+        await expect(box).not.toContainText('git clone');
+      } else {
+        await expect(box).toContainText(clone);
+      }
+      await expect(box.getByRole('link', { name: 'localhost:3000/blocks' }), item.slug).toHaveCount(item.uses.blocks.length ? 1 : 0);
+      for (const block of item.uses.blocks) {
+        await expect(page.locator(`aside a[href="${block}"]`), item.slug).toHaveCount(0);
+        await expect(page.locator(`aside a[href="http://localhost:3000${block}"]`), item.slug).toHaveCount(1);
+      }
+    }
   });
 
   test('checklist progress survives a reload', async ({ page }) => {
