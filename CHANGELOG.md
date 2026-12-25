@@ -5,6 +5,34 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.16.32] - 2026-12-25
+
+**Released:** `@localmode/core` 2.9.0, `@localmode/react` 2.5.0.
+
+### Upgrade notes
+
+- **Some filters that ran before now throw.** Unknown operators, an empty `$and`/`$or`, and comparisons on encrypted fields gave wrong results without an error. Filters with several operators on one field can match fewer documents, because every operator now applies.
+- **Earlier versions cannot read data that these versions wrote or upgraded**: metadata from `encryptionMiddleware`, encrypted audit payloads and `useEncryptedVault` vaults. The new versions read the old data. Run `await db.import(await db.export())` once on a database with `encryptionMiddleware` to upgrade it; vaults upgrade at the next unlock.
+- **`onToolApproval` must return `approved: true`.** Other truthy values no longer approve.
+- **`generateEphemeralAuditKey()` and `deriveAuditKey()` return a key pair for Ed25519.**
+
+### Added
+
+- **core 2.9.0:** `strict` on `encryptionMiddleware`; `CryptoKeyPair` audit keys; `payload_mismatch` and `payloadsNotChecked` in `verifyChain()`; `$exists`, `$and` and `$or` in the filter types.
+- **react 2.5.0:** `damagedIds` on `useEncryptedVault`.
+- **ui:** `estimatePasswordStrength()` in `ui/security-privacy/password-strength-bar`, a small on-device estimator. The Encrypted Vault block and the demos rated `P@ssw0rd` and `Password123!` as strong, because they only counted length and kinds of characters. Common words, years, sequences and repetitions now count as one guess each.
+- **ui:** a `denied` status on `ui/conversation/tool` and `ui/conversation/task`.
+
+### Fixed
+
+- **core 2.9.0:** the agent approval gate shows, and then runs, the same checked arguments, and only `approved: true` approves.
+- **core 2.9.0:** metadata filters apply every operator, `$and` and `$or`, and reject what they cannot evaluate.
+- **core 2.9.0:** `encryptionMiddleware` throws when a value was changed, moved, or encrypted with another key, instead of returning ciphertext or another record's value.
+- **core 2.9.0:** audit logs keep every entry when several calls or tabs write at once, and detect exchanged encrypted payloads.
+- **react 2.5.0:** a damaged item no longer locks the whole vault, and items cannot be swapped unnoticed.
+- **ui:** the Encrypted Vault block's audit log continues after a reload, no longer records note titles in plaintext, and says so when it cannot record. Its signing key was lost on every reload, so the earlier log could never be verified again; the block deletes that log. The browser no longer remembers note titles for autofill, and an unlock error that is not a wrong passphrase shows its real cause.
+- **ui:** the Research Agent block shows a refused tool call as denied; it showed it as completed.
+
 ## [2.16.31] - 2026-12-25
 
 ### Added

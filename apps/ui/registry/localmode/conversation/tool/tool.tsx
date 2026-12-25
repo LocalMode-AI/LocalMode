@@ -3,7 +3,7 @@
 /**
  * @file tool.tsx
  * @description A single tool invocation card. `Tool` renders a status-aware
- * header (pending / running / streaming / completed / error) and an expandable
+ * header (pending / running / streaming / completed / denied / error) and an expandable
  * body of JSON `ToolInput` params and a `ToolOutput`/error. A per-tool renderer
  * registry (`ToolRendererRegistry`) lets you customize specific tools; `Fallback`
  * is the generic view for unregistered tools; `ToolGroup` collapses consecutive
@@ -14,6 +14,7 @@
 import * as React from 'react';
 import {
   AlertCircle,
+  Ban,
   CheckCircle2,
   ChevronDown,
   CircleDashed,
@@ -34,6 +35,7 @@ export type ToolStatus =
   | 'running'
   | 'streaming'
   | 'completed'
+  | 'denied'
   | 'error';
 
 /** A single tool call's data. */
@@ -73,6 +75,11 @@ const STATUS_META: Record<
     label: 'Completed',
     icon: <CheckCircle2 className="size-3" />,
     badge: 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400',
+  },
+  denied: {
+    label: 'Denied',
+    icon: <Ban className="size-3" />,
+    badge: 'bg-amber-500/15 text-amber-700 dark:text-amber-400',
   },
   error: {
     label: 'Error',

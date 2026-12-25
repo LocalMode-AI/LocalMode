@@ -19,13 +19,19 @@
  *    chain remains verifiable when payloads are encrypted at rest.
  * 4. Optionally encrypted — when an AES-GCM `CryptoKey` is supplied via
  *    `options.encryption`, payloads are AES-GCM encrypted before
- *    persistence. The hash is always computed over the *plaintext*
- *    canonical JSON so verification works without the encryption key.
+ *    persistence, bound to the entry they belong to. The hash is always
+ *    computed over the *plaintext* canonical JSON, so the chain and its
+ *    signatures can be verified without the encryption key; whether each
+ *    payload still matches its hash can only be checked with it.
  * 5. Storage-agnostic — persists via any value satisfying the
  *    {@link StorageAdapter} contract (IndexedDB by default, MemoryStorage
  *    for tests, Dexie/idb/localForage for downstream apps).
  * 6. Network-free — this module performs no network I/O. `exportAuditLog()`
  *    yields JSON Lines that the caller may transmit anywhere they like.
+ *
+ * What it cannot detect: entries missing from the end of the chain. A shorter
+ * chain is a valid chain, so keep the entry count and the last hash somewhere
+ * else if that matters. Whoever holds the signing key can rewrite everything.
  *
  * Zero external dependencies — Web Crypto only.
  *
@@ -74,11 +80,13 @@ export interface AuditLogOptions {
   /** Optional injected storage adapter. Defaults to a dedicated `IndexedDBStorage('audit_log_{name}')`. */
   storage?: StorageAdapter;
   /**
-   * Optional caller-supplied signature key. Must be either an HMAC `CryptoKey`
-   * with hash `SHA-256` or an Ed25519 `CryptoKey`. When omitted, an ephemeral
-   * HMAC-SHA-256 key is generated for the lifetime of the instance.
+   * Optional caller-supplied signature key: an HMAC `CryptoKey` with hash
+   * `SHA-256`, or an Ed25519 `CryptoKeyPair`. An Ed25519 public key alone opens
+   * the chain for verification only; a private key alone can only start a chain.
+   * When omitted, an ephemeral HMAC-SHA-256 key is generated for the lifetime
+   * of the instance, so the chain cannot be reopened later.
    */
-  signatureKey?: CryptoKey;
+  signatureKey?: CryptoKey | CryptoKeyPair;
   /** Optional AES-GCM encryption key. When provided, payloads are encrypted at rest. Hashes remain over plaintext. */
   encryption?: { key: CryptoKey };
   /** Default chunk size for `list()`/`verifyChain()`/`exportAuditLog()` cancellation checks. Defaults to 1000. */
@@ -138,7 +146,14 @@ export interface VerifyResult {
     | 'hash_mismatch'
     | 'prev_hash_mismatch'
     | 'signature_mismatch'
+    | 'payload_mismatch'
     | 'storage_error';
+  /**
+   * Encrypted payloads that were not compared with their hash: all of them when
+   * the log was opened without the encryption key, otherwise only payloads
+   * written before core 2.9.0 whose match cannot be confirmed. Absent when zero.
+   */
+  payloadsNotChecked?: number;
   /** Number of entries actually checked (may be less than total when aborted or broken). */
   entriesChecked: number;
   /** Wall-clock duration of the verify call in milliseconds. */
@@ -178,7 +193,7 @@ export interface AuditLog {
   /** Release the storage adapter (only adapters this log opened itself; injected adapters are left untouched). */
   close(): Promise<void>;
   /**
-   * Internal: the verification key (public for HMAC, public-key for Ed25519).
+   * Internal: the verification key (the shared key for HMAC, the public key for Ed25519).
    * Exposed so that `verifyChain()` and `exportAuditLog()` can read it without
    * a closure handshake.
    * @internal
@@ -215,6 +230,8 @@ export interface AuditLog {
  */
 interface EncryptedPayload {
   __aesgcm: 1;
+  /** 2: bound to the hash of its entry. Absent on payloads written before that. */
+  v?: 2;
   ciphertext: string; // base64
   iv: string; // base64
 }
@@ -356,6 +373,9 @@ async function sha256(input: string): Promise<string> {
  */
 async function signEntry(hash: string, key: CryptoKey): Promise<string> {
   const algoName = (key.algorithm as { name: string }).name;
+  if (!key.usages.includes('sign')) {
+    throw new AuditLogError('The signature key cannot sign: it is a verification key', 'unusable_key');
+  }
   const data = new TextEncoder().encode(hash);
   if (algoName === 'HMAC') {
     const sig = await crypto.subtle.sign('HMAC', key, data);
@@ -381,6 +401,9 @@ async function verifySignature(
   key: CryptoKey
 ): Promise<boolean> {
   const algoName = (key.algorithm as { name: string }).name;
+  if (!key.usages.includes('verify')) {
+    throw new AuditLogError('The signature key cannot verify: it is a private signing key', 'unusable_key');
+  }
   const data = new TextEncoder().encode(hash);
   let sigBuffer: ArrayBuffer;
   try {
@@ -405,35 +428,40 @@ async function verifySignature(
 // ============================================================================
 
 /**
- * AES-GCM encrypt a JSON-serializable payload. Returns the persisted blob.
+ * AES-GCM encrypt a JSON-serializable payload, bound to the hash of its entry.
+ * Returns the persisted blob.
  * @internal
  */
-async function encryptPayload(payload: unknown, key: CryptoKey): Promise<EncryptedPayload> {
+async function encryptPayload(payload: unknown, key: CryptoKey, hash: string): Promise<EncryptedPayload> {
   const iv = new Uint8Array(12);
   crypto.getRandomValues(iv);
-  const plaintext = new TextEncoder().encode(JSON.stringify(payload));
+  // A missing payload has no JSON; it is kept as empty text.
+  const plaintext = new TextEncoder().encode(JSON.stringify(payload) ?? '');
   const ciphertext = await crypto.subtle.encrypt(
-    { name: 'AES-GCM', iv },
+    { name: 'AES-GCM', iv, additionalData: new TextEncoder().encode(hash) },
     key,
     plaintext
   );
   return {
     __aesgcm: 1,
+    v: 2,
     ciphertext: bufferToBase64(ciphertext),
     iv: bufferToBase64(iv.buffer),
   };
 }
 
 /**
- * AES-GCM decrypt a persisted blob.
+ * AES-GCM decrypt the persisted blob of the entry with this hash.
  * @internal
  */
-async function decryptPayload(blob: EncryptedPayload, key: CryptoKey): Promise<unknown> {
+async function decryptPayload(blob: EncryptedPayload, key: CryptoKey, hash: string): Promise<unknown> {
   try {
     const ct = base64ToBuffer(blob.ciphertext);
     const iv = base64ToBuffer(blob.iv);
-    const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv }, key, ct);
-    return JSON.parse(new TextDecoder().decode(plaintext));
+    const bound = blob.v === undefined ? {} : { additionalData: new TextEncoder().encode(hash) };
+    const plaintext = await crypto.subtle.decrypt({ name: 'AES-GCM', iv, ...bound }, key, ct);
+    const text = new TextDecoder().decode(plaintext);
+    return text === '' ? undefined : JSON.parse(text);
   } catch (cause) {
     throw new AuditLogError(
       'Failed to decrypt audit log payload',
@@ -458,6 +486,11 @@ function isEncryptedBlob(v: unknown): v is EncryptedPayload {
 // Public: Key derivation / generation
 // ============================================================================
 
+/** The fixed PKCS#8 header of an Ed25519 private key (RFC 8410); the 32-byte seed follows. */
+const ED25519_PKCS8_PREFIX = [
+  0x30, 0x2e, 0x02, 0x01, 0x00, 0x30, 0x05, 0x06, 0x03, 0x2b, 0x65, 0x70, 0x04, 0x22, 0x04, 0x20,
+];
+
 /**
  * Options for {@link deriveAuditKey}.
  */
@@ -477,10 +510,10 @@ export interface DeriveAuditKeyOptions {
 /**
  * Derive a signature key from a passphrase using PBKDF2-SHA-256.
  *
- * The default algorithm is HMAC-SHA-256 (universally supported). For
- * `algorithm: 'Ed25519'` the runtime must support deterministic Ed25519
- * key derivation via Web Crypto, which is currently uncommon — most
- * callers should use HMAC.
+ * The default algorithm is HMAC-SHA-256 (universally supported) and gives one
+ * `CryptoKey`. `algorithm: 'Ed25519'` gives a `CryptoKeyPair`, where the runtime
+ * supports Ed25519. The public key is always extractable: it is what an auditor
+ * needs to verify the chain.
  *
  * @example
  * ```ts
@@ -490,11 +523,13 @@ export interface DeriveAuditKeyOptions {
  * ```
  *
  * @throws AuditLogError code `unsupported_signature_algorithm`
- *         When `algorithm` is `'Ed25519'` but the runtime does not support
- *         deterministic derivation.
+ *         When `algorithm` is `'Ed25519'` but the runtime does not support it.
  * @throws AuditLogError code `crypto_unsupported` when Web Crypto is missing.
  */
-export async function deriveAuditKey(options: DeriveAuditKeyOptions): Promise<CryptoKey> {
+export async function deriveAuditKey(options: DeriveAuditKeyOptions & { algorithm: 'Ed25519' }): Promise<CryptoKeyPair>;
+export async function deriveAuditKey(options: DeriveAuditKeyOptions & { algorithm?: 'HMAC' }): Promise<CryptoKey>;
+export async function deriveAuditKey(options: DeriveAuditKeyOptions): Promise<CryptoKey | CryptoKeyPair>;
+export async function deriveAuditKey(options: DeriveAuditKeyOptions): Promise<CryptoKey | CryptoKeyPair> {
   assertCryptoSupported();
   const {
     passphrase,
@@ -530,7 +565,7 @@ export async function deriveAuditKey(options: DeriveAuditKeyOptions): Promise<Cr
     );
   }
 
-  // Ed25519 path: derive 32 raw bytes via PBKDF2 and import as Ed25519.
+  // Ed25519 path: derive the 32-byte private seed via PBKDF2.
   let raw: ArrayBuffer;
   try {
     raw = await crypto.subtle.deriveBits(
@@ -552,16 +587,21 @@ export async function deriveAuditKey(options: DeriveAuditKeyOptions): Promise<Cr
   }
 
   try {
-    return await crypto.subtle.importKey(
-      'raw',
-      raw,
-      { name: 'Ed25519' },
-      extractable,
-      ['sign']
+    // Web Crypto imports a raw Ed25519 key only as a public key, so the seed goes
+    // in as PKCS#8. The JWK of that key contains the matching public key (`x`).
+    const pkcs8 = new Uint8Array([...ED25519_PKCS8_PREFIX, ...new Uint8Array(raw)]);
+    const algorithmId = { name: 'Ed25519' };
+    const { x } = await crypto.subtle.exportKey(
+      'jwk',
+      await crypto.subtle.importKey('pkcs8', pkcs8, algorithmId, true, ['sign'])
     );
+    return {
+      privateKey: await crypto.subtle.importKey('pkcs8', pkcs8, algorithmId, extractable, ['sign']),
+      publicKey: await crypto.subtle.importKey('jwk', { kty: 'OKP', crv: 'Ed25519', x }, algorithmId, true, ['verify']),
+    };
   } catch (cause) {
     throw new AuditLogError(
-      'Ed25519 deterministic key derivation is not supported in this runtime',
+      'Ed25519 is not supported by this runtime',
       'unsupported_signature_algorithm',
       { cause: cause instanceof Error ? cause : undefined }
     );
@@ -581,7 +621,8 @@ export interface GenerateEphemeralAuditKeyOptions {
 /**
  * Generate a fresh random signature key for the lifetime of a session.
  *
- * Default algorithm is HMAC-SHA-256. Ed25519 is only available where
+ * Default algorithm is HMAC-SHA-256, which gives one `CryptoKey`.
+ * `algorithm: 'Ed25519'` gives a `CryptoKeyPair` and is only available where
  * `crypto.subtle.generateKey({ name: 'Ed25519' }, ...)` is supported.
  *
  * @example
@@ -591,8 +632,17 @@ export interface GenerateEphemeralAuditKeyOptions {
  * ```
  */
 export async function generateEphemeralAuditKey(
+  options: GenerateEphemeralAuditKeyOptions & { algorithm: 'Ed25519' }
+): Promise<CryptoKeyPair>;
+export async function generateEphemeralAuditKey(
+  options?: GenerateEphemeralAuditKeyOptions & { algorithm?: 'HMAC' }
+): Promise<CryptoKey>;
+export async function generateEphemeralAuditKey(
+  options?: GenerateEphemeralAuditKeyOptions
+): Promise<CryptoKey | CryptoKeyPair>;
+export async function generateEphemeralAuditKey(
   options: GenerateEphemeralAuditKeyOptions = {}
-): Promise<CryptoKey> {
+): Promise<CryptoKey | CryptoKeyPair> {
   assertCryptoSupported();
   const { algorithm = 'HMAC', extractable = false } = options;
 
@@ -605,12 +655,11 @@ export async function generateEphemeralAuditKey(
   }
 
   try {
-    const pair = (await crypto.subtle.generateKey(
+    return (await crypto.subtle.generateKey(
       { name: 'Ed25519' } as unknown as AlgorithmIdentifier,
       extractable,
       ['sign', 'verify']
     )) as CryptoKeyPair;
-    return pair.privateKey;
   } catch (cause) {
     throw new AuditLogError(
       'Ed25519 is not supported by this runtime',
@@ -749,9 +798,14 @@ export async function createAuditLog(options: AuditLogOptions): Promise<AuditLog
   }
 
   // Resolve signature key.
-  let key: CryptoKey;
+  let signingKey: CryptoKey;
+  let verificationKey: CryptoKey;
   if (signatureKey) {
-    const algoName = (signatureKey.algorithm as { name: string }).name;
+    const pair =
+      'privateKey' in signatureKey ? signatureKey : { privateKey: signatureKey, publicKey: signatureKey };
+    signingKey = pair.privateKey;
+    verificationKey = pair.publicKey;
+    const algoName = (signingKey.algorithm as { name: string }).name;
     if (
       !(algoName === 'HMAC' || algoName === 'Ed25519')
     ) {
@@ -761,7 +815,7 @@ export async function createAuditLog(options: AuditLogOptions): Promise<AuditLog
       );
     }
     if (algoName === 'HMAC') {
-      const hash = (signatureKey.algorithm as { hash?: { name?: string } }).hash;
+      const hash = (signingKey.algorithm as { hash?: { name?: string } }).hash;
       if (hash && hash.name && hash.name !== 'SHA-256') {
         throw new AuditLogError(
           `HMAC keys must use SHA-256 (received ${hash.name}).`,
@@ -769,9 +823,8 @@ export async function createAuditLog(options: AuditLogOptions): Promise<AuditLog
         );
       }
     }
-    key = signatureKey;
   } else {
-    key = await generateEphemeralAuditKey();
+    signingKey = verificationKey = await generateEphemeralAuditKey();
   }
 
   // Ensure the audit collection exists.
@@ -787,39 +840,63 @@ export async function createAuditLog(options: AuditLogOptions): Promise<AuditLog
   // Verify the tail signature so we fail fast on key mismatch.
   if (persisted.length > 0) {
     const tail = persisted[persisted.length - 1]!;
-    const ok = await verifySignature(tail.hash, tail.signature, key);
-    if (!ok) {
-      // Detach if we own the storage adapter so we don't leak the connection.
-      if (ownsStorage) {
-        try {
-          await storage.close();
-        } catch {
-          // ignore
-        }
+    try {
+      if (!(await verifySignature(tail.hash, tail.signature, verificationKey))) {
+        throw new AuditLogError(
+          'Existing audit chain tail signature does not verify under the supplied key',
+          'signature_mismatch'
+        );
       }
-      throw new AuditLogError(
-        'Existing audit chain tail signature does not verify under the supplied key',
-        'signature_mismatch'
-      );
+    } catch (error) {
+      // Detach if we own the storage adapter so we don't leak the connection.
+      if (ownsStorage) await Promise.resolve(storage.close()).catch(() => undefined);
+      throw error;
     }
   }
 
-  // In-memory tail tracking.
-  let nextSeq = persisted.length;
-  let tailEntry: PersistedEntry | null =
-    persisted.length > 0 ? persisted[persisted.length - 1]! : null;
-  let headEntry: PersistedEntry | null = persisted.length > 0 ? persisted[0]! : null;
-  // Also track ids for duplicate detection without re-reading storage.
-  const knownIds = new Set<string>(persisted.map((e) => e.id));
+  // In-memory view of the chain: what `append()` needs without re-reading storage.
+  let nextSeq = 0;
+  let tailEntry: PersistedEntry | null = null;
+  let headEntry: PersistedEntry | null = null;
+  let knownIds = new Set<string>();
+  const track = (entries: PersistedEntry[]): void => {
+    headEntry = entries[0] ?? null;
+    tailEntry = entries[entries.length - 1] ?? null;
+    // Not the entry count: after a gap that would overwrite an existing entry.
+    nextSeq = tailEntry ? tailEntry.seq + 1 : 0;
+    knownIds = new Set(entries.map((e) => e.id));
+  };
+  track(persisted);
 
   // ---- Method implementations ----
 
-  const append = async (
+  // Every entry needs the hash of the one before it, so appends run one at a
+  // time: in this instance through a queue, across tabs through a Web Lock.
+  let queue: Promise<unknown> = Promise.resolve();
+  const oneAtATime = <T>(task: () => Promise<T>): Promise<T> => {
+    const locks = typeof navigator === 'undefined' ? undefined : navigator.locks;
+    const run = queue.then(() =>
+      locks ? (locks.request(`localmode-${collection.id}`, task) as Promise<T>) : task()
+    );
+    queue = run.catch(() => undefined);
+    return run;
+  };
+
+  const append = (kind: string, payload: unknown, appendOptions: AppendOptions = {}): Promise<AuditEntry> =>
+    oneAtATime(async () => {
+      throwIfAborted(appendOptions.abortSignal);
+      // Another instance on the same storage may have written since.
+      if (await storage.getDocument(makeEntryId(name, nextSeq))) {
+        track(await readAllEntries(storage, collection.id));
+      }
+      return appendNext(kind, payload, appendOptions);
+    });
+
+  const appendNext = async (
     kind: string,
     payload: unknown,
-    appendOptions: AppendOptions = {}
+    appendOptions: AppendOptions
   ): Promise<AuditEntry> => {
-    throwIfAborted(appendOptions.abortSignal);
 
     const id = appendOptions.id ?? crypto.randomUUID();
     if (knownIds.has(id)) {
@@ -849,16 +926,21 @@ export async function createAuditLog(options: AuditLogOptions): Promise<AuditLog
     const prevHash = tailEntry ? tailEntry.hash : null;
 
     // Hash is computed over plaintext canonical JSON (NEVER the ciphertext).
-    const canonicalInput =
-      (prevHash ?? '') +
-      canonicalize({ id, timestamp, prevHash, kind, payload });
-    const hash = await sha256(canonicalInput);
-    const signature = await signEntry(hash, key);
+    // An encrypted payload is stored as JSON, so it is hashed in that form too:
+    // a Date, for example, comes back as a string.
+    const canonicalInput = (value: unknown) =>
+      (prevHash ?? '') + canonicalize({ id, timestamp, prevHash, kind, payload: value });
+    let hashed = canonicalInput(payload);
+    if (encryption && payload !== undefined) {
+      hashed = canonicalInput(JSON.parse(JSON.stringify(payload)));
+    }
+    const hash = await sha256(hashed);
+    const signature = await signEntry(hash, signingKey);
 
     // Persist (encrypted if configured).
     const persistedPayload =
       encryption?.key !== undefined
-        ? await encryptPayload(payload, encryption.key)
+        ? await encryptPayload(payload, encryption.key, hash)
         : payload;
 
     throwIfAborted(appendOptions.abortSignal);
@@ -901,11 +983,11 @@ export async function createAuditLog(options: AuditLogOptions): Promise<AuditLog
     };
   };
 
-  const decryptIfNeeded = async (raw: unknown): Promise<unknown> => {
-    if (encryption?.key !== undefined && isEncryptedBlob(raw)) {
-      return decryptPayload(raw, encryption.key);
+  const readPayload = async ({ payload, hash }: PersistedEntry): Promise<unknown> => {
+    if (encryption?.key !== undefined && isEncryptedBlob(payload)) {
+      return decryptPayload(payload, encryption.key, hash);
     }
-    return raw;
+    return payload;
   };
 
   const list = async (listOptions: ListOptions = {}): Promise<AuditEntry[]> => {
@@ -924,7 +1006,7 @@ export async function createAuditLog(options: AuditLogOptions): Promise<AuditLog
         skipped++;
         continue;
       }
-      const payload = await decryptIfNeeded(e.payload);
+      const payload = await readPayload(e);
       out.push({
         id: e.id,
         timestamp: e.timestamp,
@@ -948,7 +1030,7 @@ export async function createAuditLog(options: AuditLogOptions): Promise<AuditLog
       hash: headEntry.hash,
       signature: headEntry.signature,
       kind: headEntry.kind,
-      payload: await decryptIfNeeded(headEntry.payload),
+      payload: await readPayload(headEntry),
     };
   };
 
@@ -961,7 +1043,7 @@ export async function createAuditLog(options: AuditLogOptions): Promise<AuditLog
       hash: tailEntry.hash,
       signature: tailEntry.signature,
       kind: tailEntry.kind,
-      payload: await decryptIfNeeded(tailEntry.payload),
+      payload: await readPayload(tailEntry),
     };
   };
 
@@ -996,7 +1078,7 @@ export async function createAuditLog(options: AuditLogOptions): Promise<AuditLog
     tail,
     count,
     close,
-    _verificationKey: key,
+    _verificationKey: verificationKey,
     _encryptionKey: encryption?.key ?? null,
     _readRawEntries,
     _chunkSize: chunkSize,
@@ -1014,11 +1096,13 @@ export async function createAuditLog(options: AuditLogOptions): Promise<AuditLog
  * signatures.
  *
  * `verifyChain()` does NOT require the encryption key — only the signature
- * verification key (which is part of the {@link AuditLog} instance). For
- * encrypted logs, the persisted record stores the canonical-plaintext hash;
- * this function verifies the signature over that stored hash and checks the
- * `prevHash` link, but it cannot recompute the hash without the plaintext.
- * On unencrypted logs, the hash is fully recomputed.
+ * verification key (which is part of the {@link AuditLog} instance). Without the
+ * encryption key it verifies the links and the signatures, but not that each
+ * encrypted payload still belongs to its entry: `payloadsNotChecked` counts
+ * those. Open the log with the encryption key to check them as well.
+ *
+ * Entries removed from the end are not detected: compare `count()` and the hash
+ * of `tail()` with values you keep elsewhere.
  *
  * @example
  * ```ts
@@ -1051,6 +1135,7 @@ export async function verifyChain(
   const total = entries.length;
   let prevHash: string | null = null;
   let checked = 0;
+  let payloadsNotChecked = 0;
 
   for (let i = 0; i < total; i++) {
     if (i > 0 && i % chunkSize === 0) {
@@ -1073,11 +1158,27 @@ export async function verifyChain(
       };
     }
 
-    // 2. hash recomputation — only when payload is plaintext (i.e., the log was
-    //    not encrypted, or the persisted plaintext matches what was hashed).
-    //    For encrypted logs we cannot recompute without the encryption key, so
-    //    we trust the stored hash but still verify the signature over it.
-    if (!isEncryptedBlob(e.payload)) {
+    // 2. hash recomputation, over the plaintext payload. Without the encryption
+    //    key an encrypted payload cannot be compared with the stored hash; the
+    //    signature over that hash is still verified below.
+    const blob = isEncryptedBlob(e.payload) ? e.payload : null;
+    let payload = e.payload;
+    if (blob && log._encryptionKey) {
+      try {
+        payload = await decryptPayload(blob, log._encryptionKey, e.hash);
+      } catch {
+        return {
+          ok: false,
+          brokenAt: i,
+          reason: 'payload_mismatch',
+          entriesChecked: checked,
+          durationMs: Date.now() - start,
+        };
+      }
+    }
+    if (blob && !log._encryptionKey) {
+      payloadsNotChecked++;
+    } else {
       const canonicalInput =
         (e.prevHash ?? '') +
         canonicalize({
@@ -1085,7 +1186,7 @@ export async function verifyChain(
           timestamp: e.timestamp,
           prevHash: e.prevHash,
           kind: e.kind,
-          payload: e.payload,
+          payload,
         });
       let recomputed: string;
       try {
@@ -1099,7 +1200,11 @@ export async function verifyChain(
           durationMs: Date.now() - start,
         };
       }
-      if (recomputed !== e.hash) {
+      if (recomputed !== e.hash && blob && blob.v === undefined) {
+        // The older format neither names its entry nor hashed dates the way they
+        // were stored, so a difference is reported but proves nothing.
+        payloadsNotChecked++;
+      } else if (recomputed !== e.hash) {
         return {
           ok: false,
           brokenAt: i,
@@ -1115,7 +1220,7 @@ export async function verifyChain(
     try {
       sigOk = await verifySignature(e.hash, e.signature, log._verificationKey);
     } catch (err) {
-      if (err instanceof AuditLogError && err.code === 'aborted') throw err;
+      if (err instanceof AuditLogError) throw err;
       return {
         ok: false,
         brokenAt: i,
@@ -1145,6 +1250,7 @@ export async function verifyChain(
 
   return {
     ok: true,
+    ...(payloadsNotChecked > 0 ? { payloadsNotChecked } : {}),
     entriesChecked: checked,
     durationMs: Date.now() - start,
   };
@@ -1191,7 +1297,7 @@ export async function* exportAuditLog(
 
     let payload: unknown = e.payload;
     if (options.decryptPayloads && log._encryptionKey && isEncryptedBlob(payload)) {
-      payload = await decryptPayload(payload, log._encryptionKey);
+      payload = await decryptPayload(payload, log._encryptionKey, e.hash);
     }
 
     const line = JSON.stringify({

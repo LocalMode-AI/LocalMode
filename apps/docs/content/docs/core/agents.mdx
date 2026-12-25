@@ -213,21 +213,21 @@ The callback receives the pending call:
 | Field | Type | Description |
 |-------|------|-------------|
 | `toolName` | `string` | Name of the tool the model wants to call |
-| `args` | `Record<string, unknown>` | Arguments proposed by the model (schema validation happens at execution, as for ungated calls) |
+| `args` | `Record<string, unknown>` | A copy of the arguments the tool will run with, after the tool's schema has checked and converted them. Changing the copy changes nothing. A call the schema rejects is never shown: the model gets the error instead |
 | `stepIndex` | `number` | Zero-based step index of the pending tool call |
 
 ### ToolApprovalDecision
 
 | Decision | Effect |
 |----------|--------|
-| `{ approved: true }` | The loop resumes and executes the tool exactly like an ungated call |
+| `{ approved: true }` | The loop resumes and executes the tool with the arguments shown. Only the boolean `true` approves: a string such as `'yes'`, a missing decision or any other value counts as a denial |
 | `{ approved: false, reason? }` | The tool is **not** executed — the loop records a denial observation (including the optional reason) and continues, so the model can adapt. Denial is an observation, not an error |
 
 ### Approval Semantics
 
 - **Fail-fast** — a run that includes a tool with `requiresApproval: true` but no effective `onToolApproval` callback throws an `AgentError` before any model call.
-- **Recorded on the step** — gated steps carry `AgentStep.approval` (`{ decision: 'approved' | 'denied', reason? }`); the field is absent on ungated steps.
-- **No built-in approval timeout** — the loop waits indefinitely for the decision. The escape hatch is the run's `abortSignal`: a pending decision races the signal, and aborting rejects the run immediately without executing the tool.
+- **Recorded on the step** — gated steps carry `AgentStep.approval` (`{ decision: 'approved' | 'denied', reason? }`), and their `toolArgs` are the arguments that were approved. The field is absent on ungated steps.
+- **No built-in approval timeout** — the loop waits indefinitely for the decision. The escape hatch is the run's `abortSignal`: a pending decision races the signal, and aborting rejects the run immediately without executing the tool, even when the approval arrives at the same moment.
 - **Timing** — approval wait time does not count toward `maxDurationMs` (human decision latency is unbounded), but it *is* included in `AgentStep.durationMs` and `AgentResult.totalDurationMs`, which report wall-clock reality.
 
 <Callout type="info" title="React">

@@ -499,7 +499,7 @@ There is intentionally no `clear` — the audit log is append-only. For full API
 
 ## useEncryptedVault
 
-Passphrase-locked, encrypted CRUD vault over a pluggable core `StorageAdapter` (default: a dedicated `IndexedDBStorage('vault_<name>')`). Items are AES-GCM envelopes at rest (fresh 12-byte IV per write, versioned, base64) — everything except the item id and timestamps is ciphertext. The key is derived once per unlock via core `deriveEncryptionKey` (PBKDF2) and held only in a ref while unlocked; the passphrase is never retained and no key material is ever persisted. `lock()` and unmount clear it.
+Passphrase-locked, encrypted CRUD vault over a pluggable core `StorageAdapter` (default: a dedicated `IndexedDBStorage('vault_<name>')`). Items are AES-GCM envelopes at rest (fresh 12-byte IV per write, bound to the item id) — everything except the item id and timestamps is ciphertext. The key is derived once per unlock via core `deriveEncryptionKey` (PBKDF2) and held only in a ref while unlocked; the passphrase is never retained and no key material is ever persisted. `lock()` and unmount clear it.
 
 A single `unlock(passphrase)` entrypoint initializes the vault on first use and verifies the passphrase afterwards — wrong passphrases are detected deterministically via an encrypted verifier record, which works even on an empty vault.
 
@@ -550,6 +550,7 @@ function Vault() {
 |----------|------|-------------|
 | `status` | `'uninitialized' \| 'locked' \| 'unlocked'` | Vault lifecycle state, detected from the persisted meta record on mount |
 | `items` | `VaultItem<T>[]` | Decrypted item list while unlocked; `[]` otherwise |
+| `damagedIds` | `string[]` | Ids of stored items that did not decrypt because their records were damaged, changed, or moved. The other items open normally; remove a damaged one with `deleteItem(id)` |
 | `isBusy` | `boolean` | True while an unlock/CRUD/refresh operation is in flight |
 | `error` | `Error \| null` | Last operation error — `VaultPassphraseError` on wrong passphrase, `VaultLockedError` on CRUD while locked |
 | `unlock` | `(passphrase) => Promise<boolean>` | Unlock the vault — initializes on first use, verifies the passphrase afterwards. Resolves `true` on success |
@@ -561,7 +562,7 @@ function Vault() {
 | `refresh` | `() => Promise<void>` | Re-read and decrypt all items from storage into `items` |
 | `cancel` | `() => void` | Abort the in-flight operation (silent — no `error` state) |
 
-Methods never throw to the caller — failures resolve `null`/`false` and surface via `error`. Encryption uses the Web Crypto API only, so the vault requires a secure context (HTTPS or localhost). One vault per storage namespace: give each vault its own adapter (the default IndexedDB database is already namespaced per vault name). For the underlying primitives, see the [Encryption](/docs/core/security) documentation.
+Methods never throw to the caller — failures resolve `null`/`false` and surface via `error`. Encryption uses the Web Crypto API only, so the vault requires a secure context (HTTPS or localhost). One vault per storage namespace: give each vault its own adapter (the default IndexedDB database is already namespaced per vault name). A deleted item, or one put back to an earlier version, is not noticed. For the underlying primitives, see the [Encryption](/docs/core/security) documentation.
 
 ## Blocks
 

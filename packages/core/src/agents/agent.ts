@@ -101,11 +101,12 @@ export function createAgent(config: AgentConfig): Agent {
       // Validated at run() start (not createAgent) because the callback may
       // arrive per-run. Thrown before any model call or tool execution.
       if (!onToolApproval) {
-        const gatedTool = tools.find((tool) => tool.requiresApproval === true);
+        // Any truthy flag gates the tool, as in the loop: an untyped 'true' must not run unasked.
+        const gatedTool = tools.find((tool) => tool.requiresApproval);
         if (gatedTool) {
           const { AgentError } = await import('../errors/index.js');
           throw new AgentError(
-            `Tool "${gatedTool.name}" has requiresApproval: true but no onToolApproval callback is configured.`,
+            `Tool "${gatedTool.name}" has requiresApproval set but no onToolApproval callback is configured.`,
             {
               hint: 'Provide an onToolApproval callback (or use useAgent, which supplies one) — approval-gated tools cannot execute without a decision path.',
             }

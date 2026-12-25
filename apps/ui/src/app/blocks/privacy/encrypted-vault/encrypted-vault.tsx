@@ -10,7 +10,10 @@ import { FileUp, Lock, Plus, ShieldCheck, Download, ListChecks } from 'lucide-re
 import {
   createAuditLog,
   exportAuditLog,
+  generateEphemeralAuditKey,
+  IndexedDBStorage,
   type AuditLog,
+  type StorageAdapter,
 } from '@localmode/core';
 import { useEncryptedVault, useAuditLog } from '@localmode/react';
 
@@ -18,43 +21,50 @@ import { PassphraseGate } from '@/components/passphrase-gate';
 import { VaultItemCard } from '@/components/vault-item-card';
 import { LockStatusBadge } from '@/components/lock-status-badge';
 import { cn } from '@/lib/utils';
-import type { StrengthColor } from '@/components/password-strength-bar';
+import { estimatePasswordStrength } from '@/components/password-strength-bar';
 
 /** Minimum passphrase length enforced in vault create mode. */
 const MIN_PASSPHRASE_LENGTH = 8;
 
-/**
- * Vault + audit-log storage namespace (default IndexedDB).
- * STORAGE-KEY STABILITY: must stay `'privacy-vault'` — existing user vaults and
- * the raw-IndexedDB E2E probe `vectordb_vault_privacy-vault` depend on it.
- */
+/** Storage name of the vault. Must stay the same: existing vaults are stored under it. */
 const VAULT_NAME = 'privacy-vault';
 
-/** Caller-computed passphrase strength (0–100) with a label + semantic color. */
-interface PassphraseStrength {
-  value: number;
-  label?: string;
-  color: StrengthColor;
-}
+/** Database of the audit log and its signing key. */
+const AUDIT_NAME = 'privacy-vault-audit';
+
+/** Record that holds the signing key, in its own collection next to the log. */
+const AUDIT_KEY_ID = 'signing-key';
+
+/** Earlier versions signed with a key that was lost on reload and logged note titles in plaintext. */
+const OLD_AUDIT_DATABASE = 'vectordb_audit_log_privacy-vault';
 
 /**
- * Length + character-class passphrase strength estimator (the block computes
- * strength; the primitives stay presentational).
+ * Open the audit log with a signing key that survives a reload. The key is a
+ * non-extractable CryptoKey kept in this browser, because locked-out attempts
+ * must be logged too. It shows edits made outside this app; it does not protect
+ * against someone who can run code on this page.
  */
-function estimateStrength(passphrase: string): PassphraseStrength {
-  const classes =
-    (/[a-z]/.test(passphrase) ? 1 : 0) +
-    (/[A-Z]/.test(passphrase) ? 1 : 0) +
-    (/[0-9]/.test(passphrase) ? 1 : 0) +
-    (/[^a-zA-Z0-9]/.test(passphrase) ? 1 : 0);
-  const lengthScore = Math.min(passphrase.length, 16) / 16;
-  const value = Math.round(lengthScore * 60 + (classes / 4) * 40);
-  return {
-    value,
-    label:
-      passphrase.length === 0 ? undefined : value < 40 ? 'Weak' : value < 70 ? 'Good' : 'Strong',
-    color: value < 40 ? 'error' : value < 70 ? 'warning' : 'success',
+async function openAuditLog(): Promise<{ log: AuditLog; close: () => Promise<void> }> {
+  indexedDB.deleteDatabase(OLD_AUDIT_DATABASE);
+  const storage = new IndexedDBStorage(AUDIT_NAME) as unknown as StorageAdapter;
+  await storage.open();
+  const loadKey = async (): Promise<CryptoKey> => {
+    const saved = (await storage.getDocument(AUDIT_KEY_ID))?.metadata?.key;
+    if (saved instanceof CryptoKey) return saved;
+    const key = await generateEphemeralAuditKey();
+    const now = Date.now();
+    await storage.addDocument({ id: AUDIT_KEY_ID, collectionId: 'keys', metadata: { key }, createdAt: now, updatedAt: now });
+    return key;
   };
+  try {
+    // One tab at a time, or two tabs opened together would each make a key.
+    const signatureKey = navigator.locks ? await navigator.locks.request(AUDIT_NAME, loadKey) : await loadKey();
+    const log = await createAuditLog({ name: VAULT_NAME, storage, signatureKey });
+    return { log, close: async () => storage.close() };
+  } catch (error) {
+    await storage.close();
+    throw error;
+  }
 }
 
 /** Format a millisecond timestamp for display. */
@@ -71,43 +81,31 @@ interface VaultData {
 
 export function EncryptedVaultBlock() {
   const vault = useEncryptedVault<VaultData>({ name: VAULT_NAME });
-  const { status, items, error, isBusy, unlock, lock, createItem, deleteItem } = vault;
+  const { status, items, damagedIds, error, isBusy, unlock, lock, createItem, deleteItem } = vault;
 
-  // Audit log — created once on mount (client only), then driven by useAuditLog.
+  // Audit log — opened once on mount (client only), then driven by useAuditLog.
   const [auditLog, setAuditLog] = useState<AuditLog | null>(null);
+  const [auditOpenError, setAuditOpenError] = useState<string | null>(null);
   const audit = useAuditLog(auditLog);
   useEffect(() => {
     let live = true;
-    let created: AuditLog | null = null;
-    createAuditLog({ name: VAULT_NAME })
-      .then((log) => {
-        if (live) {
-          created = log;
-          setAuditLog(log);
-        } else {
-          void log.close();
-        }
-      })
-      .catch(() => {});
+    const opening = openAuditLog();
+    opening.then(
+      ({ log }) => live && setAuditLog(log),
+      (err: unknown) => live && setAuditOpenError(err instanceof Error ? err.message : String(err)),
+    );
     return () => {
       live = false;
-      void created?.close();
+      void opening.then(({ close }) => close()).catch(() => undefined);
     };
   }, []);
 
-  // Serialize audit appends: the hash chain reads the current tail to compute
-  // prevHash, so two concurrent appends would fork the chain. Chaining them
-  // guarantees sequential, ordered entries.
-  const logChainRef = useRef<Promise<unknown>>(Promise.resolve());
-  const logEvent = (kind: string, payload: unknown): Promise<unknown> => {
-    logChainRef.current = logChainRef.current
-      .then(() => (auditLog ? audit.append(kind, payload) : undefined))
-      .catch(() => {});
-    return logChainRef.current;
+  // Item ids only: the log is not encrypted, so a title must never go into it.
+  const logEvent = (kind: string, payload: Record<string, string>) => {
+    if (auditLog) void audit.append(kind, payload).catch(() => undefined); // shown through audit.error
   };
 
-  const [strength, setStrength] = useState<PassphraseStrength>({ value: 0, color: 'error' });
-  const [gateError, setGateError] = useState<string | undefined>(undefined);
+  const [strength, setStrength] = useState(() => estimatePasswordStrength(''));
   const [revealedId, setRevealedId] = useState<string | null>(null);
   const [title, setTitle] = useState('');
   const [content, setContent] = useState('');
@@ -120,15 +118,12 @@ export function EncryptedVaultBlock() {
   const lockStatus = status === 'unlocked' ? 'unlocked' : status === 'locked' ? 'locked' : 'no-vault';
 
   const handleSubmitPassphrase = async (passphrase: string) => {
-    setGateError(undefined);
     const wasUninitialized = status === 'uninitialized';
     const ok = await unlock(passphrase);
     if (ok) {
       if (wasUninitialized) logEvent('vault.created', { name: VAULT_NAME });
       logEvent('vault.unlocked', { name: VAULT_NAME });
     } else {
-      // The hook surfaces VaultPassphraseError on `error`; reflect it + log.
-      setGateError('Incorrect passphrase. Please try again.');
       logEvent('vault.unlock_failed', { name: VAULT_NAME });
     }
   };
@@ -139,9 +134,9 @@ export function EncryptedVaultBlock() {
     logEvent('vault.locked', { name: VAULT_NAME });
   };
 
-  const handleReveal = (id: string, itemTitle: string) => {
+  const handleReveal = (id: string) => {
     setRevealedId(id);
-    logEvent('item.viewed', { itemId: id, title: itemTitle });
+    logEvent('item.viewed', { itemId: id });
   };
 
   const handleAddNote = async (e: React.FormEvent) => {
@@ -149,7 +144,7 @@ export function EncryptedVaultBlock() {
     if (!title.trim() || !content.trim()) return;
     const item = await createItem({ title: title.trim(), content: content.trim(), kind: 'note' });
     if (item) {
-      logEvent('item.added', { itemId: item.id, title: item.data.title });
+      logEvent('item.added', { itemId: item.id });
       setTitle('');
       setContent('');
     }
@@ -160,15 +155,15 @@ export function EncryptedVaultBlock() {
     if (!file) return;
     const text = await file.text();
     const item = await createItem({ title: file.name, content: text, kind: 'document' });
-    if (item) logEvent('item.added', { itemId: item.id, title: item.data.title });
+    if (item) logEvent('item.added', { itemId: item.id });
     if (fileRef.current) fileRef.current.value = '';
   };
 
-  const handleDelete = async (id: string, itemTitle: string) => {
+  const handleDelete = async (id: string) => {
     const ok = await deleteItem(id);
     if (ok) {
       if (revealedId === id) setRevealedId(null);
-      logEvent('item.deleted', { itemId: id, title: itemTitle });
+      logEvent('item.deleted', { itemId: id });
     }
     setPendingDelete(null);
   };
@@ -192,8 +187,9 @@ export function EncryptedVaultBlock() {
     URL.revokeObjectURL(url);
   };
 
-  const wrongPassphrase =
-    error?.name === 'VaultPassphraseError' ? 'Incorrect passphrase. Please try again.' : gateError;
+  const gateError =
+    error?.name === 'VaultPassphraseError' ? 'Incorrect passphrase. Please try again.' : error?.message;
+  const auditProblem = auditOpenError ?? audit.error?.message;
 
   return (
     <div className="flex flex-col gap-4 p-4">
@@ -212,8 +208,8 @@ export function EncryptedVaultBlock() {
           isBusy={isBusy}
           minLength={MIN_PASSPHRASE_LENGTH}
           strength={strength}
-          error={wrongPassphrase}
-          onPassphraseChange={(v) => setStrength(estimateStrength(v))}
+          error={gateError}
+          onPassphraseChange={(v) => setStrength(estimatePasswordStrength(v))}
           onSubmit={handleSubmitPassphrase}
           title={mode === 'create' ? 'Create your vault' : 'Unlock your vault'}
           description={
@@ -233,6 +229,7 @@ export function EncryptedVaultBlock() {
               id="vault-note-title"
               value={title}
               onChange={(e) => setTitle(e.target.value)}
+              autoComplete="off"
               placeholder="Title"
               className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
             />
@@ -243,6 +240,7 @@ export function EncryptedVaultBlock() {
               id="vault-note-content"
               value={content}
               onChange={(e) => setContent(e.target.value)}
+              autoComplete="off"
               rows={3}
               placeholder="Secret content: encrypted with AES-GCM before it is stored"
               className="w-full resize-y rounded-md border border-input bg-background p-3 text-sm outline-none focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/50"
@@ -283,6 +281,13 @@ export function EncryptedVaultBlock() {
             </div>
           </form>
 
+          {damagedIds.length > 0 && (
+            <p role="alert" className="rounded-lg border border-destructive/40 bg-destructive/5 p-3 text-sm text-foreground">
+              {damagedIds.length === 1 ? '1 item' : `${damagedIds.length} items`} could not be opened. The stored data was
+              damaged or changed. Your other items are fine.
+            </p>
+          )}
+
           {/* Item list */}
           <div className="flex flex-col gap-3">
             {items.length === 0 ? (
@@ -299,7 +304,7 @@ export function EncryptedVaultBlock() {
                     locked={false}
                     revealed={revealedId === item.id}
                     content={revealedId === item.id ? item.data.content : undefined}
-                    onReveal={() => handleReveal(item.id, item.data.title)}
+                    onReveal={() => handleReveal(item.id)}
                     onHide={() => setRevealedId(null)}
                     onDelete={() => setPendingDelete({ id: item.id, title: item.data.title })}
                   />
@@ -316,7 +321,7 @@ export function EncryptedVaultBlock() {
                       <div className="flex items-center gap-2">
                         <button
                           type="button"
-                          onClick={() => void handleDelete(item.id, item.data.title)}
+                          onClick={() => void handleDelete(item.id)}
                           className="inline-flex items-center gap-1.5 rounded-md bg-destructive px-3 py-1.5 text-sm font-medium text-destructive-foreground transition-colors hover:bg-destructive/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive focus-visible:ring-offset-2 focus-visible:ring-offset-background"
                         >
                           Delete permanently
@@ -365,6 +370,12 @@ export function EncryptedVaultBlock() {
             </button>
           </div>
         </div>
+
+        {auditProblem && (
+          <p role="alert" className="text-xs text-destructive">
+            Events are not being recorded: {auditProblem}
+          </p>
+        )}
 
         {audit.lastVerification && (
           <p

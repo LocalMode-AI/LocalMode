@@ -2216,7 +2216,7 @@
       "name": "ui/security-privacy/password-strength-bar",
       "type": "registry:component",
       "title": "Password Strength Bar",
-      "description": "A presentational password/passphrase strength meter — a themed bar + label driven by a caller-computed 0–100 strength score. The app computes strength (pairs with @localmode/core deriveKey/crypto); the component only renders. No turnkey hook.",
+      "description": "A presentational password/passphrase strength meter — a themed bar + label driven by a 0–100 strength score. Includes estimatePasswordStrength(), a small on-device estimator that counts common words, years, sequences and repetitions as one guess; any other estimator works too. Pairs with @localmode/core deriveKey/crypto.",
       "author": "LocalMode",
       "dependencies": [],
       "registryDependencies": [
@@ -2749,7 +2749,7 @@
       "name": "ui/blocks/privacy/encrypted-vault",
       "type": "registry:block",
       "title": "Encrypted Vault Block",
-      "description": "A passphrase-locked, end-to-end encrypted item store driven by useEncryptedVault — AES-GCM ciphertext at rest in IndexedDB, the key derived from the passphrase in memory only — with encrypted notes and imported text documents rendered as lock-aware vault-item-cards (decrypt-on-view + delete), a lock-status badge, a manual Lock that clears the in-memory key, a locked state that survives reload, and a tamper-evident hash-chained audit log (createAuditLog) with in-UI chain verification and JSONL export. Web Crypto + IndexedDB only — no models download. The IndexedDB vault name is kept at 'privacy-vault' for storage-key stability across the category rename. Split out of the tabbed privacy-vault Vault tab (split-image-privacy).",
+      "description": "A passphrase-locked, end-to-end encrypted item store driven by useEncryptedVault — AES-GCM ciphertext at rest in IndexedDB, the key derived from the passphrase in memory only — with encrypted notes and imported text documents rendered as lock-aware vault-item-cards (decrypt-on-view + delete), a lock-status badge, a manual Lock that clears the in-memory key, a locked state that survives reload, and a tamper-evident hash-chained audit log (createAuditLog, no item titles) that continues after a reload, with in-UI chain verification and JSONL export. Web Crypto + IndexedDB only — no models download. The IndexedDB vault name is kept at 'privacy-vault' for storage-key stability across the category rename. Split out of the tabbed privacy-vault Vault tab (split-image-privacy).",
       "author": "LocalMode",
       "dependencies": [
         "@localmode/core",

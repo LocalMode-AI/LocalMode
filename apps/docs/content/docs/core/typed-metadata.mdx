@@ -79,7 +79,7 @@ const results = await db.search(query, {
 
 ## TypedFilterQuery
 
-When you pass a type parameter to `createVectorDB<TMetadata>()`, filter expressions use `TypedFilterQuery<TMetadata>` instead of the default untyped `FilterQuery`. This constrains filter keys to `keyof TMetadata` and validates operator value types.
+When you pass a type parameter to `createVectorDB<TMetadata>()`, filter expressions use `TypedFilterQuery<TMetadata>` instead of the default untyped `FilterQuery`. This constrains filter keys to `keyof TMetadata`, plus `$and` and `$or`, and validates operator value types.
 
 ```ts
 // TypedFilterQuery<ArticleMetadata> only allows these keys:
@@ -139,6 +139,10 @@ await db.deleteWhere({
     '$startsWith': {
       description: 'String starts with prefix',
       type: 'string',
+    },
+    '$exists': {
+      description: 'Field is present (true) or missing (false)',
+      type: 'boolean',
     },
   }}
 />

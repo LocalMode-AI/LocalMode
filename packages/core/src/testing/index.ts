@@ -24,6 +24,7 @@ import type {
 } from '../vision/types.js';
 import type { LanguageDetectionModel } from '../translation/types.js';
 import { createSeededRandom } from '../utils/seeded-random.js';
+import { matchesFilter } from '../query/filter.js';
 
 // ============================================================================
 // Seeded Random
@@ -890,7 +891,7 @@ export function createMockVectorDB(options: MockVectorDBOptions = {}): SimpleMoc
 
       for (const doc of documents.values()) {
         // Apply filter if provided
-        if (options.filter && !matchesFilter(doc, options.filter)) {
+        if (options.filter && !matchesFilter(doc.metadata, options.filter)) {
           continue;
         }
 
@@ -945,55 +946,6 @@ function cosineSimilarity(a: Float32Array, b: Float32Array): number {
   if (magnitude === 0) return 0;
 
   return dotProduct / magnitude;
-}
-
-/**
- * Check if document matches filter.
- */
-function matchesFilter(doc: Document, filter: Record<string, unknown>): boolean {
-  for (const [key, value] of Object.entries(filter)) {
-    const docValue = doc.metadata?.[key];
-
-    if (typeof value === 'object' && value !== null) {
-      // Handle operators
-      for (const [op, opValue] of Object.entries(value)) {
-        switch (op) {
-          case '$eq':
-            if (docValue !== opValue) return false;
-            break;
-          case '$ne':
-            if (docValue === opValue) return false;
-            break;
-          case '$gt':
-            if (!((docValue as number) > (opValue as number))) return false;
-            break;
-          case '$gte':
-            if (!((docValue as number) >= (opValue as number))) return false;
-            break;
-          case '$lt':
-            if (!((docValue as number) < (opValue as number))) return false;
-            break;
-          case '$lte':
-            if (!((docValue as number) <= (opValue as number))) return false;
-            break;
-          case '$in':
-            if (!Array.isArray(opValue) || !opValue.includes(docValue)) return false;
-            break;
-          case '$nin':
-            if (!Array.isArray(opValue) || opValue.includes(docValue)) return false;
-            break;
-          default:
-            // Unknown operator, skip
-            break;
-        }
-      }
-    } else {
-      // Direct equality
-      if (docValue !== value) return false;
-    }
-  }
-
-  return true;
 }
 
 // ============================================================================

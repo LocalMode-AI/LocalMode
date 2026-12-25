@@ -128,7 +128,7 @@ function Chat() {
 
 ## Encrypted Vault
 
-`useEncryptedVault` provides a passphrase-locked, encrypted item store persisted through any core `StorageAdapter` (default: a dedicated `IndexedDBStorage`). `status` is `'uninitialized' | 'locked' | 'unlocked'`; a single `unlock(passphrase)` initializes the vault on first use and verifies the passphrase afterwards (wrong passphrase → typed `VaultPassphraseError`, detected via an encrypted verifier — works even on an empty vault). While unlocked, `createItem`/`readItem`/`updateItem`/`deleteItem`/`refresh` round-trip AES-GCM envelopes; while locked they resolve `null`/`false` with a `VaultLockedError` and never touch storage.
+`useEncryptedVault` provides a passphrase-locked, encrypted item store persisted through any core `StorageAdapter` (default: a dedicated `IndexedDBStorage`). `status` is `'uninitialized' | 'locked' | 'unlocked'`; a single `unlock(passphrase)` initializes the vault on first use and verifies the passphrase afterwards (wrong passphrase → typed `VaultPassphraseError`, detected via an encrypted verifier — works even on an empty vault). While unlocked, `createItem`/`readItem`/`updateItem`/`deleteItem`/`refresh` round-trip AES-GCM envelopes; while locked they resolve `null`/`false` with a `VaultLockedError` and never touch storage. Stored items that no longer decrypt are listed in `damagedIds`; the others open normally.
 
 ```tsx
 import { useEncryptedVault } from '@localmode/react';

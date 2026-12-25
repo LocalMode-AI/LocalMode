@@ -2,27 +2,13 @@
 
 import { useState } from 'react';
 
-import { PassphraseGate, type PassphraseStrength } from './passphrase-gate';
+import { estimatePasswordStrength } from '@/components/password-strength-bar';
 
-/** Demo-only strength estimator — length + character-class heuristic (0–100). */
-function estimate(value: string): PassphraseStrength {
-  const classes =
-    (/[a-z]/.test(value) ? 1 : 0) +
-    (/[A-Z]/.test(value) ? 1 : 0) +
-    (/[0-9]/.test(value) ? 1 : 0) +
-    (/[^a-zA-Z0-9]/.test(value) ? 1 : 0);
-  const lengthScore = Math.min(value.length, 16) / 16;
-  const score = Math.round(lengthScore * 60 + (classes / 4) * 40);
-  return {
-    value: score,
-    label: value.length === 0 ? undefined : score < 40 ? 'Weak' : score < 70 ? 'Good' : 'Strong',
-    color: score < 40 ? 'error' : score < 70 ? 'warning' : 'success',
-  };
-}
+import { PassphraseGate, type PassphraseStrength } from './passphrase-gate';
 
 /**
  * Demo for PassphraseGate, used by the docs live preview. Fixture-driven — a
- * toggle flips between create and unlock modes; the app-side strength estimator
+ * toggle flips between create and unlock modes; the estimator of the strength bar
  * feeds the composed strength bar. No crypto, no storage, no model: submitting
  * just records the last mode. In production, wire `onSubmit` to
  * `useEncryptedVault().unlock`.
@@ -67,7 +53,7 @@ export default function PassphraseGateDemo() {
         mode={mode}
         strength={strength}
         error={error}
-        onPassphraseChange={(v) => setStrength(estimate(v))}
+        onPassphraseChange={(v) => setStrength(estimatePasswordStrength(v))}
         onSubmit={(p) => {
           if (mode === 'unlock' && p !== 'correct horse') {
             setError('Incorrect passphrase');

@@ -284,7 +284,7 @@ describe('useEncryptedVault', () => {
       const verifier = (metaDoc.metadata as { verifier: Record<string, string> }).verifier;
       expect(Object.keys(verifier).sort()).toEqual(['ciphertext', 'iv']);
 
-      // Item records: exactly the envelope fields; IV is 12 bytes; v: 1.
+      // Item records: exactly the envelope fields; IV is 12 bytes; v: 2.
       const itemDocs = docs.filter((d) => d.id !== META_ID);
       for (const doc of itemDocs) {
         expect(Object.keys(doc.metadata!).sort()).toEqual([
@@ -295,7 +295,7 @@ describe('useEncryptedVault', () => {
           'v',
         ]);
         const meta = doc.metadata as { v: number; ciphertext: string; iv: string };
-        expect(meta.v).toBe(1);
+        expect(meta.v).toBe(2);
         expect(base64ByteLength(meta.iv)).toBe(12);
         expect(base64ByteLength(meta.ciphertext)).toBeGreaterThan(0);
       }

@@ -22,7 +22,7 @@ import { DEFAULT_CONFIG } from './types.js';
 import { HNSWIndex } from './hnsw/index.js';
 import { createStorage, type Storage } from './storage/index.js';
 import type { StorageAdapter } from './storage/types.js';
-import { matchesFilter } from './query/filter.js';
+import { matchesFilter, validateFilter } from './query/filter.js';
 import { LockManager } from './sync/locks.js';
 import { Broadcaster } from './sync/broadcast.js';
 import type { QuantizationConfig, ScalarCalibrationData, PQCodebook } from './quantization/types.js';
@@ -744,6 +744,7 @@ export class VectorDBImpl<TMetadata extends Record<string, unknown> = Record<str
     const threshold = options?.threshold;
     const filter = options?.filter;
     const includeVectors = options?.includeVectors ?? false;
+    validateFilter(filter);
 
     // If we have a filter, we need to search more candidates and filter
     const searchK = filter ? k * 10 : k;
@@ -898,25 +899,17 @@ export class VectorDBImpl<TMetadata extends Record<string, unknown> = Record<str
 
   async deleteWhere(filter: TypedFilterQuery<TMetadata>): Promise<number> {
     this.ensureInitialized();
+    validateFilter(filter);
 
+    // Decide about every record first: a filter that fails on one deletes nothing.
     const docs = await this.storage.getAllDocuments(this.collectionId);
-    let deleted = 0;
+    const matches = docs.filter((doc) => matchesFilter(doc.metadata, filter));
 
-    for (const doc of docs) {
-      if (matchesFilter(doc.metadata, filter)) {
-        await this.storage.deleteDocument(doc.id);
-        await this.storage.deleteVector(doc.id);
-        this.index!.delete(doc.id);
-        this.uncoveredIds.delete(doc.id);
-        deleted++;
-      }
+    if (matches.length > 0) {
+      await this.deleteMany(matches.map((doc) => doc.id));
     }
 
-    if (deleted > 0) {
-      await this.saveIndex();
-    }
-
-    return deleted;
+    return matches.length;
   }
 
   collection(name: string): VectorDB<TMetadata> {

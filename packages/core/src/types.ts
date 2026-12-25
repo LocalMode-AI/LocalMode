@@ -224,30 +224,43 @@ export interface SearchResult<TMetadata extends Record<string, unknown> = Record
   vector?: Float32Array;
 }
 
+/** A value `$in`/`$nin` can list: the field's value or, for an array field, one of its elements. */
+type FilterListValue<T> = T | (NonNullable<T> extends readonly (infer Element)[] ? Element : never);
+
 /**
- * Filter value operators for a given value type.
+ * Filter value for a given value type: the exact value, or operators that must all hold.
+ * `{ $gte: 2020, $lt: 2023 }` is a range.
  */
 export type FilterValueOperators<T> =
   | T
-  | { $in: T[] }
-  | { $nin: T[] }
-  | { $ne: T }
-  | { $exists: boolean }
-  | (T extends number ? { $gt: number } | { $gte: number } | { $lt: number } | { $lte: number } : never);
+  | ({
+      $eq?: T;
+      $ne?: T;
+      $in?: FilterListValue<T>[];
+      $nin?: FilterListValue<T>[];
+      $exists?: boolean;
+    } & (NonNullable<T> extends number ? { $gt?: number; $gte?: number; $lt?: number; $lte?: number } : unknown) &
+      (NonNullable<T> extends string ? { $contains?: string; $startsWith?: string } : unknown));
 
 /**
  * Type-safe filter query for typed VectorDB metadata.
  * When TMetadata is a specific type, filter keys are constrained to `keyof TMetadata`
- * and operators are typed according to the value type at each key.
+ * and operators are typed according to the value type at each key. Fields and operators combine with AND.
  *
  * @typeParam TMetadata - Shape of the metadata object.
  */
 export type TypedFilterQuery<TMetadata extends Record<string, unknown> = Record<string, unknown>> =
-  { [K in keyof TMetadata]?: FilterValueOperators<TMetadata[K]> };
+  { [K in keyof TMetadata]?: FilterValueOperators<TMetadata[K]> } & {
+    /** Every filter in the list must match. */
+    $and?: TypedFilterQuery<TMetadata>[];
+    /** At least one filter in the list must match. */
+    $or?: TypedFilterQuery<TMetadata>[];
+  };
 
 /**
  * Filter query for metadata filtering (untyped).
- * Supports exact match, $in (any of), $gt, $gte, $lt, $lte operators.
+ * Supports exact match, `$eq`, `$ne`, `$gt`, `$gte`, `$lt`, `$lte`, `$in`, `$nin`, `$exists`, `$contains`,
+ * `$startsWith`, and `$and`/`$or` lists of filters.
  *
  * @deprecated Prefer `TypedFilterQuery<TMetadata>` for type-safe filters. This alias is kept for backward compatibility.
  */

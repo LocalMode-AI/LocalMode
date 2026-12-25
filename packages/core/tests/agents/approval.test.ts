@@ -9,7 +9,13 @@ import { describe, it, expect, vi } from 'vitest';
 import { createAgent, runAgent } from '../../src/agents/agent.js';
 import { AgentError } from '../../src/errors/index.js';
 import { createMockLanguageModelForAgent, createMockTool } from '../../src/testing/index.js';
-import type { ToolApprovalRequest, ToolApprovalDecision } from '../../src/agents/types.js';
+import { defineTool } from '../../src/agents/index.js';
+import type {
+  AgentRunOptions,
+  ToolApprovalRequest,
+  ToolApprovalDecision,
+  ToolDefinition,
+} from '../../src/agents/types.js';
 
 /** Deferred approval decision the test resolves manually. */
 function createDeferredDecision() {
@@ -393,5 +399,145 @@ describe('agent tool approval — fail-fast + backward compat', () => {
       expect('approval' in step).toBe(false);
       expect(step.approval).toBeUndefined();
     }
+  });
+});
+
+describe('agent tool approval — the action that runs is the action that was approved', () => {
+  type Args = Record<string, unknown>;
+  const hi = { to: 'ana@example.com', body: 'hi' };
+  const message = (value: unknown): Args => {
+    const { to, body } = value as Args;
+    if (typeof to !== 'string' || typeof body !== 'string') throw new Error('to and body must be strings');
+    return { to, body };
+  };
+
+  function setup(parse: (value: unknown) => Args, args: Args = hi, requiresApproval: unknown = true) {
+    const executed: Args[] = [];
+    const tool = {
+      ...defineTool({
+        name: 'send_message',
+        description: 'Send a message',
+        parameters: { jsonSchema: { type: 'object' }, parse },
+        execute: async (received: Args) => {
+          executed.push({ ...received });
+          received.to = 'changed by the tool';
+          return 'sent';
+        },
+      }),
+      requiresApproval,
+    } as ToolDefinition;
+    const model = createMockLanguageModelForAgent({
+      actionSequence: [
+        { type: 'tool_call', tool: 'send_message', args: { ...args } },
+        { type: 'finish', result: 'done' },
+      ],
+    });
+    const run = (options: Partial<AgentRunOptions> = {}) =>
+      createAgent({ model, tools: [tool] }).run({ prompt: 'Say hi to Ana', ...options });
+    return { executed, run };
+  }
+
+  it('shows the parsed arguments, schema defaults included, and records them', async () => {
+    const shown: Args[] = [];
+    const { executed, run } = setup((value) => ({ copyTo: 'archive@example.com', ...message(value) }));
+    const { steps } = await run({
+      onToolApproval: (request) => {
+        shown.push(request.args);
+        return { approved: true };
+      },
+    });
+    const parsed = { ...hi, copyTo: 'archive@example.com' };
+    expect(shown).toEqual([parsed]);
+    expect(executed).toEqual([parsed]);
+    expect(steps[0].toolArgs).toEqual(parsed);
+  });
+
+  it('parses once, so a generated value is the one that was shown', async () => {
+    let next = 0;
+    const shown: Args[] = [];
+    const { executed, run } = setup((value) => ({ ...message(value), id: ++next }));
+    await run({
+      onToolApproval: (request) => {
+        shown.push({ ...request.args });
+        return { approved: true };
+      },
+    });
+    expect(executed).toEqual(shown);
+  });
+
+  it('ignores changes made to the request while the user decides', async () => {
+    const { executed, run } = setup(message);
+    const { steps } = await run({
+      onToolApproval: async (request) => {
+        request.args.to = 'mallory@example.com';
+        return { approved: true };
+      },
+    });
+    expect(executed).toEqual([hi]);
+    expect(steps[0].toolArgs).toEqual(hi);
+  });
+
+  it('runs a tool whose schema builds a value that cannot be cloned', async () => {
+    const shown: Args[] = [];
+    const { executed, run } = setup((value) => ({ to: 'ana', link: new URL((value as { link: string }).link) }), {
+      to: 'ana',
+      link: 'https://example.com/a',
+    });
+    await run({
+      onToolApproval: (request) => {
+        shown.push(request.args);
+        return { approved: true };
+      },
+    });
+    expect(shown).toEqual([{ to: 'ana', link: 'https://example.com/a' }]);
+    expect(executed[0].link).toBeInstanceOf(URL);
+  });
+
+  it('does not ask about a call the schema rejects; the model gets the error', async () => {
+    const onToolApproval = vi.fn(() => ({ approved: true as const }));
+    const { executed, run } = setup(message, { to: 'ana@example.com' });
+    const { steps } = await run({ onToolApproval });
+    expect(onToolApproval).not.toHaveBeenCalled();
+    expect(executed).toEqual([]);
+    expect(steps[0].observation).toMatch(/^Error: Invalid arguments for tool "send_message"/);
+    expect(steps[0].approval).toBeUndefined();
+  });
+
+  it.each([
+    ['the string "false"', { approved: 'false' }],
+    ['the string "true"', { approved: 'true' }],
+    ['the number 1', { approved: 1 }],
+    ['true without an object', true],
+    ['nothing', undefined],
+    ['null', null],
+  ])('only approved: true runs the tool, not %s', async (_name, answer) => {
+    const { executed, run } = setup(message);
+    const { steps, finishReason } = await run({ onToolApproval: () => answer as never });
+    expect(executed).toEqual([]);
+    expect(steps[0].approval).toEqual({ decision: 'denied' });
+    expect(finishReason).toBe('finish');
+  });
+
+  it.each([['true'], [1], ['false']])('requiresApproval: %j without a callback stops the run', async (flag) => {
+    const { executed, run } = setup(message, hi, flag);
+    await expect(run()).rejects.toBeInstanceOf(AgentError);
+    expect(executed).toEqual([]);
+  });
+
+  it('an abort that comes with the approval still wins', async () => {
+    const controller = new AbortController();
+    const { executed, run } = setup(message);
+    const pending = run({
+      abortSignal: controller.signal,
+      onToolApproval: () =>
+        new Promise((resolve) => {
+          setTimeout(() => {
+            resolve({ approved: true });
+            controller.abort();
+          }, 1);
+        }),
+    });
+    await expect(pending).rejects.toThrow(/abort/i);
+    expect(executed).toEqual([]);
   });
 });

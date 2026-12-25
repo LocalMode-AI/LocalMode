@@ -1536,7 +1536,7 @@ export const AI_SECURITY_ITEMS: CourseworkItem[] = [
             '{',
             "  id: '9b2f41c0-…',",
             '  metadata: {',
-            '    v: 1,',
+            '    v: 2,',
             "    ciphertext: 'k3Jx0c…',  // AES-GCM over title, content and type",
             "    iv: 'R0d2vQ…',",
             '    createdAt: 1766649600000,',
@@ -1684,7 +1684,7 @@ export const AI_SECURITY_ITEMS: CourseworkItem[] = [
         ],
         answer: 3,
         explanation:
-          'A filter compares the stored value with yours. An encrypted text looks different every time, so it never matches. The price is that a thief can read these fields. Vectors are readable with or without this option. If only one field needs a filter, list just that one in `excludeFields`.',
+          'A filter compares the stored value with yours. An encrypted text looks different every time, so there is nothing to compare it with. The price is that a thief can read these fields. Vectors are readable with or without this option. If only one field needs a filter, list just that one in `excludeFields`.',
       },
       {
         id: 'vci-10',

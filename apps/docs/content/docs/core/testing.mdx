@@ -471,7 +471,7 @@ const results = await db.search(queryVector, {
   filter: { category: 'greeting' },
 });
 
-// Filter operators supported: $eq, $ne, $gt, $gte, $lt, $lte, $in, $nin
+// Filters behave exactly as in a real VectorDB
 await db.search(queryVector, {
   filter: {
     score: { $gte: 0.8 },

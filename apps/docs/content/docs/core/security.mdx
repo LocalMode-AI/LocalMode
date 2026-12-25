@@ -216,19 +216,32 @@ const results = await db.search(queryVector, { k: 5 }); // metadata decrypted
 | `encryptMetadata` | `boolean` | `true` | Encrypt metadata fields |
 | `encryptText` | `boolean` | `true` | Encrypt string metadata values. With `false`, strings stay plaintext (and filterable) while numbers, booleans, and objects are still encrypted |
 | `excludeFields` | `string[]` | `[]` | Metadata fields left in plaintext |
+| `strict` | `boolean` | `false` | Refuse to read plaintext in a field that should be encrypted, and values from before `@localmode/core` 2.9.0 |
 | `encryptVectors` | `boolean` | `false` | Must be omitted or `false`; `true` throws a `ValidationError` |
+
+### Damaged Records and Wrong Keys
+
+Every encrypted value is bound to its document ID and field name. Reading a value throws a `ValidationError` that names the document and the field when the key is wrong, or when the stored value was changed or moved to another record.
+
+Plaintext in a field that should be encrypted is still returned, because older records may hold it (see below). Someone who can write to the database could use that to swap a value for plaintext of their own. Set `strict: true` once everything is encrypted, and such values are refused too.
+
+An older copy of the same record, or a deleted record, is not noticed.
+
+### Filtering
+
+Encrypted fields cannot be compared. A filter on one throws a `ValidationError`, because it could only give a wrong answer; `$exists` still works. List the fields you filter on in `excludeFields`.
 
 ### Export and Import
 
 `export()` on the wrapped database returns the stored ciphertext, so the file is as protected as the database (vectors are in plaintext in both). `import()` accepts it back:
 
-- Values already encrypted with the same key are stored as they are, not encrypted a second time.
+- Values already encrypted with the same key are not encrypted a second time. Values from before `@localmode/core` 2.9.0 are rewritten so that they are bound to their record.
 - Plaintext values are encrypted.
 - If a value was encrypted with a different key, `import()` throws a `ValidationError` and changes nothing. Import such a file through a database wrapped with the old key.
 
 ### Encrypting Existing Records
 
-Records written without the middleware stay in plaintext until they are written again, and read normally next to encrypted ones. This includes records written with `update()`, `import()`, or through `collection()` before `@localmode/core` 2.8.0, where the middleware did not cover those calls. To encrypt everything that is still in plaintext, in all collections, import the database's own export once:
+Records written without the middleware stay in plaintext until they are written again, and read normally next to encrypted ones. This includes records written with `update()`, `import()`, or through `collection()` before `@localmode/core` 2.8.0, where the middleware did not cover those calls. To encrypt everything that is still in plaintext and bind older values to their records, in all collections, import the database's own export once:
 
 ```typescript
 await db.import(await db.export()); // db is the wrapped database

@@ -99,7 +99,11 @@ export interface ToolApprovalRequest {
   /** Name of the tool the model wants to call */
   toolName: string;
 
-  /** Arguments proposed by the model (schema validation happens at execution, as for ungated calls) */
+  /**
+   * The arguments the tool will run with: the model's proposal after schema
+   * parsing, defaults and transforms included. This is a copy, so changing it
+   * has no effect. A call the schema rejects never reaches the callback.
+   */
   args: Record<string, unknown>;
 
   /** Zero-based step index of the pending tool call */
@@ -109,8 +113,9 @@ export interface ToolApprovalRequest {
 /**
  * Decision returned by the `onToolApproval` callback.
  *
- * - `{ approved: true }` — the loop resumes and executes the tool exactly
- *   like an ungated call.
+ * - `{ approved: true }` — the loop resumes and executes the tool with the
+ *   arguments shown in the request. Only the boolean `true` approves; any other
+ *   value counts as a denial.
  * - `{ approved: false, reason? }` — the tool is NOT executed; the loop
  *   records a denial observation (including the optional reason) and
  *   continues so the model can adapt.
@@ -161,7 +166,10 @@ export interface AgentStep {
   /** Tool that was called (when type is 'tool_call') */
   toolName?: string;
 
-  /** Arguments passed to the tool */
+  /**
+   * Arguments of the call. For approval-gated steps, the parsed arguments the
+   * user decided on; otherwise the arguments proposed by the model.
+   */
   toolArgs?: Record<string, unknown>;
 
   /** Stringified result from tool execution (or error message) */

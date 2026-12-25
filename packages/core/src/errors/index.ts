@@ -1013,6 +1013,7 @@ export class DimensionMismatchOnImportError extends ImportExportError {
  * - `chain_broken` — generic chain integrity failure (used by `verifyChain()`).
  * - `signature_mismatch` — a signature failed to verify against the configured key.
  * - `unsupported_signature_algorithm` — the supplied `CryptoKey` is neither HMAC-SHA-256 nor Ed25519.
+ * - `unusable_key` — half of an Ed25519 pair was asked to do the other half's work (sign with the public key, verify with the private one).
  * - `crypto_unsupported` — Web Crypto (`crypto.subtle`) is not available in the runtime.
  * - `decryption_failed` — `list()` could not decrypt a payload (wrong AES-GCM key or corrupted ciphertext).
  * - `aborted` — operation was cancelled via `AbortSignal`.
@@ -1024,6 +1025,7 @@ export type AuditLogErrorCode =
   | 'chain_broken'
   | 'signature_mismatch'
   | 'unsupported_signature_algorithm'
+  | 'unusable_key'
   | 'crypto_unsupported'
   | 'decryption_failed'
   | 'aborted'
@@ -1061,6 +1063,8 @@ export class AuditLogError extends LocalModeError {
         'The signature does not verify under the supplied key. Check that the verification key matches the key used to sign the chain.',
       unsupported_signature_algorithm:
         'Supported signature algorithms are HMAC-SHA-256 (default) and Ed25519. Pass a CryptoKey of one of those types.',
+      unusable_key:
+        'Pass the whole Ed25519 key pair as signatureKey. The public key alone can verify a chain; the private key alone can only sign entries.',
       crypto_unsupported:
         'Web Crypto API (crypto.subtle) is required for the audit log. This typically means the runtime is not a modern browser or Node 18+.',
       decryption_failed:

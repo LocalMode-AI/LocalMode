@@ -86,8 +86,8 @@ the encryption key.
 
 `verifyChain(log)` walks every entry in chain order:
 
-1. Recomputes the hash from canonical JSON of the plaintext payload (when
-   available).
+1. Recomputes the hash from canonical JSON of the plaintext payload. For
+   encrypted payloads this needs the encryption key.
 2. Verifies the signature over the stored hash.
 3. Confirms `entry.prevHash === previous.hash`.
 
@@ -98,7 +98,17 @@ Failure cases return a structured `VerifyResult`:
 ```
 
 Reasons: `'hash_mismatch'`, `'prev_hash_mismatch'`, `'signature_mismatch'`,
+`'payload_mismatch'` (an encrypted payload was changed or moved),
 `'storage_error'`.
+
+<Callout type="warn" title="What verification cannot show">
+  A chain with its last entries removed is still a valid, shorter chain. If
+  that matters, keep the entry count and the last hash in another place.
+  Anyone who holds the signing key can also rewrite the whole log.
+</Callout>
+
+Several tabs, and several `append()` calls at once, can write to the same log:
+appends wait for each other, so no entry overwrites another.
 
 ## Signature options: HMAC vs Ed25519
 
@@ -110,9 +120,22 @@ Reasons: `'hash_mismatch'`, `'prev_hash_mismatch'`, `'signature_mismatch'`,
 | Verifier needs        | Same key                      | Public key only                |
 | Recommended for       | Default; same-trust-domain    | Auditor-vs-writer trust split  |
 
-Pass an Ed25519 `CryptoKey` via `signatureKey` to opt in. The library
-detects the algorithm from `key.algorithm.name` and selects the path
-automatically. RSA, ECDSA, and other algorithms reject with
+Ed25519 has two keys: the private one signs and the public one verifies.
+Pass both as a `CryptoKeyPair` to write and verify:
+
+```typescript
+import { createAuditLog, generateEphemeralAuditKey } from '@localmode/core';
+
+const keys = await generateEphemeralAuditKey({ algorithm: 'Ed25519' });
+const log = await createAuditLog({ name: 'app', signatureKey: keys });
+
+// An auditor who gets only the public key can verify, but not write:
+const readOnly = await createAuditLog({ name: 'app', signatureKey: keys.publicKey });
+```
+
+An operation that needs the missing half rejects with `AuditLogError` code
+`'unusable_key'`. The library detects the algorithm from
+`key.algorithm.name`. RSA, ECDSA, and other algorithms reject with
 `AuditLogError` code `'unsupported_signature_algorithm'`.
 
 ## Key derivation
@@ -144,7 +167,8 @@ For ephemeral / development sessions where you do not need persistence, use
 
 Pass an AES-GCM `CryptoKey` via `encryption.key` to encrypt payloads at
 rest. Hashes and signatures remain over plaintext canonical JSON, so
-`verifyChain()` works without the encryption key.
+`verifyChain()` can check the chain and its signatures without the encryption
+key. Checking that every payload still belongs to its entry needs the key.
 
 ```typescript
 const aesKey = await crypto.subtle.generateKey(
@@ -168,6 +192,7 @@ const auditor = await createAuditLog({
 });
 const result = await verifyChain(auditor);
 console.log(result.ok); // true — even though list() returns ciphertext blobs.
+console.log(result.payloadsNotChecked); // 1 — this payload was not compared with its hash.
 ```
 
 <Callout type="warn" title="Redact before logging if payload may contain PII">
@@ -198,7 +223,8 @@ const blob = new Blob(lines, { type: 'application/x-ndjson' });
 
 The default export emits the on-disk format, including encrypted payloads
 when encryption is configured. A receiver with the verification key alone
-can independently verify the entire chain. Pass `{ decryptPayloads: true }`
+can verify the order and the signatures of the entries. Comparing encrypted
+payloads with their hashes also needs the encryption key. Pass `{ decryptPayloads: true }`
 to emit plaintext payloads instead — the exporting `AuditLog` instance must
 have been created with the encryption key for this to succeed.
 
@@ -266,9 +292,9 @@ old key.
 - **No telemetry** — the same applies as elsewhere in `@localmode/core`.
 - **Append-only contract** — enforced at the type level. There is no
   `update`, `delete`, `compact`, or `clear` on `AuditLog`.
-- **Hash over plaintext** — chain integrity does not require the encryption
-  key. Auditors can be granted the verification key without exposing the
-  underlying records.
+- **Hash over plaintext** — the order and signatures of entries can be
+  verified without the encryption key. Auditors can be granted the
+  verification key without exposing the underlying records.
 - **Customer-controlled sync** — `exportAuditLog()` returns JSON Lines.
   Your application transmits them to whichever storage your compliance
   policy requires (S3, Azure Blob, GCS, on-prem SFTP). LocalMode does not

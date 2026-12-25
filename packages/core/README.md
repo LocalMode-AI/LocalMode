@@ -263,9 +263,9 @@ npm install @localmode/core
 ### Tamper-evident Audit Log — [Docs](https://localmode.dev/docs/core/audit-log)
 
 - `createAuditLog()` - Append-only, hash-chained, signed entries
-- HMAC-SHA-256 default; Ed25519 opt-in via injected `CryptoKey`
-- `verifyChain()` - Cancellable walker reports `hash_mismatch` / `prev_hash_mismatch` / `signature_mismatch`
-- Optional AES-GCM payload encryption — chain still verifies without the encryption key
+- HMAC-SHA-256 default; Ed25519 opt-in via a `CryptoKeyPair` (the public key alone can verify)
+- `verifyChain()` - Cancellable walker reports `hash_mismatch` / `prev_hash_mismatch` / `signature_mismatch` / `payload_mismatch`
+- Optional AES-GCM payload encryption — order and signatures still verify without the encryption key
 - `exportAuditLog()` - JSON Lines output for customer-controlled S3 / Azure Blob sync
 - `deriveAuditKey()` / `generateEphemeralAuditKey()` - PBKDF2 + ephemeral helpers
 - Zero-dep, no network calls — Web Crypto only
@@ -663,7 +663,7 @@ VectorDB middleware hooks: `beforeAdd`/`afterAdd`, `wrapGet`/`afterGet`, `before
 
 - `cachingMiddleware({ maxSearchResults, ttlMs })` answers repeated `search()`/`get()` calls from an LRU cache and invalidates it on add, update, delete, `deleteWhere`, import, and clear.
 - `loggingMiddleware()` logs each operation with its `durationMs`.
-- `encryptionMiddleware({ key })` encrypts metadata with AES-GCM on every write: `add()`, `addMany()`, `update()`, `import()`, and in collections. Vectors always stay plaintext because the index computes distances over them (`encryptVectors: true` throws a `ValidationError`); `encryptText: false` keeps string fields plaintext and filterable; `excludeFields` skips named fields.
+- `encryptionMiddleware({ key })` encrypts metadata with AES-GCM on every write: `add()`, `addMany()`, `update()`, `import()`, and in collections. Vectors always stay plaintext because the index computes distances over them (`encryptVectors: true` throws a `ValidationError`); `encryptText: false` keeps string fields plaintext and filterable; `excludeFields` skips named fields. Values are bound to their document and field: a changed or moved value, or a wrong key, throws a `ValidationError`, and so does a filter on an encrypted field.
 
 ### Security
 

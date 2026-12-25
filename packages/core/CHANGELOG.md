@@ -1,5 +1,24 @@
 # @localmode/core
 
+## 2.9.0
+
+### Minor Changes
+
+- **`encryptionMiddleware` takes `strict`.** With `true`, plaintext in a field that should be encrypted, and values from before 2.9.0, are refused instead of returned. The default stays `false`, so databases with older records keep reading.
+- **`createAuditLog()` accepts a `CryptoKeyPair` as `signatureKey`.** `generateEphemeralAuditKey()` and `deriveAuditKey()` return a pair for `algorithm: 'Ed25519'`; they returned the private key alone, which signs but cannot verify. The public key alone opens a log for verification. The missing half gives `AuditLogError` code `unusable_key`.
+- **`verifyChain()` checks encrypted payloads** when the log was opened with the encryption key (new reason `payload_mismatch`), and otherwise reports how many it could not check in `payloadsNotChecked`.
+- **`$exists`, `$and` and `$or` are part of the filter types**, and several operators on one field can be combined.
+
+### Fixed
+
+- **The approval gate of an agent could run something other than what was approved.** The callback received the model's raw arguments, before the tool's schema converted them, and could change them. It now gets a copy of the arguments that will run. Only `approved: true` approves (any truthy value did), a call the schema rejects is not put up for approval, and an abort that arrives with the approval stops the call.
+- **Filters returned wrong results without an error.** Only the first operator of `{ year: { $gte: 2020, $lt: 2024 } }` was applied, and `$and`/`$or` were compared as field names. All operators apply now. An unknown operator, an empty `$and`/`$or`, or `$in`/`$nin` without an array throws a `ValidationError`; so does comparing an encrypted field, which could not match. `$in`/`$nin` look inside list fields.
+- **`deleteWhere()` deletes nothing when its filter fails** part-way.
+- **`encryptionMiddleware` returned ciphertext when it could not decrypt**, and accepted a value copied from another document or field. Both now throw a `ValidationError` that names the document and the field. Earlier values still read, and `await db.import(await db.export())` upgrades them. Core versions before 2.9.0 cannot read values written by this one.
+- **Audit log entries could be lost.** Simultaneous `append()` calls, two tabs, or an append after an entry was removed could give two entries the same place. Appends now wait for each other across tabs.
+- **An encrypted audit payload could be exchanged unnoticed.** Payloads are bound to their entry.
+- **`createMockVectorDB()` filters like the real database.**
+
 ## 2.8.0
 
 ### Minor Changes

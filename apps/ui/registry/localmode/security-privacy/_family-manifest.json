@@ -20,7 +20,7 @@
       "name": "ui/security-privacy/password-strength-bar",
       "type": "registry:component",
       "title": "Password Strength Bar",
-      "description": "A presentational password/passphrase strength meter — a themed bar + label driven by a caller-computed 0–100 strength score. The app computes strength (pairs with @localmode/core deriveKey/crypto); the component only renders. No turnkey hook.",
+      "description": "A presentational password/passphrase strength meter — a themed bar + label driven by a 0–100 strength score. Includes estimatePasswordStrength(), a small on-device estimator that counts common words, years, sequences and repetitions as one guess; any other estimator works too. Pairs with @localmode/core deriveKey/crypto.",
       "author": "LocalMode",
       "dependencies": [],
       "registryDependencies": [

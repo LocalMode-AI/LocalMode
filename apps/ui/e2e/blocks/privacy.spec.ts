@@ -121,6 +121,36 @@ function wireContext(context: BrowserContext) {
 
 const modelRequests = () => requestUrls.filter((u) => MODEL_BYTES_PATTERN.test(u));
 
+interface StoredRecord {
+  id: string;
+  metadata?: Record<string, unknown>;
+}
+
+/** Change records in a block's IndexedDB database, as someone with access to the browser profile could. */
+async function editStoredRecords(
+  page: Page,
+  database: string,
+  edit: (records: StoredRecord[], argument: string) => StoredRecord[],
+  argument = '',
+) {
+  await page.evaluate(
+    async ({ database, edit, argument }) => {
+      const wait = <T>(request: IDBRequest<T>) =>
+        new Promise<T>((resolve, reject) => {
+          request.onsuccess = () => resolve(request.result);
+          request.onerror = () => reject(request.error);
+        });
+      const db = await wait(indexedDB.open(database));
+      const records = await wait(db.transaction('documents').objectStore('documents').getAll());
+      const changed = new Function(`return (${edit})`)()(records, argument);
+      const store = db.transaction('documents', 'readwrite').objectStore('documents');
+      for (const record of changed) await wait(store.put(record));
+      db.close();
+    },
+    { database, edit: edit.toString(), argument },
+  );
+}
+
 test.describe('privacy blocks', () => {
   test.beforeEach(async ({ page }) => {
     consoleErrors = [];
@@ -396,7 +426,6 @@ test.describe('privacy blocks', () => {
     const block = page.locator('[data-block-preview]');
     const lockBadge = block.getByRole('status').filter({ hasText: /Locked|Unlocked|No vault/ });
 
-    // Exercise a set of operations in ONE session (single audit signing key).
     await page.locator('#passphrase-gate-field').fill(PASSPHRASE);
     await page.locator('#passphrase-gate-confirm').fill(PASSPHRASE);
     await page.getByRole('button', { name: /create/i }).click();
@@ -454,6 +483,89 @@ test.describe('privacy blocks', () => {
     }
 
     await page.screenshot({ path: screenshotPath('privacy-audit.png'), fullPage: true });
+
+    // The log is not encrypted, so it must name items by id only.
+    expect(jsonl).toContain('itemId');
+    expect(jsonl).not.toContain(NOTE_TITLE);
+
+    // After a reload the same chain continues: a refused attempt while the vault
+    // is locked is recorded, and old and new entries verify together.
+    await page.reload();
+    await expect(auditEntries).toHaveCount(4);
+    await page.locator('#passphrase-gate-field').fill(WRONG_PASSPHRASE);
+    await page.getByRole('button', { name: /unlock/i }).click();
+    await expect(auditEntries).toHaveCount(5);
+    await page.locator('#passphrase-gate-field').fill(PASSPHRASE);
+    await page.getByRole('button', { name: /unlock/i }).click();
+    await expect(auditEntries).toHaveCount(6);
+    expect(await auditEntries.evaluateAll((els) => els.map((e) => e.getAttribute('data-audit-kind')))).toEqual([
+      ...kinds,
+      'vault.unlock_failed',
+      'vault.unlocked',
+    ]);
+
+    // A second tab writes to the same chain without overwriting the first one's entries.
+    const second = await page.context().newPage();
+    await second.goto(VAULT_ROUTE);
+    await expect(second.getByRole('list', { name: 'Audit log entries' }).getByRole('listitem')).toHaveCount(6);
+    await page.getByRole('button', { name: 'Lock', exact: true }).click();
+    await expect(auditEntries).toHaveCount(7);
+    await second.locator('#passphrase-gate-field').fill(WRONG_PASSPHRASE);
+    await second.getByRole('button', { name: /unlock/i }).click();
+    await expect(second.locator('[data-block-preview]').getByRole('alert')).toContainText(/incorrect passphrase/i);
+    await second.getByRole('button', { name: 'Verify chain' }).click();
+    await expect(second.locator('[data-block-preview]').getByText('Chain valid: 8 entries verified.')).toBeVisible();
+    await second.close();
+
+    // An entry changed in storage is found.
+    await editStoredRecords(page, 'vectordb_privacy-vault-audit', (records) => {
+      const entry = records.find((record) => record.metadata?.kind === 'item.added')!;
+      entry.metadata!.payload = { itemId: 'another item' };
+      return [entry];
+    });
+    await page.getByRole('button', { name: 'Verify chain' }).click();
+    await expect(block.getByText('Chain broken at entry 2 (hash_mismatch).')).toBeVisible();
+  });
+
+  test('encrypted-vault: a damaged item is reported and the others still open', async ({ page }) => {
+    await page.goto(VAULT_ROUTE);
+    const block = page.locator('[data-block-preview]');
+
+    // A common password is not praised; the browser may not remember note titles.
+    await page.locator('#passphrase-gate-field').fill('P@ssw0rd');
+    await expect(block.getByText('Weak', { exact: true })).toBeVisible();
+    await page.locator('#passphrase-gate-field').fill(PASSPHRASE);
+    await expect(block.getByText('Strong', { exact: true })).toBeVisible();
+    await page.locator('#passphrase-gate-confirm').fill(PASSPHRASE);
+    await page.getByRole('button', { name: /create/i }).click();
+    await expect(page.getByLabel('Note title')).toHaveAttribute('autocomplete', 'off');
+
+    for (const title of ['First', 'Second', 'Third']) {
+      await page.getByLabel('Note title').fill(title);
+      await page.getByLabel('Secret content').fill(`content of ${title}`);
+      await page.getByRole('button', { name: 'Add note' }).click();
+      await expect(page.getByRole('group', { name: title })).toBeVisible();
+    }
+    const damaged = await page.getByRole('group', { name: 'Second' }).getAttribute('data-item-id');
+    await editStoredRecords(
+      page,
+      'vectordb_vault_privacy-vault',
+      (records, id) => {
+        const record = records.find((candidate) => candidate.id === id)!;
+        const other = records.find((candidate) => candidate.id !== id && candidate.metadata?.v === 2)!;
+        record.metadata = { ...record.metadata, ciphertext: other.metadata!.ciphertext, iv: other.metadata!.iv };
+        return [record];
+      },
+      damaged!,
+    );
+
+    await page.reload();
+    await page.locator('#passphrase-gate-field').fill(PASSPHRASE);
+    await page.getByRole('button', { name: /unlock/i }).click();
+    await expect(block.getByRole('alert')).toContainText('1 item could not be opened.');
+    await expect(page.getByRole('group', { name: 'First' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Third' })).toBeVisible();
+    await expect(page.getByRole('group', { name: 'Second' })).toHaveCount(0);
   });
 
   test('encrypted-vault: irreversible delete is guarded by a keyboard-accessible confirm', async ({

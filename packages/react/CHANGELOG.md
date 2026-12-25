@@ -1,5 +1,15 @@
 # @localmode/react
 
+## 2.5.0
+
+### Minor Changes
+
+- **`useEncryptedVault` returns `damagedIds`**: the ids of stored items that no longer decrypt. One damaged record used to make the whole vault impossible to unlock; now the other items open, and `deleteItem(id)` removes the damaged one.
+
+### Fixed
+
+- **An encrypted vault item could be replaced by another item's ciphertext unnoticed.** Items are now bound to their id. An existing vault is upgraded at its first unlock with the right passphrase; earlier versions of this package cannot unlock it afterwards.
+
 ## 2.4.0
 
 ### Minor Changes

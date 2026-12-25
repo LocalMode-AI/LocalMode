@@ -183,6 +183,8 @@ const results = await db.search(queryVector, {
 | `$in`    | Value is in array     | `{ category: { $in: ['tech', 'ai'] } }`  |
 | `$nin`   | Value is not in array | `{ tag: { $nin: ['draft', 'hidden'] } }` |
 
+When the field itself holds a list, `$in` matches if any of its entries is in the array, and `$nin` if none is.
+
 </Accordion>
 
 <Accordion title="String Operators">
@@ -194,7 +196,23 @@ const results = await db.search(queryVector, {
 
 </Accordion>
 
+<Accordion title="Presence and Ranges">
+
+| Operator  | Description                          | Example                           |
+| --------- | ------------------------------------ | --------------------------------- |
+| `$exists` | Field is present (`true`) or missing | `{ reviewedBy: { $exists: true } }` |
+
+Several operators on one field must all match, which gives a range:
+
+```ts
+const filter = { year: { $gte: 2020, $lt: 2024 } };
+```
+
+</Accordion>
+
 <Accordion title="Logical Operators (Compound Filters)">
+
+`$and` and `$or` take a list with at least one filter and can be nested.
 
 **AND conditions:**
 

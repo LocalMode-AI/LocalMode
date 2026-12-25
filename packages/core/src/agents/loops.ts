@@ -14,6 +14,7 @@ import type {
   AgentResult,
   AgentMemory,
   ToolRegistry,
+  ToolExecutionContext,
   ToolApprovalRequest,
   ToolApprovalDecision,
 } from './types.js';
@@ -323,6 +324,19 @@ async function awaitApprovalDecision(
 }
 
 /**
+ * Copy tool arguments for display, so nobody who receives the copy can change
+ * what the tool runs with. Values `structuredClone()` refuses (such as a `URL`
+ * built by the schema) are shown as their JSON.
+ */
+function copyArgs(args: unknown): Record<string, unknown> {
+  try {
+    return structuredClone(args) as Record<string, unknown>;
+  } catch {
+    return JSON.parse(JSON.stringify(args)) as Record<string, unknown>;
+  }
+}
+
+/**
  * Execute the ReAct loop: generate -> execute -> observe -> repeat.
  *
  * This is the core agent loop that:
@@ -512,28 +526,60 @@ export async function executeReActLoop(config: ReActLoopConfig): Promise<AgentRe
     }
     lastToolCall = toolCallKey;
 
-    // Approval gate: pause before executing a flagged tool (D1/D2).
-    // Consulted ONLY for tools with requiresApproval — ungated tools never
-    // touch the callback. Denied calls still participated in the loop
-    // detection above, so persistent identical retries terminate via the
-    // existing loop_detected guard.
+    // Approval gate: pause before executing a flagged tool. The arguments are
+    // parsed once, before the user is asked: the callback gets a copy, and the
+    // parsed value itself is what runs. Ungated tools never touch the callback.
+    // Denied calls still participated in the loop detection above, so persistent
+    // identical retries terminate via the loop_detected guard.
     let approval: AgentStep['approval'];
+    let toolArgs: Record<string, unknown> = action.args;
+    let runTool = (toolContext: ToolExecutionContext): Promise<unknown> =>
+      toolRegistry.execute(action.tool, action.args, toolContext);
     const pendingTool = toolRegistry.get(action.tool);
-    if (pendingTool?.requiresApproval && onToolApproval) {
+    if (pendingTool?.requiresApproval) {
+      const { AgentError } = await import('../errors/index.js');
+      if (!onToolApproval) {
+        throw new AgentError(`Tool "${action.tool}" requires approval but no onToolApproval callback is configured.`, {
+          steps,
+          hint: 'Provide an onToolApproval callback — approval-gated tools cannot execute without a decision path.',
+        });
+      }
+
+      let approvedArgs: unknown;
+      try {
+        approvedArgs = toolRegistry.validate(action.tool, action.args);
+      } catch (error) {
+        // Nothing to approve: the call cannot run. The model gets the error.
+        const step: AgentStep = {
+          index: stepIndex,
+          type: 'tool_call',
+          toolName: action.tool,
+          toolArgs: action.args,
+          observation: `Error: ${error instanceof Error ? error.message : String(error)}`,
+          durationMs: Date.now() - stepStart,
+          usage: stepUsage,
+        };
+        steps.push(step);
+        onStep?.(step);
+        continue;
+      }
+      toolArgs = copyArgs(approvedArgs);
+      runTool = (toolContext) => pendingTool.execute(approvedArgs, toolContext);
+
       const waitStart = Date.now();
       let decision: ToolApprovalDecision;
       try {
         decision = await awaitApprovalDecision(
-          onToolApproval({ toolName: action.tool, args: action.args, stepIndex }),
+          onToolApproval({ toolName: action.tool, args: copyArgs(approvedArgs), stepIndex }),
           abortSignal,
         );
+        abortSignal?.throwIfAborted();
       } catch (error) {
-        // Abort while pending surfaces through the existing abort path (D5)
+        // Abort while pending surfaces through the existing abort path
         if (abortSignal?.aborted) {
           throw error;
         }
         // A throwing approval callback is a programming error — fail loudly
-        const { AgentError } = await import('../errors/index.js');
         throw new AgentError(
           `Approval callback failed at step ${stepIndex}: ${error instanceof Error ? error.message : String(error)}`,
           {
@@ -546,14 +592,15 @@ export async function executeReActLoop(config: ReActLoopConfig): Promise<AgentRe
         approvalWaitMs += Date.now() - waitStart;
       }
 
-      if (!decision.approved) {
-        // Denied: skip execution and feed a rejection observation back (D3)
-        const reason = decision.reason;
+      // Only a literal `true` approves: a form value such as 'false' is truthy.
+      if (decision?.approved !== true) {
+        // Denied: skip execution and feed a rejection observation back
+        const reason = decision?.reason;
         const step: AgentStep = {
           index: stepIndex,
           type: 'tool_call',
           toolName: action.tool,
-          toolArgs: action.args,
+          toolArgs,
           observation: `Tool call denied by user${reason ? `: ${reason}` : ''}. Do not repeat this exact call; try a different approach or finish with what you know.`,
           durationMs: Date.now() - stepStart,
           usage: stepUsage,
@@ -572,7 +619,7 @@ export async function executeReActLoop(config: ReActLoopConfig): Promise<AgentRe
     // Execute the tool
     let observation: string;
     try {
-      const toolResult = await toolRegistry.execute(action.tool, action.args, {
+      const toolResult = await runTool({
         abortSignal: abortSignal ?? new AbortController().signal,
         stepIndex,
       });
@@ -590,7 +637,7 @@ export async function executeReActLoop(config: ReActLoopConfig): Promise<AgentRe
       index: stepIndex,
       type: 'tool_call',
       toolName: action.tool,
-      toolArgs: action.args,
+      toolArgs,
       observation,
       durationMs: Date.now() - stepStart,
       usage: stepUsage,

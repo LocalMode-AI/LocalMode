@@ -12,9 +12,15 @@
  * Storage layout (audit-log precedent — documents in a name-derived collection):
  * - Meta document (reserved id `__vault_meta__`, excluded from `items`):
  *   `metadata = { version: 1, salt, iterations, verifier: { ciphertext, iv } }`
- * - Item documents: `metadata = { v: 1, ciphertext, iv, createdAt, updatedAt }`
- *   where the ciphertext is the AES-GCM encryption of `JSON.stringify(data)`.
+ * - Item documents: `metadata = { v: 2, ciphertext, iv, createdAt, updatedAt }`
+ *   where the ciphertext is the AES-GCM encryption of `JSON.stringify(data)`,
+ *   bound to the item id, so a record moved to another id does not open.
  *   Everything except the item id and timestamps is ciphertext at rest.
+ *   Deleted items, and items put back to an earlier version, are not detected.
+ *
+ * Vaults with `v: 1` items (not bound to their id) are upgraded at the first
+ * unlock. The verifier then holds a different sentinel, which only the
+ * passphrase can produce, and `v: 1` items are refused from that point on.
  *
  * One vault per storage namespace: the reserved meta id is global within an
  * adapter, so give each vault its own adapter (the default IndexedDB database
@@ -29,14 +35,17 @@ const IS_SERVER = typeof window === 'undefined';
 /** Reserved document id for the vault meta record (never exposed as an item). */
 const META_ID = '__vault_meta__';
 
-/** Fixed sentinel encrypted at initialize time for wrong-passphrase detection. */
-const VERIFIER_SENTINEL = 'localmode-vault-verifier:v1';
+/** Fixed sentinel encrypted for wrong-passphrase detection. */
+const VERIFIER_SENTINEL = 'localmode-vault-verifier:v2';
+
+/** Sentinel of a vault that may still hold items in the older format. */
+const LEGACY_VERIFIER_SENTINEL = 'localmode-vault-verifier:v1';
 
 /** Default PBKDF2 iterations (matches the core `deriveEncryptionKey` default). */
 const DEFAULT_ITERATIONS = 100000;
 
 /** Envelope format version persisted with every item. */
-const ENVELOPE_VERSION = 1 as const;
+const ENVELOPE_VERSION = 2 as const;
 
 // ============================================================================
 // Typed errors
@@ -127,6 +136,12 @@ export interface UseEncryptedVaultReturn<T = unknown> {
   status: VaultStatus;
   /** Decrypted item list while unlocked; `[]` otherwise. */
   items: VaultItem<T>[];
+  /**
+   * Ids of stored items that did not decrypt at the last unlock or refresh:
+   * their records were damaged, changed, or moved. The other items open
+   * normally. The records stay in storage until `deleteItem(id)`.
+   */
+  damagedIds: string[];
   /** True while an unlock/CRUD/refresh operation is in flight. */
   isBusy: boolean;
   /**
@@ -162,9 +177,8 @@ export interface UseEncryptedVaultReturn<T = unknown> {
 // Internal AES-GCM envelope helpers (Web Crypto only — zero dependencies)
 // ============================================================================
 
-/** Versioned AES-GCM envelope persisted for every item. */
+/** AES-GCM ciphertext and the IV it was made with. */
 interface VaultEnvelope {
-  v: typeof ENVELOPE_VERSION;
   /** Base64 AES-GCM ciphertext. */
   ciphertext: string;
   /** Base64-encoded 12-byte IV. */
@@ -197,13 +211,18 @@ function base64ToBuffer(base64: string): ArrayBuffer {
   return bytes.buffer;
 }
 
-/** Encrypt a UTF-8 string with a fresh random 12-byte IV. */
-async function encryptWithKey(plaintext: string, key: CryptoKey): Promise<VaultEnvelope> {
+/** What AES-GCM authenticates next to an item's ciphertext. */
+function boundToItem(id: string): { additionalData: Uint8Array<ArrayBuffer> } {
+  return { additionalData: new TextEncoder().encode(JSON.stringify(['localmode-vault-item', ENVELOPE_VERSION, id])) };
+}
+
+/** Encrypt a UTF-8 string with a fresh random 12-byte IV, bound to `itemId` if given. */
+async function encryptWithKey(plaintext: string, key: CryptoKey, itemId?: string): Promise<VaultEnvelope> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
   const data = new TextEncoder().encode(plaintext);
-  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, data);
+  const bound = itemId === undefined ? {} : boundToItem(itemId);
+  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv, ...bound }, key, data);
   return {
-    v: ENVELOPE_VERSION,
     ciphertext: bufferToBase64(ciphertext),
     iv: bufferToBase64(iv.buffer),
   };
@@ -211,12 +230,13 @@ async function encryptWithKey(plaintext: string, key: CryptoKey): Promise<VaultE
 
 /** Decrypt an envelope back to a UTF-8 string. Throws on authentication failure. */
 async function decryptWithKey(
-  envelope: { ciphertext: string; iv: string },
-  key: CryptoKey
+  envelope: VaultEnvelope,
+  key: CryptoKey,
+  itemId?: string
 ): Promise<string> {
   const iv = new Uint8Array(base64ToBuffer(envelope.iv));
   const plaintext = await crypto.subtle.decrypt(
-    { name: 'AES-GCM', iv },
+    { name: 'AES-GCM', iv, ...(itemId === undefined ? {} : boundToItem(itemId)) },
     key,
     base64ToBuffer(envelope.ciphertext)
   );
@@ -242,13 +262,18 @@ function parseMetaRecord(doc: StoredDocument): VaultMetaRecord {
 }
 
 /** Decrypt a persisted item document into a VaultItem. */
-async function decryptItemDoc<T>(doc: StoredDocument, key: CryptoKey): Promise<VaultItem<T>> {
+async function decryptItemDoc<T>(
+  doc: StoredDocument,
+  key: CryptoKey,
+  allowLegacy = false
+): Promise<VaultItem<T>> {
   const meta = doc.metadata as
     | { v?: number; ciphertext?: string; iv?: string; createdAt?: number; updatedAt?: number }
     | undefined;
+  const legacy = allowLegacy && meta?.v === 1;
   if (
     !meta ||
-    meta.v !== ENVELOPE_VERSION ||
+    (meta.v !== ENVELOPE_VERSION && !legacy) ||
     typeof meta.ciphertext !== 'string' ||
     typeof meta.iv !== 'string'
   ) {
@@ -258,10 +283,10 @@ async function decryptItemDoc<T>(doc: StoredDocument, key: CryptoKey): Promise<V
   }
   let json: string;
   try {
-    json = await decryptWithKey({ ciphertext: meta.ciphertext, iv: meta.iv }, key);
+    json = await decryptWithKey({ ciphertext: meta.ciphertext, iv: meta.iv }, key, legacy ? undefined : doc.id);
   } catch {
     throw new Error(
-      `useEncryptedVault: failed to decrypt item "${doc.id}" — the record may be corrupted.`
+      `useEncryptedVault: failed to decrypt item "${doc.id}" — the record was damaged, changed, or moved.`
     );
   }
   return {
@@ -270,6 +295,25 @@ async function decryptItemDoc<T>(doc: StoredDocument, key: CryptoKey): Promise<V
     createdAt: typeof meta.createdAt === 'number' ? meta.createdAt : doc.createdAt,
     updatedAt: typeof meta.updatedAt === 'number' ? meta.updatedAt : doc.updatedAt,
   };
+}
+
+/** Decrypt every item it can, oldest first, and name the ones it cannot. */
+async function decryptItems<T>(
+  docs: StoredDocument[],
+  key: CryptoKey,
+  allowLegacy = false
+): Promise<{ items: VaultItem<T>[]; damagedIds: string[] }> {
+  const items: VaultItem<T>[] = [];
+  const damagedIds: string[] = [];
+  for (const doc of docs) {
+    if (doc.id === META_ID) continue;
+    try {
+      items.push(await decryptItemDoc<T>(doc, key, allowLegacy));
+    } catch {
+      damagedIds.push(doc.id);
+    }
+  }
+  return { items: sortItems(items), damagedIds };
 }
 
 /** JSON-serialize an item payload, rejecting non-serializable values. */
@@ -362,6 +406,7 @@ export function useEncryptedVault<T = unknown>(
 
   const [status, setStatus] = useState<VaultStatus>('uninitialized');
   const [items, setItems] = useState<VaultItem<T>[]>([]);
+  const [damagedIds, setDamagedIds] = useState<string[]>([]);
   const [isBusy, setIsBusy] = useState(false);
   const [error, setError] = useState<Error | null>(null);
 
@@ -434,6 +479,7 @@ export function useEncryptedVault<T = unknown>(
     keyRef.current = null;
     setStatus('uninitialized');
     setItems([]);
+    setDamagedIds([]);
     setError(null);
     setIsBusy(false);
 
@@ -524,6 +570,7 @@ export function useEncryptedVault<T = unknown>(
 
         let key: CryptoKey;
         let decrypted: VaultItem<T>[];
+        let damaged: string[] = [];
 
         if (!metaDoc) {
           // First unlock initializes the vault: fresh salt + verifier record.
@@ -539,7 +586,7 @@ export function useEncryptedVault<T = unknown>(
               version: 1,
               salt: derived.salt,
               iterations,
-              verifier: { ciphertext: verifier.ciphertext, iv: verifier.iv },
+              verifier,
             },
             createdAt: now,
             updatedAt: now,
@@ -557,23 +604,43 @@ export function useEncryptedVault<T = unknown>(
           const derived = await deriveEncryptionKey(passphrase, meta.salt, meta.iterations);
           controller.signal.throwIfAborted();
           // Encrypted-verifier check: AES-GCM auth failure ⇒ wrong passphrase.
+          let sentinel: string;
           try {
-            const sentinel = await decryptWithKey(meta.verifier, derived.key);
-            if (sentinel !== VERIFIER_SENTINEL) throw new Error('verifier mismatch');
+            sentinel = await decryptWithKey(meta.verifier, derived.key);
+            if (sentinel !== VERIFIER_SENTINEL && sentinel !== LEGACY_VERIFIER_SENTINEL) {
+              throw new Error('verifier mismatch');
+            }
           } catch {
             throw new VaultPassphraseError();
           }
           controller.signal.throwIfAborted();
           const docs = await storage.getAllDocuments(collectionId);
           controller.signal.throwIfAborted();
-          const list: VaultItem<T>[] = [];
-          for (const doc of docs) {
-            if (doc.id === META_ID) continue;
-            list.push(await decryptItemDoc<T>(doc, derived.key));
-          }
-          controller.signal.throwIfAborted();
           key = derived.key;
-          decrypted = sortItems(list);
+          const legacy = sentinel === LEGACY_VERIFIER_SENTINEL;
+          const opened = await decryptItems<T>(docs, key, legacy);
+          controller.signal.throwIfAborted();
+          decrypted = opened.items;
+          damaged = opened.damagedIds;
+
+          if (legacy) {
+            // Bind every item to its id, then record that this was done. The
+            // verifier goes last, so an interrupted upgrade starts over.
+            const byId = new Map(docs.map((doc) => [doc.id, doc]));
+            for (const item of decrypted) {
+              const doc = byId.get(item.id)!;
+              if (doc.metadata?.v === ENVELOPE_VERSION) continue;
+              const envelope = await encryptWithKey(stringifyData(item.data), key, item.id);
+              controller.signal.throwIfAborted();
+              await storage.addDocument({
+                ...doc,
+                metadata: { ...doc.metadata, v: ENVELOPE_VERSION, ...envelope },
+              });
+            }
+            const verifier = await encryptWithKey(VERIFIER_SENTINEL, key);
+            controller.signal.throwIfAborted();
+            await storage.addDocument({ ...metaDoc, metadata: { ...metaDoc.metadata, verifier } });
+          }
           // Seed the monotonic clock past the newest persisted timestamp.
           for (const item of decrypted) {
             lastTimestampRef.current = Math.max(
@@ -591,6 +658,7 @@ export function useEncryptedVault<T = unknown>(
         }
         keyRef.current = key;
         setItems(decrypted);
+        setDamagedIds(damaged);
         setStatus('unlocked');
         endOp(controller);
         return true;
@@ -607,6 +675,7 @@ export function useEncryptedVault<T = unknown>(
     abortControllerRef.current?.abort();
     keyRef.current = null;
     setItems([]);
+    setDamagedIds([]);
     setError(null);
     setIsBusy(false);
     setStatus((prev) => (prev === 'unlocked' ? 'locked' : prev));
@@ -623,10 +692,10 @@ export function useEncryptedVault<T = unknown>(
         const json = stringifyData(data);
         const storage = await resolveStorage();
         controller.signal.throwIfAborted();
-        const envelope = await encryptWithKey(json, key);
+        const id = crypto.randomUUID();
+        const envelope = await encryptWithKey(json, key, id);
         controller.signal.throwIfAborted();
         const now = nextTimestamp();
-        const id = crypto.randomUUID();
         await storage.addDocument({
           id,
           collectionId,
@@ -701,7 +770,7 @@ export function useEncryptedVault<T = unknown>(
           endOp(controller);
           return null;
         }
-        const envelope = await encryptWithKey(json, key);
+        const envelope = await encryptWithKey(json, key, id);
         controller.signal.throwIfAborted();
         const prevMeta = doc.metadata as { createdAt?: number } | undefined;
         const createdAt =
@@ -723,7 +792,8 @@ export function useEncryptedVault<T = unknown>(
         controller.signal.throwIfAborted();
         const item: VaultItem<T> = { id, data, createdAt, updatedAt: now };
         if (mountedRef.current && !controller.signal.aborted) {
-          setItems((prev) => prev.map((i) => (i.id === id ? item : i)));
+          setItems((prev) => sortItems([...prev.filter((i) => i.id !== id), item]));
+          setDamagedIds((prev) => prev.filter((damaged) => damaged !== id));
         }
         endOp(controller);
         return item;
@@ -756,6 +826,7 @@ export function useEncryptedVault<T = unknown>(
         controller.signal.throwIfAborted();
         if (mountedRef.current && !controller.signal.aborted) {
           setItems((prev) => prev.filter((i) => i.id !== id));
+          setDamagedIds((prev) => prev.filter((damaged) => damaged !== id));
         }
         endOp(controller);
         return true;
@@ -778,14 +849,11 @@ export function useEncryptedVault<T = unknown>(
       controller.signal.throwIfAborted();
       const docs = await storage.getAllDocuments(collectionId);
       controller.signal.throwIfAborted();
-      const list: VaultItem<T>[] = [];
-      for (const doc of docs) {
-        if (doc.id === META_ID) continue;
-        list.push(await decryptItemDoc<T>(doc, key));
-      }
+      const opened = await decryptItems<T>(docs, key);
       controller.signal.throwIfAborted();
       if (mountedRef.current && !controller.signal.aborted) {
-        setItems(sortItems(list));
+        setItems(opened.items);
+        setDamagedIds(opened.damagedIds);
       }
       endOp(controller);
     } catch (err) {
@@ -802,6 +870,7 @@ export function useEncryptedVault<T = unknown>(
     return {
       status: 'uninitialized',
       items: [],
+      damagedIds: [],
       isBusy: false,
       error: null,
       unlock: async () => false,
@@ -818,6 +887,7 @@ export function useEncryptedVault<T = unknown>(
   return {
     status,
     items,
+    damagedIds,
     isBusy,
     error,
     unlock,

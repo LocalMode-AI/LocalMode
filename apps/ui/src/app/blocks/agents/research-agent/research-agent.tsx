@@ -497,8 +497,9 @@ export function ResearchAgentBlock() {
   const gatedSteps = steps.filter((s) => s.approval); // decided approval receipts
 
   // Derived surfaces (all from real step data).
+  const stepStatus = (s: AgentStep): 'denied' | 'completed' => (s.approval?.decision === 'denied' ? 'denied' : 'completed');
   const taskSteps: TaskStep[] = [
-    ...steps.map((s) => ({ ...s, status: 'completed' as const })),
+    ...steps.map((s) => ({ ...s, status: stepStatus(s) })),
     ...(isRunning && !pendingApproval
       ? [
           {
@@ -514,7 +515,7 @@ export function ResearchAgentBlock() {
     name: s.toolName ?? 'tool',
     input: s.toolArgs,
     output: s.observation,
-    status: 'completed' as const,
+    status: stepStatus(s),
   }));
   const latestObservation =
     [...steps].reverse().find((s) => s.observation)?.observation ??

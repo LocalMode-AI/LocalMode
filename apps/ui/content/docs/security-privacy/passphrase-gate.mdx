@@ -56,20 +56,12 @@ a create-vs-unlock passphrase screen with strength feedback and error handling.
 
 ### Wiring to an encrypted vault
 
-The app owns the estimator and the vault; the gate only renders and reports intent:
+The app owns the vault and picks the estimator; the gate only renders and reports intent:
 
 ```tsx
 import { useEncryptedVault } from '@localmode/react';
 import { PassphraseGate } from '@/components/passphrase-gate';
-
-function estimate(value: string) {
-  const classes =
-    (/[a-z]/.test(value) ? 1 : 0) + (/[A-Z]/.test(value) ? 1 : 0) +
-    (/[0-9]/.test(value) ? 1 : 0) + (/[^a-zA-Z0-9]/.test(value) ? 1 : 0);
-  const score = Math.round((Math.min(value.length, 16) / 16) * 60 + (classes / 4) * 40);
-  return { value: score, label: score < 40 ? 'Weak' : score < 70 ? 'Good' : 'Strong',
-    color: score < 40 ? 'error' : score < 70 ? 'warning' : 'success' } as const;
-}
+import { estimatePasswordStrength } from '@/components/password-strength-bar';
 
 export function VaultGate() {
   const { status, error, unlock } = useEncryptedVault({ name: 'notes' });
@@ -78,7 +70,7 @@ export function VaultGate() {
     <PassphraseGate
       mode={status === 'uninitialized' ? 'create' : 'unlock'}
       onSubmit={unlock}
-      onPassphraseChange={(v) => setStrength(estimate(v))}
+      onPassphraseChange={(v) => setStrength(estimatePasswordStrength(v))}
       strength={strength}
       error={error?.name === 'VaultPassphraseError' ? 'Incorrect passphrase' : undefined}
     />

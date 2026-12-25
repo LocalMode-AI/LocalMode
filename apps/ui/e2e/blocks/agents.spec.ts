@@ -344,6 +344,9 @@ test.describe('blocks/agents', () => {
       'denied',
     );
 
+    // The rejected call is marked as denied, not as completed.
+    await expect(page.locator('[data-slot="tool-header"]').first()).toContainText('Denied');
+
     testInfo.annotations.push({
       type: 'approval-verification',
       description:

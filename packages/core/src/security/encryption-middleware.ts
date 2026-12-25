@@ -24,15 +24,24 @@ import { ValidationError } from '../errors/index.js';
  * index computes distances over them, so ciphertext vectors could be neither
  * stored (their length differs from the collection's dimensions) nor searched.
  *
+ * Every value is bound to its document id and field. Reading a value that was
+ * encrypted with another key, changed, or moved to another record or field
+ * throws a `ValidationError`. Plaintext values, and values written before core
+ * 2.9.0 (not bound to a record), are still read unless `strict` is set. Records
+ * that were deleted, or put back to an earlier version, are not detected.
+ *
+ * Only plaintext fields can be filtered on: a filter that has to compare an
+ * encrypted value throws.
+ *
  * `export()` returns documents as stored, i.e. with encrypted metadata.
  * Importing such an export keeps the values that decrypt with `key` and
  * encrypts plaintext ones, so `db.import(await db.export())` on the wrapped
- * database encrypts records that were stored in plaintext. A value encrypted
- * with another key rejects the whole import.
+ * database encrypts records that were stored in plaintext and upgrades older
+ * ciphertext. A value that does not decrypt rejects the whole import.
  *
  * @param options - Encryption options including the CryptoKey
  * @returns VectorDB middleware
- * @throws {ValidationError} If `encryptVectors: true` is passed
+ * @throws {ValidationError} If `encryptVectors: true` is passed, or when a stored value cannot be trusted
  *
  * @example
  * ```typescript
@@ -65,6 +74,7 @@ export function encryptionMiddleware(options: EncryptionMiddlewareOptions): Vect
     encryptMetadata = true,
     encryptText = true,
     excludeFields = [],
+    strict = false,
   } = options;
 
   if (encryptVectors) {
@@ -76,46 +86,55 @@ export function encryptionMiddleware(options: EncryptionMiddlewareOptions): Vect
 
   if (!encryptMetadata) return {};
 
-  /** Encrypt one metadata value (strings as text, everything else as JSON). */
-  const encryptValue = async (value: unknown): Promise<unknown> => {
+  /** Encrypt one metadata value, bound to its document and field. */
+  const encryptValue = async (value: unknown, id: string, field: string): Promise<unknown> => {
     if (typeof value === 'string') {
       // String fields stay plaintext when text encryption is disabled.
-      return encryptText ? encryptString(value, key) : value;
+      return encryptText ? seal('text', value, key, id, field) : value;
     }
-    return encryptJSON(value, key);
+    const json = JSON.stringify(value);
+    return json === undefined ? undefined : seal('json', json, key, id, field);
   };
 
   const encryptFields = async (
-    metadata: Record<string, unknown>
+    metadata: Record<string, unknown>,
+    id: string
   ): Promise<Record<string, unknown>> => {
     const encrypted: Record<string, unknown> = {};
     for (const [field, value] of Object.entries(metadata)) {
-      encrypted[field] = excludeFields.includes(field) ? value : await encryptValue(value);
+      encrypted[field] = excludeFields.includes(field) ? value : await encryptValue(value, id, field);
     }
     return encrypted;
   };
 
+  /** Read one stored value, or throw if it is not what this middleware wrote there. */
+  const decryptValue = async (value: unknown, id: string, field: string): Promise<unknown> => {
+    if (!isEncrypted(value)) {
+      const expected = value === undefined || (typeof value === 'string' && !encryptText);
+      if (strict && !expected) {
+        throw new ValidationError(
+          `Document "${id}": metadata field "${field}" is stored in plaintext`,
+          'It was written without encryptionMiddleware(), or replaced. If you trust the stored data, encrypt it once: open the database without `strict` and run db.import(await db.export()).'
+        );
+      }
+      return value;
+    }
+    if (strict && value.v === undefined) {
+      throw new ValidationError(
+        `Document "${id}": metadata field "${field}" is in the older format, which does not say which record it belongs to`,
+        'If you trust the stored data, upgrade it once: open the database without `strict` and run db.import(await db.export()).'
+      );
+    }
+    return open(value, key, id, field);
+  };
+
   const decryptFields = async (
-    metadata: Record<string, unknown>
+    metadata: Record<string, unknown>,
+    id: string
   ): Promise<Record<string, unknown>> => {
     const decrypted: Record<string, unknown> = {};
     for (const [field, value] of Object.entries(metadata)) {
-      if (excludeFields.includes(field) || !isEncryptedString(value)) {
-        decrypted[field] = value;
-        continue;
-      }
-      try {
-        const text = await decryptString(value, key);
-        // Try to parse as JSON for complex types
-        try {
-          decrypted[field] = JSON.parse(text);
-        } catch {
-          decrypted[field] = text;
-        }
-      } catch {
-        // Decryption failed, keep original
-        decrypted[field] = value;
-      }
+      decrypted[field] = excludeFields.includes(field) ? value : await decryptValue(value, id, field);
     }
     return decrypted;
   };
@@ -124,11 +143,11 @@ export function encryptionMiddleware(options: EncryptionMiddlewareOptions): Vect
     beforeAdd: async (document: Document): Promise<Document> => ({
       id: document.id,
       vector: document.vector,
-      metadata: document.metadata ? await encryptFields(document.metadata) : undefined,
+      metadata: document.metadata ? await encryptFields(document.metadata, document.id) : undefined,
     }),
 
-    beforeUpdate: async (updates) =>
-      updates.metadata ? { ...updates, metadata: await encryptFields(updates.metadata) } : updates,
+    beforeUpdate: async (updates, { id }) =>
+      updates.metadata ? { ...updates, metadata: await encryptFields(updates.metadata, id) } : updates,
 
     beforeImport: async (document) => {
       if (!document.metadata) return document;
@@ -137,20 +156,13 @@ export function encryptionMiddleware(options: EncryptionMiddlewareOptions): Vect
       for (const [field, value] of Object.entries(document.metadata)) {
         if (excludeFields.includes(field)) {
           metadata[field] = value;
-        } else if (isEncryptedString(value)) {
-          // An export of an encrypted database carries ciphertext. AES-GCM
-          // authenticates it, so a value that opens with this key is kept.
-          try {
-            await decryptString(value, key);
-          } catch {
-            throw new ValidationError(
-              `Cannot import document "${document.id}": metadata field "${field}" is encrypted with a different key`,
-              'Wrap the database with encryptionMiddleware() using the key the export was made with. Nothing was imported.'
-            );
-          }
-          metadata[field] = value;
+        } else if (isEncrypted(value)) {
+          // An export of an encrypted database carries ciphertext. Opening it
+          // proves the key and the record; a current envelope is then kept as is.
+          const plain = await open(value, key, document.id, field);
+          metadata[field] = value.v === undefined ? await encryptValue(plain, document.id, field) : value;
         } else {
-          metadata[field] = await encryptValue(value);
+          metadata[field] = await encryptValue(value, document.id, field);
         }
       }
       return { ...document, metadata };
@@ -161,14 +173,14 @@ export function encryptionMiddleware(options: EncryptionMiddlewareOptions): Vect
       return {
         id: document.id,
         vector: document.vector,
-        metadata: document.metadata ? await decryptFields(document.metadata) : undefined,
+        metadata: document.metadata ? await decryptFields(document.metadata, document.id) : undefined,
       };
     },
 
     afterSearch: (results) =>
       Promise.all(
         results.map(async (result) =>
-          result.metadata ? { ...result, metadata: await decryptFields(result.metadata) } : result
+          result.metadata ? { ...result, metadata: await decryptFields(result.metadata, result.id) } : result
         )
       ),
   };
@@ -179,34 +191,39 @@ export function encryptionMiddleware(options: EncryptionMiddlewareOptions): Vect
 // ============================================================================
 
 /**
- * Encrypted string format (stored as JSON string).
+ * How an encrypted metadata value is stored.
  */
-interface EncryptedString {
+interface EncryptedValue {
   __encrypted: true;
+  /** Format version. Absent on values written before the record was authenticated. */
+  v?: 2;
+  /** Whether the plaintext is the string itself or the JSON of another value. */
+  type?: 'text' | 'json';
   ciphertext: string;
   iv: string;
 }
 
-/**
- * Check if a value is an encrypted string.
- */
-function isEncryptedString(value: unknown): value is EncryptedString {
+function isEncrypted(value: unknown): value is EncryptedValue {
   return (
     typeof value === 'object' &&
     value !== null &&
     '__encrypted' in value &&
-    (value as EncryptedString).__encrypted === true
+    (value as EncryptedValue).__encrypted === true
   );
 }
 
 /**
  * Check if a value has the exact shape this middleware writes, so that other
- * middleware can leave ciphertext alone. It does not prove the value decrypts.
+ * code can recognize ciphertext. It does not prove the value decrypts.
  */
 export function isEncryptionEnvelope(value: unknown): boolean {
-  if (!isEncryptedString(value) || Object.keys(value).length !== 3) return false;
+  if (!isEncrypted(value)) return false;
+  const fields = Object.keys(value).length;
+  const known =
+    value.v === 2 ? fields === 5 && (value.type === 'text' || value.type === 'json') : fields === 3;
   const base64 = /^[A-Za-z0-9+/]+={0,2}$/;
   return (
+    known &&
     typeof value.ciphertext === 'string' &&
     typeof value.iv === 'string' &&
     base64.test(value.ciphertext) &&
@@ -214,41 +231,61 @@ export function isEncryptionEnvelope(value: unknown): boolean {
   );
 }
 
-/**
- * Encrypt a string using AES-GCM.
- */
-async function encryptString(text: string, key: CryptoKey): Promise<EncryptedString> {
-  const encoder = new TextEncoder();
-  const data = encoder.encode(text);
+/** What AES-GCM authenticates next to the ciphertext: its format and where it belongs. */
+function boundTo(version: number, type: string | undefined, id: string, field: string): Uint8Array<ArrayBuffer> {
+  return new TextEncoder().encode(JSON.stringify(['localmode-metadata', version, type, id, field]));
+}
+
+async function seal(
+  type: 'text' | 'json',
+  text: string,
+  key: CryptoKey,
+  id: string,
+  field: string
+): Promise<EncryptedValue> {
   const iv = crypto.getRandomValues(new Uint8Array(12));
-
-  const ciphertext = await crypto.subtle.encrypt({ name: 'AES-GCM', iv }, key, data);
-
+  const ciphertext = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv, additionalData: boundTo(2, type, id, field) },
+    key,
+    new TextEncoder().encode(text)
+  );
   return {
     __encrypted: true,
+    v: 2,
+    type,
     ciphertext: arrayBufferToBase64(ciphertext),
     iv: arrayBufferToBase64(iv.buffer),
   };
 }
 
-/**
- * Decrypt an encrypted string.
- */
-async function decryptString(encrypted: EncryptedString, key: CryptoKey): Promise<string> {
-  const ciphertext = base64ToArrayBuffer(encrypted.ciphertext);
-  const iv = base64ToArrayBuffer(encrypted.iv);
+async function open(value: EncryptedValue, key: CryptoKey, id: string, field: string): Promise<unknown> {
+  let text: string;
+  try {
+    const iv = new Uint8Array(base64ToArrayBuffer(value.iv));
+    const additionalData = value.v === undefined ? undefined : boundTo(value.v, value.type, id, field);
+    const plaintext = await crypto.subtle.decrypt(
+      { name: 'AES-GCM', iv, ...(additionalData ? { additionalData } : {}) },
+      key,
+      base64ToArrayBuffer(value.ciphertext)
+    );
+    text = new TextDecoder().decode(plaintext);
+  } catch {
+    throw new ValidationError(
+      `Cannot decrypt document "${id}": metadata field "${field}" was encrypted with a different key, or was changed or moved after it was written`,
+      'Use the key the data was written with: the same password and the same stored salt.'
+    );
+  }
 
-  const decrypted = await crypto.subtle.decrypt({ name: 'AES-GCM', iv: new Uint8Array(iv) }, key, ciphertext);
+  if (value.v !== undefined) return value.type === 'text' ? text : JSON.parse(text);
 
-  const decoder = new TextDecoder();
-  return decoder.decode(decrypted);
-}
-
-/**
- * Encrypt a JSON object.
- */
-async function encryptJSON(data: unknown, key: CryptoKey): Promise<EncryptedString> {
-  return encryptString(JSON.stringify(data), key);
+  // The older format did not record the type. Text that JSON would not write
+  // back unchanged (a long number, "1.0") can only have been a string.
+  try {
+    const parsed: unknown = JSON.parse(text);
+    return JSON.stringify(parsed) === text ? parsed : text;
+  } catch {
+    return text;
+  }
 }
 
 // ============================================================================

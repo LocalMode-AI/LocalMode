@@ -6,7 +6,7 @@ icon: Wrench
 
 # Tool
 
-The **Tool** primitive renders a single tool invocation. `ToolHeader` shows the name and a status badge (pending / running / streaming / completed / error); `ToolContent` hosts expandable `ToolInput` (JSON params) and `ToolOutput` (result or error). A per-tool renderer registry lets you customize specific tools, `ToolFallback`/`ToolView` cover unregistered ones, and `ToolGroup` collapses consecutive calls behind a stacked-icon summary. Data source: `useAgent` / wllama/transformers tool calling.
+The **Tool** primitive renders a single tool invocation. `ToolHeader` shows the name and a status badge (pending / running / streaming / completed / denied / error); `ToolContent` hosts expandable `ToolInput` (JSON params) and `ToolOutput` (result or error). A per-tool renderer registry lets you customize specific tools, `ToolFallback`/`ToolView` cover unregistered ones, and `ToolGroup` collapses consecutive calls behind a stacked-icon summary. Data source: `useAgent` / wllama/transformers tool calling.
 
 ## Preview
 

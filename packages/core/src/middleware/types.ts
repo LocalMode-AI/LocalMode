@@ -338,6 +338,15 @@ export interface EncryptionMiddlewareOptions {
 
   /** Fields to exclude from encryption */
   excludeFields?: string[];
+
+  /**
+   * Refuse to read values this middleware did not write for that record and
+   * field: plaintext in a field that should be encrypted, and ciphertext from
+   * before `@localmode/core` 2.9.0, which is not bound to its record
+   * (default: false). Set it once everything stored is encrypted, so that
+   * replacing a value with plaintext is noticed.
+   */
+  strict?: boolean;
 }
 
 /**

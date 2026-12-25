@@ -10,6 +10,7 @@
  */
 import * as React from 'react';
 import {
+  Ban,
   CheckCircle2,
   Circle,
   Flag,
@@ -18,7 +19,7 @@ import {
 import { cn } from '@/registry/localmode/lib/utils';
 
 /** A step status. */
-export type TaskStepStatus = 'pending' | 'running' | 'completed' | 'error';
+export type TaskStepStatus = 'pending' | 'running' | 'completed' | 'denied' | 'error';
 
 /** An agent step (mirrors `@localmode/core` `AgentStep`). */
 export interface TaskStep {
@@ -59,6 +60,8 @@ function StatusIcon({ status, type }: { status: TaskStepStatus; type: TaskStep['
     return <Loader2 className="size-4 animate-spin text-blue-500" />;
   if (status === 'completed')
     return <CheckCircle2 className="size-4 text-emerald-500" />;
+  if (status === 'denied')
+    return <Ban aria-label="Denied" className="size-4 text-amber-600 dark:text-amber-400" />;
   if (status === 'error')
     return <Circle className="size-4 fill-destructive text-destructive" />;
   return <Circle className="size-4 text-muted-foreground" />;
