@@ -264,3 +264,36 @@
 .lm-type-table [class*='flex-row'] {
   align-items: flex-start;
 }
+
+/*
+ * Instructor guides on /hw-sol are GitHub-rendered Markdown. Hide GitHub's
+ * heading permalink icons and keep wide tables scrollable. The permalink
+ * anchor carries the id that section links jump to, so it keeps its box (a
+ * `display: none` element cannot be scrolled to) while staying out of sight
+ * and out of the tab order.
+ */
+.hw-sol-prose .octicon {
+  display: none;
+}
+.hw-sol-prose .markdown-heading {
+  position: relative;
+}
+.hw-sol-prose .anchor {
+  position: absolute;
+  top: -5rem;
+  visibility: hidden;
+}
+.hw-sol-prose details {
+  margin-block: 1rem;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  padding: 0.5rem 1rem;
+}
+.hw-sol-prose summary {
+  cursor: pointer;
+  font-weight: 600;
+}
+.hw-sol-prose table {
+  display: block;
+  overflow-x: auto;
+}

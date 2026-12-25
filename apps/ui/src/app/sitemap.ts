@@ -1,5 +1,6 @@
 import type { MetadataRoute } from 'next';
 import { source } from '@/lib/source';
+import { ITEMS as COURSEWORK_ITEMS } from '@/lib/coursework/catalog';
 import {
   routeServedCategories,
   isFlatCategory,
@@ -40,6 +41,8 @@ export default function sitemap(): MetadataRoute.Sitemap {
   add('/bench/run', 0.7, 'monthly');
   add('/bench/methodology', 0.6, 'monthly');
   add('/capabilities', 0.5, 'monthly');
+  add('/hw', 0.8, 'weekly');
+  for (const item of COURSEWORK_ITEMS) add(`/hw/${item.slug}`, 0.6, 'monthly');
 
   // Blocks: category pages (deep) + every block detail (tool) page.
   for (const category of routeServedCategories()) {

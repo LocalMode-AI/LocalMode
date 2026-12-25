@@ -5,6 +5,14 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.16.31] - 2026-12-25
+
+### Added
+
+- **ui:** `/hw`, a free coursework catalog for university students: 40 assignments (14 homeworks, 9 labs, 9 practice quizzes, 8 projects) in five tracks: AI Application Engineering, Applied AI Security, Project Studio, Networks & Traffic Analysis and Security Foundations. Every assignment uses the live blocks, the published packages or the monorepo, and is graded on evidence that only the student's own work produces, plus a short defense. Pages open with the steps and what to hand in, explain new words, and keep checklist ticks in the browser's localStorage (no accounts, no submissions). Practice quizzes give instant feedback. The catalog is typed data (`src/lib/coursework/`), in the sitemap and `llms.txt`, and linked from the site nav and footer.
+- **ui:** `/hw-sol`, instructor-only guides for every assignment. A shared password (`HW_SOL_PASSWORD`) earns a signed 12-hour HttpOnly, SameSite=Strict cookie scoped to `/hw-sol`; failed attempts are rate limited. The guides are not in this repository: they are fetched per request from a private one with a read-only token (`HW_SOL_GITHUB_TOKEN`). The pages are noindex, `Cache-Control: no-store`, disallowed in `robots.txt`, unlinked, and never cached by the service worker.
+- **ui:** tests that keep the coursework usable: `scripts/coursework-readability.test.ts` (short sentences and texts), `scripts/coursework-catalog.test.ts` (real links and files, 100-point rubrics, quiz answers that length or position does not give away) and `e2e/site/coursework.spec.ts` (catalog, checklists, quizzes, phone width, sign-in and what a signed-out visitor can see).
+
 ## [2.16.30] - 2026-12-20
 
 **Released:** `@localmode/wllama` 4.0.2, `@localmode/bench` 0.13.1.

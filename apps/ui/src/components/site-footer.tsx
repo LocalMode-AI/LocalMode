@@ -51,6 +51,7 @@ const LINKS: FooterLink[] = [
   { label: 'Components', href: '/docs/components' },
   { label: 'Blocks', href: '/blocks' },
   { label: 'Bench', href: '/bench' },
+  { label: 'Coursework', href: '/hw' },
   { label: 'Capabilities', href: '/capabilities' },
   { label: 'Blog', href: 'https://localmode.dev/blog', external: true },
   { label: 'npm', href: 'https://www.npmjs.com/org/localmode', external: true },

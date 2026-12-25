@@ -19,6 +19,7 @@
  * local iteration doesn't rebuild each time.
  */
 import { defineConfig, devices } from '@playwright/test';
+import { E2E_HW_SOL_PASSWORD } from './e2e/hw-sol-env';
 
 /** Chromium flags that remove the Chrome Built-in AI surface (see launchOptions). */
 const CHROME_AI_DISABLE_ARGS = [
@@ -105,5 +106,12 @@ export default defineConfig({
     // failures. Opt in explicitly with E2E_REUSE_SERVER=1 for fast local iteration.
     reuseExistingServer: process.env.E2E_REUSE_SERVER === '1',
     timeout: 5 * 60 * 1000,
+    // The instructor-only /hw-sol pages need a password to sign in with, and a
+    // read-only token for the private materials repository to render a guide.
+    // e2e/site/coursework.spec.ts signs in with the same password.
+    env: {
+      ...(Object.fromEntries(Object.entries(process.env).filter(([, v]) => v !== undefined)) as Record<string, string>),
+      HW_SOL_PASSWORD: process.env.HW_SOL_PASSWORD ?? E2E_HW_SOL_PASSWORD,
+    },
   },
 });

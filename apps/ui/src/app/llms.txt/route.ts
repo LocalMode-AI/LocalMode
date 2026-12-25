@@ -1,6 +1,7 @@
 import { BLOCK_CARDS } from '@/app/blocks/blocks-catalog';
 import { canonicalRoute, routeServedCategories } from '@/app/blocks/category-map';
 import { source } from '@/lib/source';
+import { ITEMS as COURSEWORK_ITEMS, KIND_LABEL, TRACKS } from '@/lib/coursework/catalog';
 
 export const revalidate = false;
 
@@ -37,6 +38,14 @@ export function GET() {
     })
     .join('\n\n');
 
+  // Coursework index, grouped by track, from the same catalog the /hw pages render.
+  const courseworkSections = TRACKS.map((track) => {
+    const items = COURSEWORK_ITEMS.filter((item) => item.track === track.id)
+      .map((item) => `- [${item.title}](${baseUrl}/hw/${item.slug}) (${KIND_LABEL[item.kind]}): ${plain(item.summary)}`)
+      .join('\n');
+    return `### ${track.title}\n\n${items}`;
+  }).join('\n\n');
+
   const content = `# LocalMode UI
 
 > LocalMode UI is a shadcn-style registry of copy-owned, composable AI UI components for the browser. Local-first and privacy-first: inference runs entirely in the browser, data never leaves the device. Components are installed with the shadcn CLI under the @localmode/ui namespace (npx shadcn@latest add @localmode/ui/<name>) and styled with shadcn/ui CSS variables so they inherit the consumer's theme.
@@ -50,6 +59,12 @@ ${lines.join('\n')}
 > Composed, installable block experiences that wire the primitives to real on-device models. Each runs entirely in the browser and installs with the shadcn CLI (npx shadcn@latest add @localmode/ui/blocks/<name>).
 
 ${blockSections}
+
+## Coursework
+
+> Free homeworks, labs, practice quizzes and projects for university students, built on LocalMode and graded on evidence students produce themselves.
+
+${courseworkSections}
 
 ## Links
 

@@ -159,6 +159,22 @@ const config = {
         has: [{ type: 'header', key: 'user-agent', value: '.*Version/[0-9.]+.*Safari/.*' }],
         headers: [{ key: 'Cross-Origin-Embedder-Policy', value: 'require-corp' }],
       },
+      // Instructor-only coursework materials: never indexed, never stored by
+      // a shared or browser cache.
+      {
+        source: '/hw-sol/:path*',
+        headers: [
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
+          { key: 'Cache-Control', value: 'private, no-store, max-age=0' },
+        ],
+      },
+      {
+        source: '/hw-sol',
+        headers: [
+          { key: 'X-Robots-Tag', value: 'noindex, nofollow, noarchive' },
+          { key: 'Cache-Control', value: 'private, no-store, max-age=0' },
+        ],
+      },
     ];
   },
 };

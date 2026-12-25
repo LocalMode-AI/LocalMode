@@ -14,6 +14,8 @@ import { defaultCache } from '@serwist/next/worker';
 import type { PrecacheEntry, SerwistGlobalConfig } from 'serwist';
 import { Serwist, NetworkOnly } from 'serwist';
 
+import { forgetInstructorPages, isInstructorPath } from '../lib/coursework/sol-cache';
+
 declare global {
   interface WorkerGlobalScope extends SerwistGlobalConfig {
     __SW_MANIFEST: (PrecacheEntry | string)[] | undefined;
@@ -47,6 +49,12 @@ const serwist = new Serwist({
       matcher: ({ url, sameOrigin }) => sameOrigin && url.pathname.startsWith('/api/bench'),
       handler: new NetworkOnly(),
     },
+    {
+      // Instructor-only pages must never land in Cache Storage, where anyone
+      // using the same browser could read them after the session ends.
+      matcher: ({ url, sameOrigin }) => sameOrigin && isInstructorPath(url.pathname),
+      handler: new NetworkOnly(),
+    },
     ...defaultCache,
   ],
   fallbacks: {
@@ -60,5 +68,7 @@ const serwist = new Serwist({
     ],
   },
 });
+
+self.addEventListener('activate', (event) => event.waitUntil(forgetInstructorPages(self.caches)));
 
 serwist.addEventListeners();

@@ -12,6 +12,7 @@ const baseUrl = process.env.NEXT_PUBLIC_SITE_URL ?? 'https://localmode.ai';
  *     /api/og social-share images live there, and social scrapers (facebookexternalhit,
  *     Twitterbot, LinkedInBot) honor robots.txt, so blocking /api/ would break link
  *     previews. (/api/md + /api/blocks-md are clean page markdown, fine to crawl.)
+ *  /hw-sol (instructor-only coursework materials) is disallowed for every agent.
  */
 export default function robots(): MetadataRoute.Robots {
   return {
@@ -19,6 +20,7 @@ export default function robots(): MetadataRoute.Robots {
       {
         userAgent: ['ChatGPT-User', 'OAI-SearchBot', 'Claude-SearchBot', 'Claude-User', 'PerplexityBot'],
         allow: '/',
+        disallow: ['/hw-sol'],
       },
       {
         userAgent: [
@@ -34,7 +36,7 @@ export default function robots(): MetadataRoute.Robots {
         ],
         disallow: '/',
       },
-      { userAgent: '*', allow: '/', disallow: ['/r/'] },
+      { userAgent: '*', allow: '/', disallow: ['/r/', '/hw-sol'] },
     ],
     sitemap: `${baseUrl}/sitemap.xml`,
     host: baseUrl,
