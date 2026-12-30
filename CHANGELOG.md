@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.16.35] - 2026-12-30
+
+### Added
+
+- **docs:** blog post about `multilingual-e5-small-compact`: how it got to 50 MB, its search quality, and when not to use it. It links to the [live demo](https://huggingface.co/spaces/LocalMode-AI/search-across-12-languages).
+
 ## [2.16.34] - 2026-12-30
 
 **Released:** `@localmode/core` 2.10.0, `@localmode/react` 2.6.0, `@localmode/transformers` 4.2.3, `@localmode/wllama` 4.0.3, `@localmode/webllm` 2.2.2.

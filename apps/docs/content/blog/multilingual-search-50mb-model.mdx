@@ -1,0 +1,130 @@
+---
+title: "Search in 12 Languages With a 50 MB Model in the Browser"
+description: "We published multilingual-e5-small-compact, a 50 MB version of multilingual-e5-small for browser search. Here is how we cut 135 MB to 50 MB without training, what the tests show, and when not to use it."
+author: LocalMode
+date: 2026-12-30
+faq:
+  - question: "What is multilingual-e5-small-compact?"
+    answer: "It is a 50 MB version of the multilingual-e5-small embedding model, made for semantic search in the browser. It supports English, Spanish, French, German, Portuguese, Italian, Russian, Arabic, Hindi, Chinese, Japanese and Korean, and it is free to use under the MIT licence."
+  - question: "Is the smaller model worse at search?"
+    answer: "In our tests on the supported languages, its average search score stayed within 0.3 points of the original on a 100-point scale. The largest drop for a single language was 1.2 points. Outside the 12 supported languages, quality can collapse, so use the original model there."
+  - question: "Do I need to rebuild my search index to switch to it?"
+    answer: "Not if your index was built with the original multilingual-e5-small. The compact model produces nearly the same vectors, and searching an original index with it changed average scores by less than 0.2 points."
+  - question: "Does it run on phones and in Safari?"
+    answer: "It passed our tests in Chromium, Firefox, Safari 26.6 on a Mac, and Chrome on an emulated Android phone. We have not tested it on physical phones or iPhones yet."
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+Your users don't all write in the same language, and neither do your documents. Someone searches "how long do cats sleep?", and the only note that answers it is in Russian. Keyword search finds nothing, because the two texts share no words.
+
+A multilingual embedding model solves this. It turns text into numbers that describe its meaning, so a question and its answer end up close together in any language it knows. The problem in a browser is the download: the usual build of a good small model, [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small), is 135 MB.
+
+We made a version that is 50 MB, and it is free to use: [**multilingual-e5-small-compact**](https://huggingface.co/LocalMode-AI/multilingual-e5-small-compact).
+
+<Callout type="info" title="Try it first">
+  The [live demo](https://huggingface.co/spaces/LocalMode-AI/search-across-12-languages) searches notes in 12 languages. The model runs in your browser, so what you type stays on your device.
+</Callout>
+
+---
+
+## Where the 85 MB Went
+
+We did not train anything. The layers that do the "thinking" are the original ones. We only changed what surrounds them, after noticing that most of the file isn't those layers at all. It is a word table.
+
+The original model knows about 100 languages, and it stores 384 numbers for each of its 250,037 word pieces. If your app needs 12 languages, you download a lot of words that nobody will type.
+
+1. **We dropped the word pieces the 12 languages rarely use.** We counted word pieces in large collections of web text and kept the 108,507 most useful ones. They cover 99.8% of running text in each language. Rarer words are split into smaller pieces, so they still work.
+2. **We stored the word table in 4 bits per number.** The usual browser build uses 8.
+3. **We kept the other layers at 8 bits**, as in the usual browser build.
+
+| | Compact model | Usual browser build |
+|---|---|---|
+| Model | 46.0 MB | 118.3 MB |
+| Tokenizer | 3.9 MB | 17.1 MB |
+| **Download** | **49.9 MB** | **135.4 MB** |
+
+---
+
+## Does It Still Find the Right Text?
+
+This is the question that matters, so we fixed our pass and fail limits before running the tests. The scores below are nDCG@10, a standard measure of search quality from 0 to 100, averaged over languages.
+
+| Test | Original | Compact | Difference |
+|---|---|---|---|
+| NanoBEIR, 5 datasets, 9 languages | 57.21 | 56.99 | -0.21 |
+| MIRACL, 10 languages | 67.69 | 67.96 | +0.27 |
+| NanoBEIR, 5 other datasets, 9 languages | 53.28 | 53.20 | -0.08 |
+| MIRACL, other queries, 10 languages | 69.57 | 69.56 | -0.02 |
+
+We ran the last two rows once, after the model was final, on data we had not used before. All four differences are small enough to be chance. The largest drop for a single language was 1.2 points.
+
+The vectors are also nearly the same as the original's. If you already have an index built with multilingual-e5-small, you can search it with the compact model and keep your index.
+
+---
+
+## Use It in Your App
+
+```bash
+npm install @localmode/core @localmode/transformers
+```
+
+```ts
+import { createVectorDB, embed, embedMany } from '@localmode/core';
+import { transformers } from '@localmode/transformers';
+
+const model = transformers.embedding('LocalMode-AI/multilingual-e5-small-compact', {
+  quantized: true, // Required: selects the 50 MB file
+});
+
+const notes = [
+  'Кошки спят от двенадцати до шестнадцати часов в сутки.',
+  'Le dernier train pour Lyon part à 22 h 40, voie 3.',
+  '와이파이 비밀번호는 영수증에 적혀 있습니다.',
+];
+
+// Documents start with "passage: "
+const { embeddings } = await embedMany({
+  model,
+  values: notes.map((note) => `passage: ${note}`),
+});
+
+const db = await createVectorDB({ name: 'notes', dimensions: 384 });
+await db.addMany(
+  notes.map((text, i) => ({ id: String(i), vector: embeddings[i], metadata: { text } })),
+);
+
+// Searches start with "query: "
+const { embedding } = await embed({ model, value: 'query: how long do cats sleep?' });
+const [best] = await db.search(embedding, { k: 1 });
+
+console.log(best.metadata?.text); // The Russian note about cats
+```
+
+Two details matter:
+
+- **Add the prefixes.** The model learned to tell searches from documents by `query: ` and `passage: `. Results are worse without them.
+- **Don't use a threshold of 0.5.** Scores from this model fall mostly between 0.7 and 1.0, even for unrelated texts. LocalMode ships a tested [preset](/docs/core/threshold-calibration#model_threshold_presets) of 0.77.
+
+If you don't want to write the interface yourself, the [Semantic Search block](https://localmode.ai/blocks/knowledge/semantic-search) already offers this model and adds the prefixes for you. The model also works directly in Transformers.js and in Python. The [model page](https://huggingface.co/LocalMode-AI/multilingual-e5-small-compact) has examples for both.
+
+---
+
+## When Not to Use It
+
+- **Your users write in other languages.** This is the price of the smaller word table. On a 100-point scale, Thai fell from 83.5 to 24.3 and Bengali from 72.0 to 8.8. Use the original model for anything outside the 12.
+- **You only need English.** An English model is a simpler choice. See the [embeddings guide](/docs/transformers/embeddings) for options.
+- **The first result has to be right.** Small models miss. When we asked our demo "how do I cancel my plan?", it ranked a note about resetting a password above the Russian note about cancelling a subscription. The original model makes the same mistake. Show several results, or add a [reranker](/docs/transformers/reranking).
+- **You want faster embeddings.** Each text takes about as long as with the usual build. What you save is the download.
+
+We have not tested it on physical phones or iPhones yet. If you do, please tell us in the [model's Community tab](https://huggingface.co/LocalMode-AI/multilingual-e5-small-compact/discussions).
+
+---
+
+## Links
+
+- [Live demo](https://huggingface.co/spaces/LocalMode-AI/search-across-12-languages)
+- [Model page](https://huggingface.co/LocalMode-AI/multilingual-e5-small-compact), with every score and limit
+- [Embeddings guide](/docs/transformers/embeddings#search-in-12-languages)
+- [What are embeddings?](/blog/what-are-embeddings), if the idea is new to you
+- The original [multilingual-e5-small](https://huggingface.co/intfloat/multilingual-e5-small) and the [report by its authors](https://arxiv.org/abs/2402.05672)
