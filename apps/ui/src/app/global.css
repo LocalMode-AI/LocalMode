@@ -297,3 +297,63 @@
   display: block;
   overflow-x: auto;
 }
+/* Each heading below a section starts a new question or step: a line sets it apart. */
+.hw-sol-prose .markdown-heading:has(> h3) {
+  margin-top: 2rem;
+  border-top: 1px solid var(--border);
+  padding-top: 1.5rem;
+}
+.hw-sol-prose .markdown-heading:has(> h2) + .markdown-heading:has(> h3) {
+  margin-top: 0;
+  border-top: 0;
+  padding-top: 0;
+}
+.hw-sol-prose .markdown-heading > h3 {
+  margin-top: 0;
+}
+.hw-sol-prose pre {
+  overflow-x: auto;
+  border: 1px solid var(--border);
+  border-radius: 0.5rem;
+  background: color-mix(in oklab, var(--muted) 40%, transparent);
+  padding: 0.75rem 1rem;
+  font-size: 13px;
+  line-height: 1.625;
+}
+/*
+ * GitHub marks the parts of guide code with `pl-*` classes and leaves the colors
+ * to the page. These are the github-light / github-dark colors of the Code tabs.
+ */
+.hw-sol-prose {
+  --code-comment: #6a737d;
+  --code-constant: #005cc5;
+  --code-name: #6f42c1;
+  --code-tag: #22863a;
+  --code-keyword: #d73a49;
+  --code-string: #032f62;
+}
+.dark .hw-sol-prose {
+  --code-constant: #79b8ff;
+  --code-name: #b392f0;
+  --code-tag: #85e89d;
+  --code-keyword: #f97583;
+  --code-string: #9ecbff;
+}
+.hw-sol-prose .pl-c {
+  color: var(--code-comment);
+}
+.hw-sol-prose :is(.pl-c1, .pl-cce) {
+  color: var(--code-constant);
+}
+.hw-sol-prose :is(.pl-en, .pl-smi, .pl-v) {
+  color: var(--code-name);
+}
+.hw-sol-prose .pl-ent {
+  color: var(--code-tag);
+}
+.hw-sol-prose .pl-k {
+  color: var(--code-keyword);
+}
+.hw-sol-prose :is(.pl-s, .pl-pds) {
+  color: var(--code-string);
+}

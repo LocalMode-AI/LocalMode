@@ -20,12 +20,38 @@
  * allowlisted noise is the Vercel Analytics / Speed Insights scripts, which a
  * local `next start` does not serve (`/_vercel/*` 404s): on Vercel they exist.
  */
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 import { E2E_HW_SOL_PASSWORD } from '../hw-sol-env';
 import { COURSEWORK_RELEASE, ITEMS } from '../../src/lib/coursework/catalog';
 
 const PASSWORD = process.env.HW_SOL_PASSWORD ?? E2E_HW_SOL_PASSWORD;
+
+/** The distinct text colors inside the code blocks that `code` matches, as the browser paints them. */
+const codeColors = (code: Locator) =>
+  code.evaluateAll((blocks) => [
+    ...new Set(
+      blocks.flatMap((block) =>
+        [...block.querySelectorAll('span')].filter((s) => s.childElementCount === 0 && s.textContent?.trim()).map((s) => getComputedStyle(s).color),
+      ),
+    ),
+  ]);
+
+/** The gray that both GitHub themes use for comments. */
+const COMMENT = 'rgb(106, 115, 125)';
+
+/** Code has several colors in each theme, and the dark theme reuses none of the light one's except for comments. */
+async function expectThemedColors(page: Page, code: Locator) {
+  await page.emulateMedia({ colorScheme: 'light' });
+  await expect(page.locator('html')).not.toHaveClass(/dark/);
+  const light = await codeColors(code);
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await expect(page.locator('html')).toHaveClass(/dark/);
+  const dark = await codeColors(code);
+  expect(light.length, `light: ${light}`).toBeGreaterThanOrEqual(3);
+  expect(dark.length, `dark: ${dark}`).toBeGreaterThanOrEqual(3);
+  expect(dark.filter((color) => color !== COMMENT && light.includes(color))).toEqual([]);
+}
 
 function collectConsoleErrors(page: Page): string[] {
   const errors: string[] = [];
@@ -203,6 +229,20 @@ test.describe('coursework catalog (/hw)', () => {
     expect(errors).toEqual([]);
   });
 
+  test('code on assignment and quiz pages is colored in both themes, and copies unchanged', async ({ page, context }) => {
+    await context.grantPermissions(['clipboard-read', 'clipboard-write']);
+    for (const slug of ['embedding-similarity-threshold', 'core-api-design-quiz']) {
+      const item = ITEMS.find((i) => i.slug === slug)!;
+      const snippets = [...item.tasks.flatMap((t) => t.code ?? []), ...(item.questions ?? []).flatMap((q) => q.code ?? [])];
+      const script = snippets.find((s) => s.lang === 'ts' || s.lang === 'js')!;
+      await page.goto(`/hw/${slug}`);
+      const figure = page.getByRole('figure').filter({ hasText: script.content.split('\n')[0] }).first();
+      await expectThemedColors(page, figure.locator('pre'));
+      await figure.getByRole('button', { name: 'Copy code' }).click();
+      expect(await page.evaluate(() => navigator.clipboard.readText())).toBe(script.content);
+    }
+  });
+
   test('no page scrolls sideways on a phone', async ({ page }) => {
     test.setTimeout(180_000);
     await page.setViewportSize({ width: 390, height: 844 });
@@ -321,6 +361,19 @@ test.describe('instructor materials (/hw-sol)', () => {
       });
     await expect.poll(cachedPaths).toContain('/hw');
     expect((await cachedPaths()).filter((path) => path.startsWith('/hw-sol'))).toEqual([]);
+  });
+
+  test('extra questions stand apart, one line per choice, and guide code is colored', async ({ page }) => {
+    await page.goto(`/hw-sol?next=${encodeURIComponent('/hw-sol/monorepo-conventions-quiz')}`);
+    await page.getByLabel('Password').fill(PASSWORD);
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    const guide = page.getByRole('article').first();
+    const questions = guide.getByRole('heading', { level: 3, name: /^Question \d+$/ });
+    await expect(questions).toHaveCount(12);
+    expect(await guide.getByRole('listitem').filter({ hasText: /^A\. / }).count()).toBe(12);
+    await expect(guide.getByText(/A\. .* B\. /)).toHaveCount(0);
+    expect(await questions.nth(1).evaluate((h) => getComputedStyle(h.parentElement!).borderTopWidth)).toBe('1px');
+    await expectThemedColors(page, guide.locator('pre'));
   });
 
   test('a signed-in instructor reads a guide from the private repository', async ({ page }) => {

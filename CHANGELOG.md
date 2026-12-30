@@ -5,6 +5,17 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.16.36] - 2026-12-30
+
+### Changed
+
+- **ui:** code on the `/hw` and `/hw-sol` pages has syntax colors, in the light and the dark theme, like the Code tabs of components and blocks. The colors are made on the server, so the pages load no highlighter.
+- **ui:** code in the instructor guides stands in a box, and a line separates the steps and questions of a guide.
+
+### Fixed
+
+- **ui:** a production build no longer reuses the Turbopack build cache. It could ship an old stylesheet after `global.css` had changed.
+
 ## [2.16.35] - 2026-12-30
 
 ### Added

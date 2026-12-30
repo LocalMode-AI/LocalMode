@@ -28,7 +28,8 @@ import type { LucideIcon } from 'lucide-react';
 import { SiteFooter } from '@/components/site-footer';
 import { JsonLd } from '@/components/json-ld';
 import { RichInline, RichText } from '@/components/coursework/rich-text';
-import { CodeBlock, PrintButton, ProgressMeter, QuizRunner, StarStep, TaskChecklist } from '@/components/coursework/interactive';
+import { HighlightedCode, highlightSnippet } from '@/components/coursework/highlighted-code';
+import { PrintButton, ProgressMeter, QuizRunner, StarStep, TaskChecklist } from '@/components/coursework/interactive';
 import {
   COURSEWORK_RELEASE,
   ITEMS,
@@ -195,10 +196,10 @@ function ReleaseSetup({ item }: { item: CourseworkItem }) {
                 GitHub. {item.team === 'individual' ? '' : 'One fork per team is enough. '}Then run this, with your GitHub name instead
                 of <code className="font-mono text-foreground">&lt;you&gt;</code>:
               </p>
-              <CodeBlock snippet={{ lang: 'bash', caption: 'Download your fork, then build and start the release', content: FORK_SETUP }} />
+              <HighlightedCode snippet={{ lang: 'bash', caption: 'Download your fork, then build and start the release', content: FORK_SETUP }} />
             </>
           ) : (
-            <CodeBlock snippet={{ lang: 'bash', caption: 'Download, build and start the release', content: RELEASE_SETUP }} />
+            <HighlightedCode snippet={{ lang: 'bash', caption: 'Download, build and start the release', content: RELEASE_SETUP }} />
           )}
         </>
       )}
@@ -223,7 +224,7 @@ function ReleaseSetup({ item }: { item: CourseworkItem }) {
             <code className="font-mono text-foreground">LocalMode</code>. Save them to your fork like this. If you also changed
             other files, add their names to the first line; <code className="font-mono text-foreground">git status</code> lists them.
           </p>
-          <CodeBlock snippet={{ lang: 'bash', caption: 'In a second terminal, in the LocalMode folder', content: FORK_SAVE }} />
+          <HighlightedCode snippet={{ lang: 'bash', caption: 'In a second terminal, in the LocalMode folder', content: FORK_SAVE }} />
           <p>
             If Git asks who you are, run the two commands it shows. If it refuses your password, install{' '}
             <a
@@ -332,6 +333,11 @@ export default async function CourseworkItemPage({ params }: { params: Promise<{
   const item = getItem(slug);
   if (!item) notFound();
   const track = getTrack(item.track);
+  const highlightedCode = Object.fromEntries(
+    await Promise.all(
+      (item.questions ?? []).flatMap((q) => (q.code ? [highlightSnippet(q.code).then((node) => [q.id, node] as const)] : [])),
+    ),
+  );
   const siblings = itemsOfTrack(item.track);
   const index = siblings.findIndex((s) => s.slug === item.slug);
   const prev = index > 0 ? siblings[index - 1] : undefined;
@@ -477,7 +483,7 @@ export default async function CourseworkItemPage({ params }: { params: Promise<{
 
             {isQuiz ? (
               <Section id="quiz" title="Questions">
-                <QuizRunner slug={item.slug} questions={item.questions ?? []} />
+                <QuizRunner slug={item.slug} questions={item.questions ?? []} highlightedCode={highlightedCode} />
                 <StarStep repo={GITHUB_REPO} />
               </Section>
             ) : (
@@ -497,7 +503,7 @@ export default async function CourseworkItemPage({ params }: { params: Promise<{
                           <h3 className="pt-0.5 text-lg font-semibold leading-snug text-foreground">{task.title}</h3>
                         </div>
                         <RichText text={task.body} />
-                        {task.code?.map((snippet, j) => <CodeBlock key={j} snippet={snippet} />)}
+                        {task.code?.map((snippet, j) => <HighlightedCode key={j} snippet={snippet} />)}
                         {task.note ? (
                           <div className="flex gap-2.5 rounded-md border border-amber-600/30 bg-amber-500/5 p-3 text-sm">
                             <Info className="mt-0.5 size-4 shrink-0 text-amber-700 dark:text-amber-400" aria-hidden />

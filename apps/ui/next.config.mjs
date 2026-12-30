@@ -79,6 +79,9 @@ const config = {
   // Env-gated build output dir so parallel E2E runs can build/serve in isolation
   // without clobbering a shared `.next`. Defaults to `.next` when unset.
   distDir: process.env.UI_DIST_DIR || '.next',
+  // A cached build can keep an old stylesheet after global.css has changed, and
+  // hosts restore `.next/cache` between deployments. Production builds start clean.
+  experimental: { turbopackFileSystemCacheForBuild: false },
   env: {
     NEXT_PUBLIC_BENCH_RUNTIME_VERSIONS: JSON.stringify(resolveBenchRuntimeVersions()),
     NEXT_PUBLIC_BENCH_BUILD_COMMIT:

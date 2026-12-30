@@ -221,8 +221,11 @@ export function ProgressMeter({ slug, steps }: { slug: string; steps: number[] }
 /* Code snippet                                                        */
 /* ------------------------------------------------------------------ */
 
-/** A code snippet with a language label and copy button. */
-export function CodeBlock({ snippet }: { snippet: CodeSnippet }) {
+/**
+ * A code snippet with a language label and copy button. `highlighted` is the
+ * same code with syntax colors, rendered on the server; without it the code is plain.
+ */
+export function CodeBlock({ snippet, highlighted }: { snippet: CodeSnippet; highlighted?: React.ReactNode }) {
   const [copied, setCopied] = React.useState(false);
   const copy = async () => {
     try {
@@ -249,9 +252,11 @@ export function CodeBlock({ snippet }: { snippet: CodeSnippet }) {
           {copied ? <Check className="size-3.5 text-emerald-600 dark:text-emerald-400" /> : <Copy className="size-3.5" />}
         </button>
       </figcaption>
-      <pre className="overflow-x-auto p-3 text-[13px] leading-relaxed">
-        <code className="font-mono text-foreground">{snippet.content}</code>
-      </pre>
+      {highlighted ?? (
+        <pre className="overflow-x-auto px-4 py-3 text-[13px] leading-relaxed">
+          <code className="font-mono text-foreground">{snippet.content}</code>
+        </pre>
+      )}
     </figure>
   );
 }
@@ -318,6 +323,7 @@ function QuizCard({
   number,
   selection,
   checked,
+  highlighted,
   onSelect,
   onCheck,
 }: {
@@ -325,6 +331,7 @@ function QuizCard({
   number: number;
   selection: Set<number>;
   checked: boolean;
+  highlighted?: React.ReactNode;
   onSelect: (choice: number) => void;
   onCheck: () => void;
 }) {
@@ -351,7 +358,7 @@ function QuizCard({
           {multi ? <p className="text-xs font-medium text-muted-foreground">Select all that apply.</p> : null}
         </div>
       </div>
-      {question.code ? <CodeBlock snippet={question.code} /> : null}
+      {question.code ? <CodeBlock snippet={question.code} highlighted={highlighted} /> : null}
       <div className="flex flex-col gap-1.5">
         {question.choices.map((choice, i) => {
           const selected = selection.has(i);
@@ -416,8 +423,19 @@ function QuizCard({
   );
 }
 
-/** The practice-quiz runner: instant feedback, score, shuffle and retry. */
-export function QuizRunner({ slug, questions }: { slug: string; questions: QuizQuestion[] }) {
+/**
+ * The practice-quiz runner: instant feedback, score, shuffle and retry.
+ * `highlightedCode` holds the colored code of the questions that have any, by question id.
+ */
+export function QuizRunner({
+  slug,
+  questions,
+  highlightedCode = {},
+}: {
+  slug: string;
+  questions: QuizQuestion[];
+  highlightedCode?: Record<string, React.ReactNode>;
+}) {
   const [order, setOrder] = React.useState(() => questions.map((_, i) => i));
   const [selections, setSelections] = React.useState<Record<string, Set<number>>>({});
   const [checked, setChecked] = React.useState<Record<string, boolean>>({});
@@ -475,6 +493,7 @@ export function QuizRunner({ slug, questions }: { slug: string; questions: QuizQ
             number={position + 1}
             selection={selections[q.id] ?? new Set()}
             checked={Boolean(checked[q.id])}
+            highlighted={highlightedCode[q.id]}
             onSelect={(choice) => select(q, choice)}
             onCheck={() => setChecked((prev) => ({ ...prev, [q.id]: true }))}
           />
