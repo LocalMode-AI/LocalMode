@@ -12,7 +12,6 @@ import {
   answerQuestion,
   askDocument,
   createKnowledgeBaseEngine,
-  isWebGPUSupported,
   type DocumentQAModel,
   type KBSearchResult,
   type KnowledgeBaseEngine,
@@ -27,7 +26,7 @@ import {
   useModelLoad,
   type UseModelLoadReturn,
 } from '@localmode/react';
-import { isModelCached, transformers } from '@localmode/transformers';
+import { isModelCached, isWebGPUAvailable, transformers } from '@localmode/transformers';
 
 import {
   ConfidenceScoreBadge,
@@ -261,7 +260,7 @@ export function DocumentQaBlock() {
       const getLanguageModel = async () => {
         // Probed but never actually called (document-qa uses standalone QA
         // models + topK-1 search, not engine.ask). Adapterless-safe device pin.
-        const device = (await isWebGPUSupported()) ? 'webgpu' : 'wasm';
+        const device = (await isWebGPUAvailable()) ? 'webgpu' : 'wasm';
         return transformers.languageModel(ANSWER_MODEL_ID, { device });
       };
       return createKnowledgeBaseEngine({ embeddingModel, getLanguageModel });

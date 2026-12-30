@@ -330,6 +330,7 @@ import {
 | `Xenova/paraphrase-multilingual-MiniLM-L12-v2` | 50+ languages (~120MB, 384d) |
 | `Xenova/all-mpnet-base-v2` | Higher quality (~420MB, 768d) |
 | `Snowflake/snowflake-arctic-embed-xs` | Tiny retrieval embeddings (~23MB, 384d) |
+| `LocalMode-AI/multilingual-e5-small-compact` | Search in 12 languages (~50MB with `quantized: true`, 384d) |
 
 ### Reranking
 
@@ -617,8 +618,10 @@ import {
 | Chrome 113+ | ✅     | ✅   | Best performance with WebGPU |
 | Edge 113+   | ✅     | ✅   | Same as Chrome               |
 | Firefox     | ❌     | ✅   | WASM only                    |
-| Safari 26+  | ✅     | ✅   | WebGPU available             |
-| iOS Safari  | ✅     | ✅   | WebGPU available (iOS 26+)   |
+| Safari      | —      | ✅   | Models run on WASM (see below) |
+| iOS Safari  | —      | ✅   | Models run on WASM (see below) |
+
+Safari 26 has WebGPU, but Transformers.js 4.2 loads an ONNX Runtime build without it there. LocalMode picks WASM in that case, and `isWebGPUAvailable()` and `getOptimalDevice()` report it. An explicit `device: 'webgpu'` fails to load in Safari, so take the device from `getOptimalDevice()`.
 
 ## Performance Tips
 

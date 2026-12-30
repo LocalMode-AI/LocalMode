@@ -9,9 +9,13 @@
 import type { ModelLoadProgress } from './types.js';
 import { TRANSFORMERS_LLM_MODELS } from './models.js';
 import { installResilientModelCache } from './resilient-cache.js';
+import { defaultDevice, engineLacksWebGPU } from './engine.js';
 
 /**
- * Check if WebGPU is available in the current environment.
+ * Check if WebGPU is available to the models of this package.
+ *
+ * False in a browser that has WebGPU when Transformers.js selects an engine
+ * without it, as version 4.2 does in Safari.
  *
  * @returns Promise<boolean> True if WebGPU is available
  *
@@ -34,7 +38,11 @@ export async function isWebGPUAvailable(): Promise<boolean> {
     const gpu = (navigator as Navigator & { gpu?: { requestAdapter(): Promise<unknown> } }).gpu;
     if (!gpu) return false;
     const adapter = await gpu.requestAdapter();
-    return adapter !== null;
+    if (!adapter) return false;
+    // Only Apple browsers get an engine without WebGPU, so others skip loading the library here.
+    if (!navigator.vendor?.includes('Apple')) return true;
+    const { env } = await import('@huggingface/transformers');
+    return !engineLacksWebGPU(env);
   } catch {
     return false;
   }
@@ -109,8 +117,8 @@ export async function preloadModel(
     quantized?: boolean;
     /**
      * Execution device for the throwaway session that triggers the download.
-     * Language models default to WebGPU when the browser exposes an adapter,
-     * else WASM, so a preload never fails on a WebGPU-less browser; other
+     * Language models default to WebGPU when the browser exposes it and the
+     * engine supports it, else WASM; other
      * pipelines keep Transformers.js's own default unless a device is given.
      * Pass the device the model will actually run on so the cached artifacts
      * match it.
@@ -121,11 +129,7 @@ export async function preloadModel(
   const { pipeline, env } = await import('@huggingface/transformers');
   installResilientModelCache(env);
 
-  const device =
-    options?.device ??
-    (typeof navigator !== 'undefined' && 'gpu' in navigator && navigator.gpu !== undefined
-      ? 'webgpu'
-      : 'wasm');
+  const device = options?.device ?? defaultDevice(env);
 
   // Determine the task type from the model ID
   // This is a heuristic - in practice, users should know which task they need

@@ -18,6 +18,7 @@ import type {
 import { ModelLoadError } from '@localmode/core';
 import type { ModelSettings, TransformersDevice, ModelLoadProgress } from '../types.js';
 import { installResilientModelCache } from '../resilient-cache.js';
+import { defaultDevice } from '../engine.js';
 
 const DEFAULT_PROMPT = 'Text Recognition:';
 
@@ -96,15 +97,6 @@ export class TransformersGenerativeOCRModel implements OCRModel {
     this.modelId = `transformers:${baseModelId}`;
   }
 
-  private getDevice(): string {
-    if (this.settings.device) return this.settings.device;
-    const hasWebGPU =
-      typeof navigator !== 'undefined' &&
-      'gpu' in navigator &&
-      navigator.gpu !== undefined;
-    return hasWebGPU ? 'webgpu' : 'wasm';
-  }
-
   private async load(): Promise<LoadedGenerativeOCR> {
     if (this.loaded) return this.loaded;
     if (this.loadPromise) return this.loadPromise;
@@ -115,7 +107,7 @@ export class TransformersGenerativeOCRModel implements OCRModel {
         tjs.env.backends.onnx.logLevel = 'error';
         installResilientModelCache(tjs.env);
 
-        const device = this.getDevice();
+        const device = this.settings.device ?? defaultDevice(tjs.env);
         const dtype = this.settings.dtype ?? {
           embed_tokens: 'q4',
           vision_encoder: 'fp16',

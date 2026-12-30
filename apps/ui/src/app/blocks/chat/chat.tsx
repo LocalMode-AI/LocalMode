@@ -50,6 +50,7 @@ import {
 import {
   transformers,
   TRANSFORMERS_LLM_MODELS,
+  getOptimalDevice,
   isModelCached as transformersIsModelCached,
   clearModelCache as transformersClearModelCache,
 } from '@localmode/transformers';
@@ -195,7 +196,7 @@ export interface CreateChatModelOptions {
   onProgress?: (p: unknown) => void;
   /**
    * Inference device for the transformers backend. Callers MUST pass the
-   * adapter-probed value (`isWebGPUSupported()`): headless/adapterless
+   * probed value (`getOptimalDevice()`): headless/adapterless
    * browsers expose `navigator.gpu` with zero adapters, and the provider's
    * own presence check would pick webgpu and fail the load.
    * Ignored by the other backends (they self-manage device selection).
@@ -1384,19 +1385,26 @@ export function ChatBlock() {
   // probe result drives the selector's WebLLM dimming; the litert Gemma 4 gate
   // does its own detection inside `capability-gate` (belt) with the provider
   // fail-fast as suspenders.
-  const [device, setDevice] = useState<'webgpu' | 'wasm' | null>(null);
+  // Transformers.js gets its own answer: in Safari 26 the browser has WebGPU,
+  // but the engine that Transformers.js 4.2 loads there does not.
+  const [probe, setProbe] = useState<{
+    hasWebGPU: boolean;
+    transformersDevice: 'webgpu' | 'wasm';
+  } | null>(null);
   useEffect(() => {
     let alive = true;
-    void isWebGPUSupported().then((ok) => {
-      if (alive) setDevice(ok ? 'webgpu' : 'wasm');
-    });
+    void Promise.all([isWebGPUSupported(), getOptimalDevice()]).then(
+      ([hasWebGPU, transformersDevice]) => {
+        if (alive) setProbe({ hasWebGPU, transformersDevice });
+      },
+    );
     return () => {
       alive = false;
     };
   }, []);
 
-  if (!device) return null;
-  return <ChatBlockInner hasWebGPU={device === 'webgpu'} />;
+  if (!probe) return null;
+  return <ChatBlockInner {...probe} />;
 }
 
 /** Reads the gguf-explorer handoff query params (`model`, `mmproj`) once. */
@@ -1494,7 +1502,13 @@ const EMPTY_CACHE_STATS: CacheStats = {
 /* ──────────────────────────── ChatBlockInner ──────────────────────────── */
 
 /** The orchestrator: catalog + selection + prefs + gating + layout. */
-function ChatBlockInner({ hasWebGPU }: { hasWebGPU: boolean }) {
+function ChatBlockInner({
+  hasWebGPU,
+  transformersDevice,
+}: {
+  hasWebGPU: boolean;
+  transformersDevice: 'webgpu' | 'wasm';
+}) {
   const [catalog] = useState(() => getChatCatalog());
 
   // ── selection (persisted; degrades to the default model, then to unselected) ──
@@ -1728,7 +1742,7 @@ function ChatBlockInner({ hasWebGPU }: { hasWebGPU: boolean }) {
       key={activeLoadKey ?? active.key}
       loadKey={activeLoadKey ?? active.key}
       active={active}
-      device={hasWebGPU ? 'webgpu' : 'wasm'}
+      device={transformersDevice}
       autoLoad={autoLoadKey === active.key}
       freshStart={freshKey === active.key}
       systemPrompt={systemPrompt}
@@ -1994,7 +2008,7 @@ function ChatBlockInner({ hasWebGPU }: { hasWebGPU: boolean }) {
 /** Shared props flowing from the orchestrator into the per-model chat card. */
 interface ChatSessionProps {
   active: ActiveChatModel;
-  /** Adapter-probed device for the transformers backend (headless-safety). */
+  /** Probed device for the transformers backend. */
   device: 'webgpu' | 'wasm';
   freshStart: boolean;
   systemPrompt: string;

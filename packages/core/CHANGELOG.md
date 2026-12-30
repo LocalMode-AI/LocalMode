@@ -1,5 +1,11 @@
 # @localmode/core
 
+## 2.9.1
+
+### Patch Changes
+
+- feat: `LocalMode-AI/multilingual-e5-small-compact` (50 MB, 12 languages) is in the model registry, and `MODEL_THRESHOLD_PRESETS` has a measured threshold of 0.77 for it. It needs `quantized: true`, and `query: ` or `passage: ` at the start of each text.
+
 ## 2.9.0
 
 ### Minor Changes

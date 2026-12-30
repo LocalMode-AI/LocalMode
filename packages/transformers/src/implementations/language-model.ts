@@ -29,6 +29,7 @@ import type {
 import { ModelLoadError, GenerationError } from '@localmode/core';
 import type { LanguageModelSettings } from '../types.js';
 import { installResilientModelCache } from '../resilient-cache.js';
+import { defaultDevice } from '../engine.js';
 
 /**
  * Type for the TJS v4 text-generation pipeline instance.
@@ -232,19 +233,6 @@ export class TransformersLanguageModel implements LanguageModel {
   }
 
   /**
-   * Determine the device to use for inference.
-   * @internal
-   */
-  private getDevice(): string {
-    if (this.settings.device) return this.settings.device;
-    const hasWebGPU =
-      typeof navigator !== 'undefined' &&
-      'gpu' in navigator &&
-      navigator.gpu !== undefined;
-    return hasWebGPU ? 'webgpu' : 'wasm';
-  }
-
-  /**
    * Lazily load the model. Auto-detects whether to use pipeline or VLM loading.
    * Deduplicates concurrent calls -- only one load occurs.
    * @internal
@@ -255,7 +243,8 @@ export class TransformersLanguageModel implements LanguageModel {
 
     this.loadPromise = (async () => {
       try {
-        const device = this.getDevice();
+        const { env } = await import('@huggingface/transformers');
+        const device = this.settings.device ?? defaultDevice(env);
 
         if (isImageTextToTextModel(this.baseModelId)) {
           return await this.loadImageTextToText(device);

@@ -5,6 +5,21 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.16.33] - 2026-12-30
+
+**Released:** `@localmode/core` 2.9.1, `@localmode/transformers` 4.2.2.
+
+### Added
+
+- **core 2.9.1, transformers 4.2.2:** [`LocalMode-AI/multilingual-e5-small-compact`](https://huggingface.co/LocalMode-AI/multilingual-e5-small-compact), a 50 MB embedding model for search in 12 languages, in the model registry, the threshold presets (0.77, measured) and `EMBEDDING_MODELS`.
+- **ui:** the Semantic Search block offers the model. It loads the 8-bit weights and adds the `query: ` and `passage: ` prefixes on both engines, so a search in one language finds documents in another.
+- **docs:** the model is in the embedding model tables, with a guide to its prefixes and threshold.
+
+### Fixed
+
+- **transformers 4.2.2:** language models and `preloadModel()` load in Safari 26. They and document OCR chose WebGPU, which the engine that Transformers.js 4.2 loads in Safari does not have; all three now choose WASM there.
+- **ui:** the Chat, Write, Meeting Assistant, Live Transcription and Knowledge blocks take the device for their Transformers.js models from `@localmode/transformers`, so those models load in Safari 26.
+
 ## [2.16.32] - 2026-12-25
 
 **Released:** `@localmode/core` 2.9.0, `@localmode/react` 2.5.0.

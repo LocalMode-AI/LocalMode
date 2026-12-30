@@ -24,6 +24,12 @@ export const EMBEDDING_MODELS = {
 
   /** Tiny, high-quality retrieval embeddings (384 dimensions, ~23MB) */
   ARCTIC_EMBED_XS: 'Snowflake/snowflake-arctic-embed-xs',
+
+  /**
+   * Multilingual search in 12 languages (384 dimensions, ~50MB). Load it with
+   * `quantized: true` and start texts with `query: ` or `passage: `.
+   */
+  MULTILINGUAL_E5_SMALL_COMPACT: 'LocalMode-AI/multilingual-e5-small-compact',
 } as const;
 
 /**

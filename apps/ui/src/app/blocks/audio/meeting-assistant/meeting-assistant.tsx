@@ -14,14 +14,14 @@ import {
   useTranscribe,
   type UseModelLoadReturn,
 } from '@localmode/react';
-import { summarize, transcribe, isWebGPUSupported } from '@localmode/core';
+import { summarize, transcribe } from '@localmode/core';
 import type {
   LanguageModel,
   ObjectSchema,
   SpeechToTextModel,
   SummarizationModel,
 } from '@localmode/core';
-import { transformers, isModelCached } from '@localmode/transformers';
+import { transformers, isModelCached, isWebGPUAvailable } from '@localmode/transformers';
 
 import { FileDropzone } from '@/components/file-dropzone';
 import { AudioScrubPlayer } from '@/components/audio-scrub-player';
@@ -258,7 +258,7 @@ export function MeetingAssistantBlock() {
   const [device, setDevice] = useState<'webgpu' | 'wasm' | null>(null);
   useEffect(() => {
     let alive = true;
-    void isWebGPUSupported().then((ok) => {
+    void isWebGPUAvailable().then((ok) => {
       if (alive) setDevice(ok ? 'webgpu' : 'wasm');
     });
     return () => {

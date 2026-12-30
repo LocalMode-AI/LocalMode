@@ -10,7 +10,6 @@ import { useCallback, useRef, useState, type ReactNode } from 'react';
 import { Loader2, Trash2, X } from 'lucide-react';
 import {
   createKnowledgeBaseEngine,
-  isWebGPUSupported,
   recursiveChunk,
   type ChunkingMode,
   type DocumentSource,
@@ -19,7 +18,7 @@ import {
   type RawDocument,
 } from '@localmode/core';
 import { useKnowledgeBase } from '@localmode/react';
-import { transformers, isModelCached } from '@localmode/transformers';
+import { transformers, isModelCached, isWebGPUAvailable } from '@localmode/transformers';
 
 import { DownloadProgress, ModelDownloader } from '@/components/model-downloader';
 import {
@@ -284,7 +283,7 @@ export function RagChatBlock() {
     const getLanguageModel = async () => {
       // WebGPU adapter pre-probe (chat/kb pattern): adapterless browsers expose
       // navigator.gpu with no usable adapter, so pin the device explicitly.
-      const device = (await isWebGPUSupported()) ? 'webgpu' : 'wasm';
+      const device = (await isWebGPUAvailable()) ? 'webgpu' : 'wasm';
       return transformers.languageModel(ANSWER_MODEL_ID, { device });
     };
     if (kind === 'langchain') {

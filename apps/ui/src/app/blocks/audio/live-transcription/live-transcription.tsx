@@ -15,7 +15,6 @@ import {
 } from '@localmode/react';
 import {
   createLiveTranscriber,
-  isWebGPUSupported,
   synthesizeSpeech,
   transcribe,
 } from '@localmode/core';
@@ -25,7 +24,12 @@ import type {
   SpeechToTextModel,
   TextToSpeechModel,
 } from '@localmode/core';
-import { transformers, isModelCached, KOKORO_DEFAULT_VOICE } from '@localmode/transformers';
+import {
+  transformers,
+  isModelCached,
+  isWebGPUAvailable,
+  KOKORO_DEFAULT_VOICE,
+} from '@localmode/transformers';
 
 import { VoiceOrb, type VoiceOrbState } from '@/components/voice-orb';
 import { WaveformActivityBars } from '@/components/waveform-activity-bars';
@@ -112,7 +116,7 @@ export function LiveTranscriptionBlock() {
   const [device, setDevice] = useState<'webgpu' | 'wasm' | null>(null);
   useEffect(() => {
     let alive = true;
-    void isWebGPUSupported().then((ok) => {
+    void isWebGPUAvailable().then((ok) => {
       if (alive) setDevice(ok ? 'webgpu' : 'wasm');
     });
     return () => {

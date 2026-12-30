@@ -31,7 +31,6 @@ import {
   createKnowledgeBaseEngine,
   exportToCSV,
   exportToJSONL,
-  isWebGPUSupported,
 } from '@localmode/core';
 import type {
   ChunkingMode,
@@ -41,7 +40,7 @@ import type {
   KnowledgeBaseEngine,
   RawDocument,
 } from '@localmode/core';
-import { transformers, isModelCached } from '@localmode/transformers';
+import { transformers, isModelCached, isWebGPUAvailable } from '@localmode/transformers';
 
 import {
   VectorImportFlow,
@@ -1355,7 +1354,7 @@ export function VectorDataManagerBlock() {
       // answer model never downloads. The device pre-probe follows the
       // chat/kb pattern for the (unused) path.
       const getLanguageModel = async () => {
-        const device = (await isWebGPUSupported()) ? 'webgpu' : 'wasm';
+        const device = (await isWebGPUAvailable()) ? 'webgpu' : 'wasm';
         return transformers.languageModel(ANSWER_MODEL_ID, { device });
       };
       return createKnowledgeBaseEngine({ embeddingModel, getLanguageModel });

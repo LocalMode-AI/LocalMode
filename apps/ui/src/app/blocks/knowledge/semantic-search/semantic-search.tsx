@@ -20,8 +20,8 @@ import {
 } from 'lucide-react';
 import {
   getDefaultThreshold,
-  isWebGPUSupported,
   recursiveChunk,
+  wrapEmbeddingModel,
   type ChunkingMode,
   type EmbeddingModel,
   type EngineStats,
@@ -37,7 +37,7 @@ import {
   useKnowledgeBase,
   useRerank,
 } from '@localmode/react';
-import { isModelCached, transformers } from '@localmode/transformers';
+import { isModelCached, isWebGPUAvailable, transformers } from '@localmode/transformers';
 import { wllama } from '@localmode/wllama';
 
 import { CapabilityGate } from '@/components/capability-gate';
@@ -77,7 +77,47 @@ const ANSWER_MAX_TOKENS = 512;
 const EMBEDDING_MODEL_META: Record<string, { name: string; size: string }> = {
   'Xenova/bge-small-en-v1.5': { name: 'BGE Small EN v1.5', size: '34 MB' },
   'Xenova/all-MiniLM-L6-v2': { name: 'all-MiniLM-L6-v2', size: '23 MB' },
+  'LocalMode-AI/multilingual-e5-small-compact': {
+    name: 'Multilingual E5 Small Compact',
+    size: '50 MB',
+  },
 };
+
+/**
+ * Models that ship only 8-bit weights and expect `query: ` before a search and
+ * `passage: ` before a document.
+ */
+const PREFIXED_MODEL_IDS = new Set(['LocalMode-AI/multilingual-e5-small-compact']);
+
+const QUERY_PREFIX = 'query: ';
+const PASSAGE_PREFIX = 'passage: ';
+
+/** Create an embedding model with the weights and text prefixes its id needs. */
+function createEmbeddingModel(
+  id: string,
+  settings: Parameters<typeof transformers.embedding>[1] = {},
+): EmbeddingModel {
+  if (!PREFIXED_MODEL_IDS.has(id)) return transformers.embedding(id, settings);
+  return wrapEmbeddingModel({
+    model: transformers.embedding(id, { ...settings, quantized: true }),
+    middleware: {
+      transformParams: async ({ values }) => ({
+        values: values.map((value) =>
+          value.startsWith(QUERY_PREFIX) ? value : `${PASSAGE_PREFIX}${value}`,
+        ),
+      }),
+    },
+  });
+}
+
+/** Mark searches as queries for the models that tell queries and documents apart. */
+function withQueryPrefix(engine: KnowledgeBaseEngine, modelId: string): KnowledgeBaseEngine {
+  if (!PREFIXED_MODEL_IDS.has(modelId)) return engine;
+  return {
+    ...engine,
+    search: (query, options) => engine.search(`${QUERY_PREFIX}${query}`, options),
+  };
+}
 
 type EngineKind = KnowledgeBaseEngine['kind'];
 
@@ -135,6 +175,10 @@ const OCR_ACCEPT = ['image/jpeg', 'image/png', 'image/webp'];
 const EMBEDDING_MODELS = [
   { id: 'Xenova/bge-small-en-v1.5', label: 'bge-small-en-v1.5 · 384d (default)' },
   { id: 'Xenova/all-MiniLM-L6-v2', label: 'all-MiniLM-L6-v2 · 384d' },
+  {
+    id: 'LocalMode-AI/multilingual-e5-small-compact',
+    label: 'multilingual-e5-small-compact · 384d · 12 languages',
+  },
 ] as const;
 
 /** One OCR model catalog entry (ids grounded in the transformers OCR provider). */
@@ -1134,15 +1178,14 @@ function getRerankerModel(option: RerankerOption): RerankerModel {
 const embeddingCache = new Map<string, EmbeddingModel>();
 
 /**
- * Embedding model for threshold calibration. The block's model picker ids
- * (bge-small ⇄ MiniLM) are transformers ids, so this resolves through the
- * transformers provider and reuses the SAME already-downloaded model the corpus
+ * Embedding model for threshold calibration. The block's model picker ids are
+ * transformers ids, so this resolves through the transformers provider and reuses the SAME already-downloaded model the corpus
  * was ingested with — no extra weights move.
  */
 function getEmbeddingModel(modelId: string): EmbeddingModel {
   const cached = embeddingCache.get(modelId);
   if (cached) return cached;
-  const model = transformers.embedding(modelId);
+  const model = createEmbeddingModel(modelId);
   embeddingCache.set(modelId, model);
   return model;
 }
@@ -1739,7 +1782,7 @@ export function SemanticSearchBlock() {
     chunking: 'recursive',
     chunkSize: 512,
     createEmbeddingModel: (id, onProgress) =>
-      transformers.embedding(id, {
+      createEmbeddingModel(id, {
         // Transformers.js emits the AnyLoadProgress-compatible shape the hook
         // normalizes into `modelProgress` / `modelProgressValue`.
         onProgress: (p) => onProgress(p as Parameters<typeof onProgress>[0]),
@@ -1748,25 +1791,30 @@ export function SemanticSearchBlock() {
     // Creating an engine loads NOTHING (lazy singletons) — safe on mount and on
     // every engineKind × embeddingModelId change.
     createEngine: async (kind) => {
-      const embeddingModel = transformers.embedding(idRef.current);
+      const modelId = idRef.current;
+      const embeddingModel = createEmbeddingModel(modelId);
       const getLanguageModel = async () => {
         // Adapterless-safe device probe (chat/kb pattern): pin the device so the
         // transformers LM does not auto-pick webgpu on `navigator.gpu` presence.
-        const device = (await isWebGPUSupported()) ? 'webgpu' : 'wasm';
+        const device = (await isWebGPUAvailable()) ? 'webgpu' : 'wasm';
         return transformers.languageModel(ANSWER_MODEL_ID, { device });
       };
       if (kind === 'langchain') {
         const { createLangChainKnowledgeBaseEngine, ChatLocalMode } = await import(
           '@localmode/langchain'
         );
-        return createLangChainKnowledgeBaseEngine({
+        const engine = createLangChainKnowledgeBaseEngine({
           embeddingModel,
           getChatModel: async () =>
             new ChatLocalMode({ model: await getLanguageModel(), maxTokens: ANSWER_MAX_TOKENS }),
         });
+        return withQueryPrefix(engine, modelId);
       }
       const { createKnowledgeBaseEngine } = await import('@localmode/core');
-      return createKnowledgeBaseEngine({ embeddingModel, getLanguageModel });
+      return withQueryPrefix(
+        createKnowledgeBaseEngine({ embeddingModel, getLanguageModel }),
+        modelId,
+      );
     },
   });
   // Keep the id ref current for the next `createEngine` invocation (runs before

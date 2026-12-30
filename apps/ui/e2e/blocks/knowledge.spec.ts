@@ -7,7 +7,8 @@
  * ONLY (zero `data-testid`); REAL model downloads + real
  * in-browser inference — no mocked model boundary.
  *
- * REAL: embedding (Xenova/bge-small-en-v1.5), reranking (Xenova/ms-marco-
+ * REAL: embedding (Xenova/bge-small-en-v1.5 and LocalMode-AI/multilingual-e5-
+ * small-compact), reranking (Xenova/ms-marco-
  * MiniLM-L-6-v2), OCR (Xenova/trocr-small-printed), extractive QA
  * (Xenova/distilbert-base-cased-distilled-squad), grounded generation
  * (onnx-community/granite-4.0-350m-ONNX-web via engine.ask), Donut DocVQA
@@ -41,6 +42,11 @@ const PRIVACY_TITLE = 'Privacy and encryption on device';
 /** Rank-flip query: only the pasta doc mentions dough/flour/tagliatelle. */
 const PASTA_QUERY = 'kneading fresh pasta dough for tagliatelle';
 const PASTA_TITLE = 'Fresh pasta dough';
+
+const MULTILINGUAL_MODEL_ID = 'LocalMode-AI/multilingual-e5-small-compact';
+/** "How to train for a marathon": only the marathon doc answers it. */
+const SPANISH_MARATHON_QUERY = 'cómo entrenar para un maratón';
+const MARATHON_TITLE = 'Marathon training plan';
 
 const PDF_FIXTURE_NAME = 'kb-fixture.pdf';
 const PDF_QUERY = 'WebAssembly browser processing';
@@ -431,6 +437,59 @@ test.describe('blocks/knowledge', () => {
     });
 
     await page.screenshot({ path: screenshotPath('kb-engine-equivalence.png'), fullPage: true });
+  });
+
+  /* ── semantic-search: multilingual model (8-bit weights, text prefixes) ─ */
+
+  test('semantic-search finds documents across languages with multilingual-e5-small-compact on both engines', async ({
+    page,
+  }) => {
+    test.setTimeout(20 * 60_000);
+    const topTitle = page.getByRole('group', { name: 'Top result title' });
+    const engine = page.getByRole('group', { name: 'Pipeline engine' });
+    const modelStatus = page.getByRole('group', { name: 'Embedding model status' });
+
+    await page.goto('/blocks/knowledge/semantic-search');
+    await expect(engine).toHaveAttribute('data-engine', 'core');
+    await selectSemanticTab(page, 'ingest');
+    await page.getByRole('combobox', { name: 'Embedding model' }).selectOption(MULTILINGUAL_MODEL_ID);
+    await expect(modelStatus).toHaveAttribute('data-model-id', MULTILINGUAL_MODEL_ID);
+    await loadSampleCorpus(page, 'semantic-search');
+
+    const onnxFiles = new Set(
+      requestUrls.filter((url) => url.includes('.onnx') && url.includes('huggingface.co')),
+    );
+    expect(
+      [...onnxFiles].map((url) => new URL(url).pathname),
+      'the corpus must be embedded with the 8-bit file of the selected model, and nothing else',
+    ).toEqual([`/${MULTILINGUAL_MODEL_ID}/resolve/main/onnx/model_quantized.onnx`]);
+
+    const searchCorpus = async () => {
+      await selectSemanticTab(page, 'search');
+      await setRerank(page, 'off');
+      await expect(page.getByText(/preset 0\.77/).first()).toBeVisible();
+
+      // The reference score is 0.894 with `query: ` / `passage: `, 0.875 without
+      // prefixes and 0.864 with `passage: ` on both sides, so this fails if
+      // either prefix is missing.
+      await runSearch(page, PRIVACY_QUERY);
+      await expect(topTitle).toHaveText(PRIVACY_TITLE, { timeout: SEARCH_TIMEOUT });
+      expect(Math.abs((await expectRawTopScore(page)) - 0.894)).toBeLessThan(0.009);
+
+      // A Spanish search finds the English document and passes the preset threshold.
+      await runSearch(page, SPANISH_MARATHON_QUERY);
+      await expect(topTitle).toHaveText(MARATHON_TITLE, { timeout: SEARCH_TIMEOUT });
+    };
+
+    await searchCorpus();
+    await page.screenshot({ path: screenshotPath('kb-multilingual.png'), fullPage: true });
+
+    await engine.getByRole('button', { name: /LangChain/ }).click();
+    await expect(engine).toHaveAttribute('data-engine', 'langchain', { timeout: INGEST_TIMEOUT });
+    await expect(page.getByRole('status', { name: 'Re-ingest progress' })).not.toBeAttached({
+      timeout: INGEST_TIMEOUT,
+    });
+    await searchCorpus();
   });
 
   /* ── vector-data-manager: import → export → re-import round-trip ─────── */

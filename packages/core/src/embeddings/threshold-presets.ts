@@ -53,6 +53,9 @@ export const MODEL_THRESHOLD_PRESETS: Record<string, number> = {
 
   // E5 family
   'Xenova/e5-small-v2': 0.6,
+  // With "query: " / "passage: " prefixes, 0.77 keeps 99.7% of relevant passages in
+  // the query's language and 89% in another one (0.8 keeps 97.9% and 66%)
+  'LocalMode-AI/multilingual-e5-small-compact': 0.77,
 
   // Paraphrase
   'Xenova/paraphrase-MiniLM-L6-v2': 0.72,

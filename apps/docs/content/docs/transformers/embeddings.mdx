@@ -49,7 +49,7 @@ const model = transformers.embedding('Xenova/bge-small-en-v1.5', {
 
 | Device | Performance | Compatibility | When to Use |
 | --- | --- | --- | --- |
-| `'webgpu'` | Fastest (GPU-accelerated) | Chrome 113+, Edge 113+, Safari 26+ | Default when available |
+| `'webgpu'` | Fastest (GPU-accelerated) | Chrome 113+, Edge 113+ | Default when available |
 | `'wasm'` | Good (CPU) | All modern browsers | Universal fallback |
 | *(omitted)* | Auto-detected | - | Recommended for most apps |
 
@@ -60,6 +60,7 @@ const model = transformers.embedding('Xenova/bge-small-en-v1.5', {
 | `Snowflake/snowflake-arctic-embed-xs` | 384 | 23MB | ⚡⚡⚡ | Tiny, best retrieval for size |
 | `Xenova/bge-small-en-v1.5` | 384 | 33MB | ⚡⚡⚡ | General purpose, recommended |
 | `Xenova/bge-base-en-v1.5` | 768 | 110MB | ⚡⚡ | Higher quality |
+| `LocalMode-AI/multilingual-e5-small-compact` | 384 | 50MB | ⚡⚡⚡ | Search in [12 languages](#search-in-12-languages) |
 | `Xenova/paraphrase-multilingual-MiniLM-L12-v2` | 384 | 117MB | ⚡⚡ | 50+ languages |
 
 ## Multilingual Embeddings
@@ -83,6 +84,41 @@ const { embeddings } = await embedMany({
 // All embeddings are in the same vector space
 // Cross-lingual similarity works!
 ```
+
+### Search in 12 languages
+
+[`LocalMode-AI/multilingual-e5-small-compact`](https://huggingface.co/LocalMode-AI/multilingual-e5-small-compact) is a 50MB version of `multilingual-e5-small`. It supports English, Spanish, French, German, Portuguese, Italian, Russian, Arabic, Hindi, Chinese, Japanese, and Korean.
+
+```typescript
+import { cosineSimilarity, embed, embedMany } from '@localmode/core';
+import { transformers } from '@localmode/transformers';
+
+const model = transformers.embedding('LocalMode-AI/multilingual-e5-small-compact', {
+  quantized: true, // Required: the model has no full-precision browser file
+});
+
+const { embedding: query } = await embed({
+  model,
+  value: 'query: how do I reset my password',
+});
+const { embeddings: passages } = await embedMany({
+  model,
+  values: [
+    'passage: Para restablecer su contraseña, abra Configuración.',
+    'passage: Das Wetter wird morgen sonnig.',
+  ],
+});
+
+const scores = passages.map((passage) => cosineSimilarity(query, passage));
+// The Spanish passage about passwords scores higher
+```
+
+<Callout type="warn">
+  Start searches with `query: ` and documents with `passage: `. Scores fall mostly between 0.7 and 1.0, so a threshold
+  of 0.5 filters nothing. Use the [preset](/docs/core/threshold-calibration#model_threshold_presets) of 0.77, or 0.8 if
+  searches and documents are always in the same language. Don't use this model for other languages: some, such as Thai
+  and Bengali, barely work.
+</Callout>
 
 ## Comparison: Model Quality vs Speed
 

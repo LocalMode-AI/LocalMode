@@ -13,7 +13,6 @@ import {
   type ResolvedModel,
 } from '@localmode/react';
 import type { LanguageModel } from '@localmode/core';
-import { isWebGPUSupported } from '@localmode/core';
 
 import { CharLimitIndicator } from '@/components/char-limit-indicator';
 import { PromptEnhanceButton } from '@/components/prompt-enhance-button';
@@ -89,9 +88,11 @@ export function WriteBlock() {
   // adapterless browsers, so we pin an explicit device (chat/audio pattern).
   useEffect(() => {
     let alive = true;
-    void isWebGPUSupported().then((ok) => {
-      if (alive) setDevice(ok ? 'webgpu' : 'wasm');
-    });
+    void import('@localmode/transformers')
+      .then(({ getOptimalDevice }) => getOptimalDevice())
+      .then((best) => {
+        if (alive) setDevice(best);
+      });
     return () => {
       alive = false;
     };

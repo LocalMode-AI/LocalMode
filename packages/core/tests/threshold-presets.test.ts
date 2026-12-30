@@ -19,6 +19,7 @@ describe('MODEL_THRESHOLD_PRESETS', () => {
       'Xenova/gte-small',
       'Xenova/gte-base',
       'Xenova/e5-small-v2',
+      'LocalMode-AI/multilingual-e5-small-compact',
       'Xenova/paraphrase-MiniLM-L6-v2',
     ];
 

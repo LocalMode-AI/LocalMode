@@ -1,5 +1,12 @@
 # @localmode/transformers
 
+## 4.2.2
+
+### Patch Changes
+
+- feat: `EMBEDDING_MODELS.MULTILINGUAL_E5_SMALL_COMPACT` (`LocalMode-AI/multilingual-e5-small-compact`, 50 MB, 12 languages). Load it with `quantized: true`; the repository has no full-precision ONNX file.
+- fix: language models and `preloadModel()` load in Safari 26. They and document OCR chose WebGPU because the browser has it, but Transformers.js 4.2 loads an ONNX Runtime build without WebGPU in Safari, so the load failed with `webgpuInit is not a function`. All three now choose WASM there, and `isWebGPUAvailable()` and `getOptimalDevice()` report what the loaded engine can use. An explicit `device` is passed on unchanged.
+
 ## 4.2.1
 
 ### Patch Changes

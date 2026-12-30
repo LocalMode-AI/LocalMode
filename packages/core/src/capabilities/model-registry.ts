@@ -96,6 +96,19 @@ export const DEFAULT_MODEL_REGISTRY: readonly ModelRegistryEntry[] = [
     qualityTier: 'medium',
     description: 'Tiny, high-quality retrieval embeddings',
   },
+  {
+    modelId: 'LocalMode-AI/multilingual-e5-small-compact',
+    provider: 'transformers',
+    task: 'embedding',
+    name: 'Multilingual E5 Small Compact',
+    sizeMB: 50,
+    dimensions: 384,
+    recommendedDevice: 'wasm',
+    speedTier: 'fast',
+    qualityTier: 'medium',
+    description:
+      'Multilingual search in 12 languages. Load with `quantized: true`; start texts with "query: " or "passage: "',
+  },
 
   // ==========================================================================
   // Transformers — Classification Models

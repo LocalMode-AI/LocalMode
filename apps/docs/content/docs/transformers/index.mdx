@@ -130,6 +130,7 @@ All features below are production-ready with implementations available.
 | ---------------------------------------------- | ---------- | ------ | --------------------- |
 | `Snowflake/snowflake-arctic-embed-xs`           | 384        | ~23MB  | Tiny, high retrieval quality |
 | `Xenova/bge-small-en-v1.5`                     | 384        | ~33MB  | Best quality/size for RAG |
+| `LocalMode-AI/multilingual-e5-small-compact`   | 384        | ~50MB  | [Search in 12 languages](/docs/transformers/embeddings#search-in-12-languages) |
 | `Xenova/paraphrase-multilingual-MiniLM-L12-v2` | 384        | ~117MB | 50+ languages         |
 | `Xenova/bge-base-en-v1.5`                      | 768        | ~110MB | Higher quality         |
 
@@ -230,14 +231,14 @@ await preloadModel('Xenova/bge-small-en-v1.5', {
 
 // Preload a language model on a specific device
 await preloadModel('onnx-community/Qwen3-0.6B-ONNX', {
-  device: 'wasm', // 'webgpu' | 'wasm'; default: 'webgpu' when the browser exposes an adapter, else 'wasm'
+  device: 'wasm', // 'webgpu' | 'wasm'; default: 'webgpu' when the browser and the engine support it, else 'wasm'
 });
 
 // Check storage usage
 const usage = await getModelStorageUsage();
 ```
 
-`preloadModel()` only populates the model-file cache: the session it builds to trigger the download is released once the download completes, so nothing stays resident in memory and the first real inference loads the model from cache. Pass `device` to match the device the model will run on, so the cached artifacts are the ones the real load uses: language-model preloads default to WebGPU when the browser exposes an adapter (else WASM, so the default never fails on a WebGPU-less browser); other pipelines keep Transformers.js's own default unless you pass one.
+`preloadModel()` only populates the model-file cache: the session it builds to trigger the download is released once the download completes, so nothing stays resident in memory and the first real inference loads the model from cache. Pass `device` to match the device the model will run on, so the cached artifacts are the ones the real load uses: language-model preloads default to WebGPU when the browser and the engine support it, else WASM; other pipelines keep Transformers.js's own default unless you pass one.
 
 ### Model Caching & Reliability
 
@@ -328,7 +329,7 @@ const model = transformers.embedding('Xenova/bge-small-en-v1.5', {
 
   `isWebGPUSupported()` from `@localmode/core` is a general capability detection function.
 
-  Both are async and check for a GPU adapter. Use the one from whichever package you're working with.
+  Both are async and check for a GPU adapter. `isWebGPUAvailable()` also checks that the loaded engine can use it, so use it to choose the `device` of a Transformers.js model.
   See [Capabilities](/docs/core/capabilities) for the full feature detection reference.
 </Callout>
 
@@ -339,8 +340,10 @@ const model = transformers.embedding('Xenova/bge-small-en-v1.5', {
 | Chrome 113+ | ✅     | ✅   | Best performance with WebGPU |
 | Edge 113+   | ✅     | ✅   | Same as Chrome               |
 | Firefox     | ❌     | ✅   | WASM only                    |
-| Safari 26+  | ✅     | ✅   | WebGPU available             |
-| iOS Safari  | ✅     | ✅   | WebGPU available (iOS 26+)   |
+| Safari      | —      | ✅   | Models run on WASM (see below) |
+| iOS Safari  | —      | ✅   | Models run on WASM (see below) |
+
+Safari 26 has WebGPU, but Transformers.js 4.2 loads an ONNX Runtime build without it there. LocalMode picks WASM in that case, and `isWebGPUAvailable()` and `getOptimalDevice()` report it. An explicit `device: 'webgpu'` fails to load in Safari, so take the device from `getOptimalDevice()`.
 
 ## Best Practices
 
