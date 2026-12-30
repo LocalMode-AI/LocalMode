@@ -6,13 +6,13 @@ date: "2026-04-20"
 dateModified: "2026-05-26"
 faq:
   - question: "What is the best model for text-to-speech in the browser?"
-    answer: "onnx-community/Kokoro-82M-v1.0-ONNX (86MB) is recommended. It offers phonemizer-backed synthesis for accurate pronunciation, 29 English voices (American and British), speed control from 0.5x to 2.0x, and streaming playback support."
+    answer: "onnx-community/Kokoro-82M-v1.0-ONNX (93MB) is recommended. It offers phonemizer-backed synthesis for accurate pronunciation, 29 English voices (American and British), speed control from 0.5x to 2.0x, and streaming playback support."
   - question: "Does browser-based text-to-speech work offline?"
     answer: "Yes. After the initial 86MB model download, text-to-speech works completely offline. No server, no API key, and text data never leaves the device. Audio is generated at 24kHz sample rate."
   - question: "How many voices are available for browser text-to-speech?"
     answer: "Kokoro provides 29 English voices covering both American English and British English accents. Speed can be adjusted from 0.5x to 2.0x, and streaming playback allows audio to begin playing before the full utterance is synthesized."
   - question: "How does browser TTS cost compare to cloud services?"
-    answer: "Google Cloud TTS costs $4-160 per million characters, Amazon Polly costs $4-100 per million characters, and ElevenLabs plans range from $6-990 per month. LocalMode with Kokoro costs $0 after the 86MB download with unlimited characters."
+    answer: "Google Cloud TTS costs $4-160 per million characters, Amazon Polly costs $4-100 per million characters, and ElevenLabs plans range from $6-990 per month. LocalMode with Kokoro costs $0 after the 93MB download with unlimited characters."
 ---
 
 # Text-to-Speech in the Browser
@@ -77,8 +77,8 @@ The following models support text-to-speech through LocalMode. Choose based on y
 
 | Model | Provider | Size | Speed | Quality | Voices | Languages |
 | --- | --- | --- | --- | --- | --- | --- |
-| onnx-community/Kokoro-82M-v1.0-ONNX | Transformers.js | 86MB | Medium | High | 29 | English (US & GB) |
-| Xenova/speecht5_tts | Transformers.js | 100MB | Medium | Basic | 1 | 1 (EN) |
+| onnx-community/Kokoro-82M-v1.0-ONNX | Transformers.js | 93MB | Medium | High | 29 | English (US & GB) |
+| Xenova/speecht5_tts | Transformers.js | 587MB | Medium | Basic | 1 | 1 (EN) |
 
 **Choosing a model:** For most applications, start with the recommended model (`onnx-community/Kokoro-82M-v1.0-ONNX`). It offers phonemizer-backed synthesis for accurate pronunciation, 29 English voices, adjustable speed (0.5x-2.0x), and streaming playback. If download size is the primary constraint (e.g., mobile PWA, browser extension), pick the smallest model that meets your quality bar. If quality and English voice variety are the priority, Kokoro is the clear choice.
 
@@ -91,9 +91,9 @@ Running text-to-speech locally eliminates per-request API costs and keeps all da
 | Google Cloud TTS | $4-16 per million characters (Standard/WaveNet $4, Neural2 $16; Studio voices $160/M, Chirp 3 HD $30/M) |
 | Amazon Polly | $4-30 per million characters (Standard $4, Neural $16, Generative $30; Long-Form voices $100/M) |
 | ElevenLabs | $6-99/month (Starter to Pro plans; Scale and Business plans range up to $990/month) |
-| LocalMode TTS with Kokoro | $0 after 86MB download, with unlimited characters, 29 English voices, and no per-usage fees |
+| LocalMode TTS with Kokoro | $0 after 93MB download, with unlimited characters, 29 English voices, and no per-usage fees |
 
-Google Cloud TTS costs $4/M for Standard and WaveNet voices, $16/M for Neural2, $160/M for Studio, and $30/M for Chirp 3 HD. Amazon Polly costs $4/M for Standard, $16/M for Neural, $30/M for Generative, and $100/M for Long-Form voices. ElevenLabs plans range from $6/month (Starter) to $990/month (Business). LocalMode TTS with Kokoro costs $0 after the initial ~86MB model download, with unlimited characters, 29 English voices, speed control, and no per-usage fees.
+Google Cloud TTS costs $4/M for Standard and WaveNet voices, $16/M for Neural2, $160/M for Studio, and $30/M for Chirp 3 HD. Amazon Polly costs $4/M for Standard, $16/M for Neural, $30/M for Generative, and $100/M for Long-Form voices. ElevenLabs plans range from $6/month (Starter) to $990/month (Business). LocalMode TTS with Kokoro costs $0 after the initial ~93MB model download, with unlimited characters, 29 English voices, speed control, and no per-usage fees.
 
 The break-even point for most applications is low: if you process more than a few hundred requests per day, local inference costs less than any cloud API within the first week. For privacy-sensitive applications (medical records, legal documents, financial data), the cost comparison is secondary - the ability to process data without it ever leaving the device is the primary value.
 
@@ -152,7 +152,7 @@ All function signatures, hook return shapes, model IDs, voice counts, and sample
 ## Sources
 
 - [LocalMode documentation](https://localmode.dev/docs)
-- [onnx-community/Kokoro-82M-v1.0-ONNX model card](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) - 82M params, 24 kHz, ~86MB q8
+- [onnx-community/Kokoro-82M-v1.0-ONNX model card](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) - 82M params, 24 kHz, ~93MB q8
 - [Xenova/speecht5_tts model card](https://huggingface.co/Xenova/speecht5_tts) - 16 kHz output, requires HiFiGAN vocoder
 - [phonemizer npm package](https://www.npmjs.com/package/phonemizer) - eSpeak-NG WASM for text-to-phoneme conversion used by Kokoro
 - [Google Cloud Text-to-Speech pricing](https://cloud.google.com/text-to-speech/pricing) - Standard/WaveNet $4/M, Neural2 $16/M, Studio $160/M, Chirp 3 HD $30/M (May 2026)

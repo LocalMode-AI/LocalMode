@@ -22,7 +22,7 @@ export default function ModelLoadingPanelDemo() {
     <div className="w-full max-w-md">
       <ModelLoadingPanel
         name="Llama 3.2 1B Instruct"
-        size="1.2 GB"
+        size="808 MB"
         contextLength={8192}
         category="Chat"
         progress={fraction}

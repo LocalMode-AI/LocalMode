@@ -46,7 +46,7 @@ const ENHANCE_MODES: readonly EnhanceMode[] = [
     scale: 2,
     badge: 'Swin2SR 2x',
     hint: 'Fast lightweight 2x super-resolution (default).',
-    size: '~50MB',
+    size: '~8 MB',
   },
   {
     id: 'upscale-4x',
@@ -55,7 +55,7 @@ const ENHANCE_MODES: readonly EnhanceMode[] = [
     scale: 4,
     badge: 'Swin2SR 4x',
     hint: 'Classical 4x super-resolution for a larger enlargement.',
-    size: '~45MB',
+    size: '~55 MB',
   },
   {
     id: 'restore',
@@ -64,7 +64,7 @@ const ENHANCE_MODES: readonly EnhanceMode[] = [
     scale: 4,
     badge: 'Swin2SR Restore',
     hint: 'Real-world restoration for old or degraded photos (4x).',
-    size: '~50MB',
+    size: '~53 MB',
   },
 ] as const;
 
@@ -246,6 +246,7 @@ export function ImageEnhancerBlock() {
             onClick={() => {
               setValidationError(null);
               active.reset();
+              if (original && !result) void enhance(modeId, original);
             }}
             className="inline-flex h-6 items-center gap-1 rounded-md border border-border px-2 text-xs font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >

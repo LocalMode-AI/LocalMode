@@ -136,6 +136,8 @@ await cache.clear();
 await cache.clear({ modelId: 'llama-3.2' });
 ```
 
+An entry whose `store()` is still running is removed as well, and `semanticCacheMiddleware` does not store a response whose generation began before the clear.
+
 ## stats()
 
 Get cache statistics:

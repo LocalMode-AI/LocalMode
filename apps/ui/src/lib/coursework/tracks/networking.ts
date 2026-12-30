@@ -331,9 +331,9 @@ export const NETWORKING_ITEMS: CourseworkItem[] = [
       {
         title: 'Check the size and the second visit',
         body:
-          'Add up the **Size** of all model files. Compare the total with the size that the page shows. Which file did the browser really ask for, and why that one? The model has [several versions](https://huggingface.co/Xenova/distilbert-base-uncased-finetuned-sst-2-english/tree/main/onnx) to choose from.\n\nThe answer is in the code. Look for `quantized` in `packages/transformers/src/provider.ts` and for `dtype` in `packages/transformers/src/implementations/classifier.ts`.',
+          'Add up the **Size** of all model files. Compare the total with the size that the page shows. Which file did the browser ask for, and why that one? The model has [several versions](https://huggingface.co/Xenova/distilbert-base-uncased-finetuned-sst-2-english/tree/main/onnx) to choose from.\n\nThe answer is in the code. Look for `quantized` in `packages/transformers/src/provider.ts` and for `dtype` in `packages/transformers/src/implementations/classifier.ts`.',
         checklist: [
-          'Total bytes, the size on the page, and the file and code lines behind the difference.',
+          'Total bytes, the size on the page, the file name, and the code that chooses it.',
           'Clear the log, open the page again and click **Analyze**. Which model files are requested now?',
         ],
         extras: [

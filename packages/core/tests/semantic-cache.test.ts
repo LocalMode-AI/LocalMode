@@ -430,3 +430,54 @@ describe('Prompt normalization', () => {
     expect(diffResult.durationMs).toBeGreaterThanOrEqual(0);
   });
 });
+
+describe('SemanticCache.clear() during a store()', () => {
+  /** An embedding model whose calls wait until the test lets them finish. */
+  function createWaitingEmbeddingModel() {
+    const inner = createMockEmbeddingModel();
+    const waiting: Array<() => void> = [];
+    const model = {
+      ...inner,
+      doEmbed: async (options: Parameters<typeof inner.doEmbed>[0]) => {
+        await new Promise<void>((resolve) => waiting.push(resolve));
+        return inner.doEmbed(options);
+      },
+    } as typeof inner;
+    return {
+      model,
+      async finish() {
+        while (waiting.length === 0) await new Promise((r) => setTimeout(r, 0));
+        waiting.splice(0).forEach((resolve) => resolve());
+      },
+    };
+  }
+
+  const entry = { prompt: 'secret question', response: 'secret answer', modelId: 'model-A' };
+
+  it('does not keep an entry whose store() was still running', async () => {
+    const { model, finish } = createWaitingEmbeddingModel();
+    const cache = await createSemanticCache({ embeddingModel: model });
+
+    const storing = cache.store(entry);
+    await cache.clear();
+    await finish();
+    await storing;
+
+    expect(cache.stats().entries).toBe(0);
+    expect((await cache.lookup(entry)).hit).toBe(false);
+    await cache.destroy();
+  });
+
+  it('keeps a running store() of a model the filter does not match', async () => {
+    const { model, finish } = createWaitingEmbeddingModel();
+    const cache = await createSemanticCache({ embeddingModel: model });
+
+    const storing = cache.store(entry);
+    await cache.clear({ modelId: 'model-B' });
+    await finish();
+    await storing;
+
+    expect(cache.stats().entries).toBe(1);
+    await cache.destroy();
+  });
+});

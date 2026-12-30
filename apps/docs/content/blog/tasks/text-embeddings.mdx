@@ -6,7 +6,7 @@ date: "2026-04-25"
 dateModified: "2026-05-25"
 faq:
   - question: "What is the best model for text embeddings in the browser?"
-    answer: "Xenova/bge-small-en-v1.5 (33MB, 384 dimensions) is recommended for most applications. For the smallest download, Snowflake/snowflake-arctic-embed-xs is only 23MB. For highest quality, Xenova/all-mpnet-base-v2 (420MB, 768 dimensions) is available."
+    answer: "Xenova/bge-small-en-v1.5 (134MB, 384 dimensions) is recommended for most applications. For the smallest download, Snowflake/snowflake-arctic-embed-xs is only 91MB. For highest quality, Xenova/all-mpnet-base-v2 (437MB, 768 dimensions) is available."
   - question: "Does browser-based text embedding work offline?"
     answer: "Yes. After the initial model download (23-420MB depending on model), text embeddings work completely offline. All data stays on-device with no server or API key required."
   - question: "How does local embedding quality compare to cloud APIs?"
@@ -82,11 +82,11 @@ The following models support text embeddings through LocalMode. Choose based on 
 
 | Model | Provider | Size | Speed | Quality |
 | --- | --- | --- | --- | --- |
-| Xenova/bge-small-en-v1.5 | Transformers.js | 33MB | Fast | Good |
-| Xenova/bge-base-en-v1.5 | Transformers.js | 110MB | Medium | High |
-| Snowflake/snowflake-arctic-embed-xs | Transformers.js | 23MB | Fast | Good |
-| Xenova/paraphrase-multilingual-MiniLM-L12-v2 | Transformers.js | 120MB | Medium | Good |
-| Xenova/all-mpnet-base-v2 | Transformers.js | 420MB | Slow | High |
+| Xenova/bge-small-en-v1.5 | Transformers.js | 134MB | Fast | Good |
+| Xenova/bge-base-en-v1.5 | Transformers.js | 437MB | Medium | High |
+| Snowflake/snowflake-arctic-embed-xs | Transformers.js | 91MB | Fast | Good |
+| Xenova/paraphrase-multilingual-MiniLM-L12-v2 | Transformers.js | 487MB | Medium | Good |
+| Xenova/all-mpnet-base-v2 | Transformers.js | 437MB | Slow | High |
 
 **Choosing a model:** For most applications, start with the recommended model (`Xenova/bge-small-en-v1.5`). If download size is the primary constraint (e.g., mobile PWA, browser extension), pick the smallest model that meets your quality bar. If quality is the priority (e.g., enterprise search, content analysis), use the largest model your target devices can handle.
 
@@ -155,9 +155,9 @@ Function signatures, hook return shapes, and model IDs were verified directly ag
 
 ## Sources
 
-- [BAAI/bge-small-en-v1.5 model card - HuggingFace](https://huggingface.co/BAAI/bge-small-en-v1.5) - 384 dimensions, 512 token max seq, ~33MB
-- [BAAI/bge-base-en-v1.5 model card - HuggingFace](https://huggingface.co/BAAI/bge-base-en-v1.5) - 768 dimensions, 512 token max seq, ~110MB
-- [Snowflake/snowflake-arctic-embed-xs model card - HuggingFace](https://huggingface.co/Snowflake/snowflake-arctic-embed-xs) - 384 dimensions, 512 token max seq, ~23MB
+- [BAAI/bge-small-en-v1.5 model card - HuggingFace](https://huggingface.co/BAAI/bge-small-en-v1.5) - 384 dimensions, 512 token max seq, ~134MB
+- [BAAI/bge-base-en-v1.5 model card - HuggingFace](https://huggingface.co/BAAI/bge-base-en-v1.5) - 768 dimensions, 512 token max seq, ~437MB
+- [Snowflake/snowflake-arctic-embed-xs model card - HuggingFace](https://huggingface.co/Snowflake/snowflake-arctic-embed-xs) - 384 dimensions, 512 token max seq, ~91MB
 - [sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2 - HuggingFace](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2) - 384 dimensions, 50 languages
 - [sentence-transformers/all-mpnet-base-v2 - HuggingFace](https://huggingface.co/sentence-transformers/all-mpnet-base-v2) - 768 dimensions, ~420MB
 - [OpenAI text-embedding-3-small pricing - TokenMix (verified May 2026)](https://tokenmix.ai/blog/openai-embedding-pricing) - $0.02 per million tokens

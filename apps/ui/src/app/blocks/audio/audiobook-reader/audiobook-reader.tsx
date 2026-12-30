@@ -37,7 +37,7 @@ import { ErrorAlert } from '@/components/error-alert';
 
 /** Proven Kokoro TTS model (all 29 `KOKORO_VOICES`). */
 const TTS_MODEL_ID = 'onnx-community/Kokoro-82M-v1.0-ONNX';
-const TTS_MODEL_SIZE = '~86MB';
+const TTS_MODEL_SIZE = '~93 MB';
 
 /** Maximum audiobook text length. */
 const AUDIOBOOK_MAX_TEXT_LENGTH = 10_000;

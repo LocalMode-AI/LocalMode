@@ -6,13 +6,13 @@ date: 2026-02-22
 dateModified: "2026-07-04"
 faq:
   - question: "Can AI analyze legal contracts without sending data to the cloud?"
-    answer: "Yes. LocalMode runs all contract analysis workflows entirely in the browser via WebAssembly -- clause classification, entity extraction, semantic search, PII redaction, and encrypted storage -- with no data transmitted to external servers. The total model footprint is approximately 158MB."
+    answer: "Yes. LocalMode runs all contract analysis workflows entirely in the browser via WebAssembly -- clause classification, entity extraction, semantic search, PII redaction, and encrypted storage -- with no data transmitted to external servers. The total model footprint is approximately 666MB."
   - question: "How does local AI address attorney-client privilege concerns?"
     answer: "When AI processing happens entirely on the client device, privileged documents never leave the firm's control. This eliminates the risk of inadvertent disclosure to third-party service providers, which courts have found can waive privilege. No vendor investigation or Data Processing Agreement is needed."
   - question: "What does ABA Formal Opinion 512 say about AI and confidentiality?"
     answer: "Issued in July 2024, ABA Formal Opinion 512 requires lawyers to investigate any AI tool's reliability and security, configure it to protect confidentiality, and ensure obligations are enforceable. With local-only processing, there is no third-party vendor involved, simplifying these requirements."
   - question: "What models are used for legal contract analysis in the browser?"
-    answer: "The pipeline uses mobilebert-uncased-mnli (~25MB) for zero-shot clause classification, bert-base-NER (~110MB) for entity extraction, bge-small-en-v1.5 (~23MB) for semantic search embeddings, plus built-in PII redaction and AES-256-GCM encryption from @localmode/core."
+    answer: "The pipeline uses mobilebert-uncased-mnli (~100MB) for zero-shot clause classification, bert-base-NER (~432MB) for entity extraction, bge-small-en-v1.5 (~134MB) for semantic search embeddings, plus built-in PII redaction and AES-256-GCM encryption from @localmode/core."
   - question: "Does local AI eliminate all GDPR compliance requirements?"
     answer: "It eliminates the data-processor category of obligations. When processing happens on-device, there is no data processor, no cross-border transfer, no sub-processor chain to audit, and no breach notification from third parties. Device-level security and data governance policies still apply."
 ---
@@ -101,7 +101,7 @@ for (const clause of clauses) {
 }
 ```
 
-The `Xenova/mobilebert-uncased-mnli` model is approximately 25MB and runs comfortably on any modern laptop. Because zero-shot classification uses NLI under the hood, you can change the label set at any time -- adding "non-compete", "data protection", or "audit rights" requires no retraining.
+The `Xenova/mobilebert-uncased-mnli` model is approximately 100MB and runs comfortably on any modern laptop. Because zero-shot classification uses NLI under the hood, you can change the label set at any time -- adding "non-compete", "data protection", or "audit rights" requires no retraining.
 
 ### 2. Party, Date, and Entity Extraction
 
@@ -141,7 +141,7 @@ console.log('Locations:', grouped.LOC?.map((e) => e.text));
 console.log(`Extracted ${entities.length} entities in ${usage.durationMs}ms`);
 ```
 
-The NER model is approximately 110MB. Each entity includes character-level `start` and `end` offsets, which enables highlighting entities directly in a document viewer. The [PII Redactor block](https://localmode.ai/blocks/privacy/pii-redactor) demonstrates this pattern with interactive entity highlighting.
+The NER model is approximately 432MB. Each entity includes character-level `start` and `end` offsets, which enables highlighting entities directly in a document viewer. The [PII Redactor block](https://localmode.ai/blocks/privacy/pii-redactor) demonstrates this pattern with interactive entity highlighting.
 
 ### 3. Semantic Search Across a Contract Corpus
 
@@ -192,7 +192,7 @@ for (const result of results) {
 }
 ```
 
-The `Xenova/bge-small-en-v1.5` embedding model is approximately 23MB and produces 384-dimensional vectors. With SQ8 compression enabled, a corpus of 10,000 contract chunks occupies roughly 3.7MB in IndexedDB -- well within browser storage limits. The [Semantic Search block](https://localmode.ai/blocks/knowledge/semantic-search) demonstrates this full pipeline with drag-and-drop PDF upload, semantic chunking, and reranking.
+The `Xenova/bge-small-en-v1.5` embedding model is approximately 134MB and produces 384-dimensional vectors. With SQ8 compression enabled, a corpus of 10,000 contract chunks occupies roughly 3.7MB in IndexedDB -- well within browser storage limits. The [Semantic Search block](https://localmode.ai/blocks/knowledge/semantic-search) demonstrates this full pipeline with drag-and-drop PDF upload, semantic chunking, and reranking.
 
 ### 4. PII Redaction Before Sharing
 
@@ -211,9 +211,9 @@ console.log(`Found ${detection.detections.length} PII instances:`);
 for (const d of detection.detections) {
   console.log(`  ${d.type}: ${d.maskedMatch}`);
 }
-// → email: j***@acmecorp.com
-// → phone: *********5309
 // → ssn: ***-**-6789
+// → email: j********h@acmecorp.com
+// → phone: ***********5309
 
 // Redact PII with category-specific replacements
 const redacted = redactPII(contractText, {
@@ -299,13 +299,13 @@ All models referenced in this post run in the browser via Transformers.js (WebAs
 
 | Task | Model | Size | What It Does |
 |---|---|---|---|
-| Clause classification | `Xenova/mobilebert-uncased-mnli` | ~25MB | Zero-shot classification into arbitrary legal labels |
-| Entity extraction | `Xenova/bert-base-NER` | ~110MB | Detects PER, ORG, LOC, MISC entities |
-| Semantic search | `Xenova/bge-small-en-v1.5` | ~23MB | 384-dim embeddings for vector similarity |
+| Clause classification | `Xenova/mobilebert-uncased-mnli` | ~100MB | Zero-shot classification into arbitrary legal labels |
+| Entity extraction | `Xenova/bert-base-NER` | ~432MB | Detects PER, ORG, LOC, MISC entities |
+| Semantic search | `Xenova/bge-small-en-v1.5` | ~134MB | 384-dim embeddings for vector similarity |
 | PII redaction | Built-in (no model) | 0MB | Regex-based pattern matching in `@localmode/core` |
 | Encryption | Built-in (Web Crypto) | 0MB | AES-256-GCM via browser-native APIs |
 
-Total model footprint for a full contract analysis suite: approximately 158MB, downloaded once and cached indefinitely.
+Total model footprint for a full contract analysis suite: approximately 666MB, downloaded once and cached indefinitely.
 
 ---
 

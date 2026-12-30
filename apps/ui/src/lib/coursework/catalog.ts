@@ -28,7 +28,7 @@ export const TRACKS: CourseworkTrack[] = [
     title: 'Applied AI Security',
     tagline: 'Attack and defend AI systems that run on your own device.',
     description:
-      'Trick an assistant with a poisoned document, test whether an AI agent really asks before it acts, and find out how much personal data a redactor misses. You prove every finding on running software.',
+      'Trick an assistant with a poisoned document, test whether an AI agent really asks before it acts, and find out how much personal data a redactor misses. You prove every finding with your own test.',
     topics: ['Threat modeling', 'Prompt injection', 'Agent safety', 'Privacy', 'Cryptography review', 'Supply chain'],
   },
   {

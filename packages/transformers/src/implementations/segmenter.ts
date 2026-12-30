@@ -14,6 +14,7 @@ import type {
 } from '@localmode/core';
 import type { ModelSettings, TransformersDevice, ModelLoadProgress } from '../types.js';
 import { installResilientModelCache } from '../resilient-cache.js';
+import { retryableLoad } from '../retryable-load.js';
 
 // Dynamic import types
 type SegmentationPipeline = Awaited<
@@ -56,7 +57,7 @@ export class TransformersSegmentationModel implements SegmentationModel {
       return this.loadPromise;
     }
 
-    this.loadPromise = (async () => {
+    this.loadPromise = retryableLoad(async () => {
       const { pipeline, env } = await import('@huggingface/transformers');
 
       // Suppress ONNX runtime warnings about node execution providers
@@ -72,7 +73,9 @@ export class TransformersSegmentationModel implements SegmentationModel {
 
       this.pipeline = pipe;
       return pipe;
-    })();
+    }, () => {
+      this.loadPromise = null;
+    });
 
     return this.loadPromise;
   }

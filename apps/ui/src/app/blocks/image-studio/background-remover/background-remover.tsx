@@ -42,10 +42,11 @@ export function BackgroundRemoverBlock() {
 
   const seg = useSegmentImage({ model: getSegmenterModel() });
 
-  const processImage = async (file: File) => {
+  const processFile = async (file: File) => processImage(await readFileAsDataUrl(file));
+
+  const processImage = async (dataUrl: string) => {
     setLocalError(null);
     try {
-      const dataUrl = await readFileAsDataUrl(file);
       setOriginal(dataUrl);
       setProcessed(null);
       setBestScore(null);
@@ -62,6 +63,13 @@ export function BackgroundRemoverBlock() {
       if (err instanceof Error && err.name === 'AbortError') return;
       setLocalError(err instanceof Error ? err.message : String(err));
     }
+  };
+
+  /** Run the same image again after a failure; with no image left, just dismiss. */
+  const retry = () => {
+    seg.reset();
+    if (original) void processImage(original);
+    else setLocalError(null);
   };
 
   const reset = () => {
@@ -125,7 +133,7 @@ export function BackgroundRemoverBlock() {
           <p className="text-xs text-destructive">{error}</p>
           <button
             type="button"
-            onClick={reset}
+            onClick={retry}
             className="inline-flex h-6 items-center gap-1 rounded-md border border-border px-2 text-xs font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >
             <RotateCcw className="size-3" aria-hidden />
@@ -143,7 +151,7 @@ export function BackgroundRemoverBlock() {
             processingLabel="Removing background…"
             title="Drop an image to remove its background"
             subtitle="or click to browse"
-            onFiles={(files) => files[0] && void processImage(files[0])}
+            onFiles={(files) => files[0] && void processFile(files[0])}
             onReject={(r) => setLocalError(r[0]?.reason ?? 'That file type is not supported.')}
           />
         </div>

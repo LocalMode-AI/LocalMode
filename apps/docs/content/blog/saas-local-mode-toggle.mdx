@@ -166,7 +166,7 @@ The same pattern applies to every AI feature. Classification, summarization, rer
 
 ### Step 3: Preload Models During Onboarding
 
-The most common objection: "What about the model download?" A 33MB embedding model or a 90MB classification model is not free to download. But it is a one-time cost that you can absorb into an existing UX moment.
+The most common objection: "What about the model download?" A 134MB embedding model or a 269MB classification model is not free to download. But it is a one-time cost that you can absorb into an existing UX moment.
 
 ```typescript
 import { preloadModel, isModelCached } from '@localmode/transformers';
@@ -174,8 +174,8 @@ import { preloadModel, isModelCached } from '@localmode/transformers';
 // During onboarding or first activation of Local Mode
 async function enableLocalMode(onProgress: (pct: number) => void) {
   const models = [
-    'Xenova/bge-small-en-v1.5',          // 33MB - embeddings
-    'Xenova/distilbert-base-uncased-finetuned-sst-2-english', // 67MB - classification
+    'Xenova/bge-small-en-v1.5',          // 134MB - embeddings
+    'Xenova/distilbert-base-uncased-finetuned-sst-2-english', // 269MB - classification
   ];
 
   for (const modelId of models) {
@@ -228,7 +228,7 @@ We benchmarked every model category in LocalMode against the corresponding cloud
 | Sentiment analysis | **90%+** of cloud | Feedback analysis, support triage |
 | Summarization | **80-85%** of GPT-5 | Content digests, meeting notes |
 
-For embeddings -- the backbone of semantic search, RAG, and recommendation features -- the local model (`bge-small-en-v1.5`, 33MB) scores 62.2 on the MTEB benchmark. OpenAI's `text-embedding-3-small` scores 62.3. That is a 0.1-point difference on the industry standard.
+For embeddings -- the backbone of semantic search, RAG, and recommendation features -- the local model (`bge-small-en-v1.5`, 134MB) scores 62.2 on the MTEB benchmark. OpenAI's `text-embedding-3-small` scores 62.3. That is a 0.1-point difference on the industry standard.
 
 For the tasks that make up the majority of SaaS AI features -- search, classification, entity extraction, reranking -- local models deliver quality that users cannot distinguish from cloud in blind testing. The gap widens for complex multi-step reasoning and frontier-quality creative writing, which is why Local Mode is a toggle, not a replacement. Users who need GPT-5-class reasoning keep Cloud Mode. Users who prioritize privacy, speed, or offline access flip the switch.
 

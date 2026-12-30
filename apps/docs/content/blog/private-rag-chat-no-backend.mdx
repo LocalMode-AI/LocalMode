@@ -8,7 +8,7 @@ faq:
   - question: "Can you build a RAG pipeline entirely in the browser without a backend?"
     answer: "Yes. LocalMode provides the complete pipeline in the browser: PDF text extraction via PDF.js, recursive text chunking, 384-dimensional embeddings with BGE-small (33MB), vector storage in IndexedDB with HNSW indexing, semantic search, and streaming LLM answers -- all without a server or API key."
   - question: "What models are needed for a private browser-based RAG chat?"
-    answer: "The pipeline uses BGE-small-en-v1.5 (33MB) for embeddings and a local LLM like Llama 3.2 1B (712MB) or Qwen3 1.7B (~1.1GB) for answer generation. Total model footprint is under 1.2GB, downloaded once and cached in the browser."
+    answer: "The pipeline uses BGE-small-en-v1.5 (33MB with `quantized: true`) for embeddings and a local LLM like Llama 3.2 1B (712MB) or Qwen3 1.7B (~980MB) for answer generation. Total model footprint is under 1.2GB, downloaded once and cached in the browser."
   - question: "How does browser-based RAG keep documents private?"
     answer: "Every step runs in the browser tab. PDFs are parsed locally, text is chunked and embedded on-device, vectors are stored in IndexedDB, and the LLM generates answers from the browser's WebGPU or WASM runtime. No document text ever leaves the user's device."
   - question: "Does browser-based semantic search work offline?"
@@ -48,7 +48,7 @@ This post walks through building a complete, private RAG chat - from PDF ingesti
 │  └───────────┘   └────────────┘   └─────────────┘                │
 │                                                                  │
 │  Models: BGE-small-en-v1.5 (33.4M params, ~33MB quantized)       │
-│          Llama 3.2 1B or Qwen 3 1.7B (712MB–1.1GB)               │
+│          Llama 3.2 1B or Qwen 3 1.7B (712MB–980MB)               │
 └──────────────────────────────────────────────────────────────────┘
 ```
 
@@ -341,9 +341,9 @@ All measurements from Chrome 125 on an M2 MacBook Air (8GB RAM).
 |-------|-------|--------------|------------|---------------|
 | Embedding | BGE-small-en-v1.5 (quantized) | ~33MB | ~2s | ~15ms per chunk |
 | Vector search | HNSW (IndexedDB) | - | - | &lt;5ms for 10K vectors |
-| LLM (WebGPU) | Qwen 3 1.7B q4f16 | ~1.1GB | ~8-12s | ~30 tokens/s |
+| LLM (WebGPU) | Qwen 3 1.7B q4f16 | ~980MB | ~8-12s | ~30 tokens/s |
 | LLM (WebGPU) | Llama 3.2 1B q4f16 | ~712MB | ~5-8s | ~40 tokens/s |
-| LLM (WASM) | Llama 3.2 1B Q4_K_M | ~750MB | ~6-10s | ~8-12 tokens/s |
+| LLM (WASM) | Llama 3.2 1B Q4_K_M | ~808MB | ~6-10s | ~8-12 tokens/s |
 
 Models are cached in the browser after the first download. Subsequent visits load from cache with near-instant startup for the embedding model and a few seconds for LLMs.
 

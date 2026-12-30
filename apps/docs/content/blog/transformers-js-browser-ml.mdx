@@ -143,7 +143,7 @@ A full-precision (fp32) BERT-base model is ~440MB. That is not a viable browser 
 
 For most browser workloads, **int8** quantization hits the sweet spot: 4x size reduction with less than 1% quality degradation on standard benchmarks. The `Xenova/bge-small-en-v1.5` embedding model, for example, drops from ~130MB (fp32) to ~33MB (quantized) while maintaining 99%+ of its MTEB retrieval score.
 
-For text generation (LLMs), **q4** quantization is essential. A 0.8B parameter model at fp32 would be ~3.2GB -- impractical for browser download. At q4, the same model fits in ~500MB with acceptable quality for conversational tasks.
+For text generation (LLMs), **q4** quantization is essential. A 0.8B parameter model at fp32 would be ~3.2GB -- impractical for browser download. At q4, the same model fits in ~870MB on WebGPU with acceptable quality for conversational tasks.
 
 ### How Transformers.js Handles Quantization
 
@@ -257,12 +257,12 @@ Inference times vary by model size, task complexity, and execution backend. Here
 | Classification | distilbert-sst-2 | ~67MB | ~12ms | ~35ms |
 | NER | bert-base-NER | ~110MB | ~20ms | ~60ms |
 | Reranking (10 docs) | ms-marco-MiniLM-L6 | ~23MB | ~40ms | ~120ms |
-| Speech-to-text (10s audio) | moonshine-base | ~237MB | ~1.2s | ~4.5s |
+| Speech-to-text (10s audio) | moonshine-base | ~63MB | ~1.2s | ~4.5s |
 | Text generation (50 tokens) | SmolLM2-135M | ~100MB | ~2s | ~8s |
 | Object detection | dfine_n_coco | ~4.5MB | ~15ms | ~50ms |
-| OCR | trocr-small-printed | ~120MB | ~80ms | ~250ms |
+| OCR | trocr-small-printed | ~64MB | ~80ms | ~250ms |
 
-First inference includes model loading time (seconds to minutes depending on model size and network speed). Subsequent calls use the cached model and hit the times above. Models are cached in the browser's Cache API by Transformers.js, surviving page reloads.
+The sizes of the encoder and speech models are those of the quantized files (`quantized: true`); without that option the full-precision files load, which are roughly four times larger. First inference includes model loading time (seconds to minutes depending on model size and network speed). Subsequent calls use the cached model and hit the times above. Models are cached in the browser's Cache API by Transformers.js, surviving page reloads.
 
 <Callout type="warn" title="First-load latency">
   The initial model download is the primary bottleneck. A 200MB model on a 50 Mbps connection takes ~32 seconds. Use `preloadModel()` during app initialization and show progress UI via the `onProgress` callback. After the first load, models are served from the browser cache instantly.

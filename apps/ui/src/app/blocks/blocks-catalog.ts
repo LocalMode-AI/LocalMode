@@ -122,26 +122,34 @@ export interface BlockCategory {
  * the page derives its sections and grids from it. Model badges are grounded per
  * block (see per-entry notes below):
  *
+ * Sizes are the files the block really downloads (weights plus tokenizer,
+ * decimal units). Transformers.js encoders load the full-precision weights.
+ *
  * - chat — 4-provider catalog (transformers + webllm + wllama + litert). Default
- *   `granite-4.0-350m-ONNX-web` (~580 MB, q4); webllm/wllama tiers reach ~8B (~5 GB).
- * - knowledge-base — bge-small (~33 MB) → LightOnOCR-2-1B (~1 GB); + granite,
- *   rerankers, DistilBERT-SQuAD, Donut, TrOCR, GLM-OCR.
- * - audio-studio — bge-small (~34 MB) → Moonshine Base (~237 MB); + Whisper Tiny
- *   (~40 MB), Kokoro (~86 MB), DistilBART (~200 MB), Granite (~580 MB), Silero.
- * - vision-lab — MediaPipe landmarkers (~4 MB) + YAMNet (~15 MB) → DETR ResNet-50
- *   (~170 MB); + text embedder / language detector.
- * - device-model-lab — reads browser APIs + ~4 KB HTTP Range GGUF metadata only;
- *   no model bytes ever downloaded.
- * - agent-structured-data — WebGPU-only WebLLM; default Qwen3-1.7B (1.1 GB),
- *   curated medium/large tiers reach ~8B (~5 GB).
+ *   `granite-4.0-350m-ONNX-web` (~580 MB, q4); the catalog spans SmolLM2 360M on
+ *   WebLLM (~210 MB) to Gemma 4 E4B on Transformers.js with WebGPU (~7.2 GB).
+ * - knowledge — bge-small (~134 MB) / MiniLM (~91 MB) / multilingual-e5-small-compact
+ *   (~50 MB); granite 350M answers (~580 MB), rerankers (~92 MB - 1.13 GB),
+ *   DistilBERT-SQuAD (~262 MB), Donut (~821 MB), TrOCR (~251 MB), GLM-OCR and
+ *   LightOnOCR-2-1B (~1.3 GB each).
+ * - audio — Moonshine Tiny (~113 MB) / Whisper Tiny EN (~154 MB) / Moonshine Base
+ *   (~251 MB); Kokoro q8 (~93 MB), DistilBART (~1.13 GB), Granite (~580 MB), Silero
+ *   (~0.6 MB), bge-small note search (~134 MB), YAMNet (~4 MB).
+ * - vision — BlazeFace (~0.2 MB), MediaPipe landmarkers (~4-8 MB), DETR ResNet-50 (~167 MB).
+ * - text — MediaPipe language detector (~0.3 MB) + text embedder (~6 MB).
+ * - device — reads browser APIs + GGUF headers over HTTP Range requests (2 to 10 MB each)
+ *   only; no model is ever downloaded.
+ * - agents — WebGPU-only WebLLM; default Qwen3-1.7B (~980 MB), largest Qwen3-8B (~4.6 GB).
  * - writing-tools — Chrome Built-in AI (0 MB when available) else Transformers.js
- *   fallback: Opus-MT pairs (~416-517 MB fp32) / ModernBERT / DistilBART (~1.13 GB fp32) /
- *   Llama-3.2-1B.
- * - text-insights — all-MiniLM (~23 MB) / bge-small (~33 MB) / DistilBERT SST-2
- *   (~67 MB) / MobileBERT-MNLI (~100 MB).
- * - photo-search — CLIP ViT-B/32 (~150 MB) default, SigLIP base (~400 MB) alt.
- * - image-studio — SegFormer-b0 (~15 MB) → ViT-GPT2 (~250 MB); + Swin2SR x2/x4/rw.
- * - privacy-vault — all-MiniLM (~23 MB) + bert-base-NER (~110 MB).
+ *   fallback: Opus-MT pairs (~416-517 MB) / ModernBERT (~603 MB) / DistilBART (~1.13 GB) /
+ *   Llama-3.2-1B (~1.7 GB).
+ * - text-insights — all-MiniLM (~91 MB) / bge-small (~134 MB) / DistilBERT SST-2
+ *   (~268 MB) / MobileBERT-MNLI (~100 MB).
+ * - photo — CLIP ViT-B/32 (~1.21 GB) default, SigLIP base (~1.63 GB) alternative: each is
+ *   an image encoder, a text encoder and the combined model for categories.
+ * - image-studio — SegFormer-b0 (~15 MB), Swin2SR 2x/Restore/4x (~8/53/55 MB), ViT-GPT2
+ *   (~960 MB).
+ * - privacy — bert-base-NER (~432 MB) + all-MiniLM for differential privacy (~91 MB).
  */
 export const BLOCK_CATEGORIES: BlockCategory[] = [
   {
@@ -160,7 +168,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
           'Chat with AI models running fully in your browser.',
         pageDescription: 'Chat with AI models that run entirely in your browser. Choose from dozens of models or load your own, attach images for models that can see, and switch on agent mode to let it use tools. Nothing leaves your device, and no model downloads until you pick one.',
         chips: ['4 providers', 'Vision + reasoning', 'Agent mode'],
-        modelBadge: '~580 MB - 5 GB',
+        modelBadge: '~210 MB - 7.2 GB',
       },
     ],
   },
@@ -180,7 +188,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
           'Search your text, PDFs, and scans by meaning.',
         pageDescription: 'Build a searchable knowledge base right in your browser. Add content three ways: paste text, upload PDFs, or scan images with OCR. Then search by meaning instead of exact keywords, with the most relevant passages ranked to the top. Everything runs on your device, and nothing downloads until you start.',
         chips: ['Rerank cross-encoders', 'PDF + OCR ingest', 'Core ⇄ LangChain'],
-        modelBadge: '~34 MB - 700 MB',
+        modelBadge: '~50 MB - 1.3 GB',
       },
       {
         category: 'knowledge',
@@ -192,7 +200,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
           'Ask questions and get answers from your documents.',
         pageDescription: 'Ask questions about your own documents and get direct answers, all on your device. It pulls each answer straight from your text and shows how confident it is. You can also ask about an uploaded image, like an invoice or a scanned page. Nothing downloads until you start.',
         chips: ['DistilBERT-SQuAD', 'Donut DocVQA', 'Confidence tiers'],
-        modelBadge: '~34 MB - 800 MB',
+        modelBadge: '~134 MB - 821 MB',
       },
       {
         category: 'knowledge',
@@ -204,7 +212,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
           'Chat with your documents, with cited, grounded answers.',
         pageDescription: 'Chat with your own documents and get answers grounded in what you added. Paste text or drop in PDFs, then ask a question and watch the reply stream in. Each answer links back to the exact sources and pages it came from, so you can check the facts. Nothing downloads until you start.',
         chips: ['Streaming RAG', 'Inline citations', 'Granite 4.0 350M'],
-        modelBadge: '~34 MB - 250 MB',
+        modelBadge: '~710 MB',
       },
       {
         category: 'knowledge',
@@ -216,7 +224,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
           'Import, export, and inspect your vector database.',
         pageDescription: 'Manage the data behind your knowledge base. Import vectors from formats like Pinecone, ChromaDB, CSV, or JSON, preview them, then export your data back out whenever you want. Keep an eye on storage use and re-index when your embedding model changes. Nothing downloads until you start.',
         chips: ['4-format import', 'Native export', 'Drift + reindex'],
-        modelBadge: '~34 MB',
+        modelBadge: '~91 MB - 134 MB',
       },
     ],
   },
@@ -236,7 +244,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
           'Find and label objects in a photo or webcam frame.',
         pageDescription: 'Find and label objects in a photo, drawing a colored box around each one with its name and confidence. Use an uploaded image, the built-in sample, or a still from your webcam, plus a live camera mode that tracks faces in real time. Everything runs in your browser, and the camera asks permission before it starts.',
         chips: ['DETR ResNet-50', 'BlazeFace loop', 'Webcam capture'],
-        modelBadge: '~1 MB - 170 MB',
+        modelBadge: '~0.2 MB - 167 MB',
       },
       {
         category: 'vision',
@@ -248,7 +256,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
           'Track hands, pose, face, and gestures from your webcam.',
         pageDescription: 'Track your body in real time through the webcam. Pick from four live modes: hand skeletons, full-body pose, a detailed face mesh with expressions, and hand-gesture recognition, all drawn on the video with a live frame rate. Everything runs in your browser, and the camera asks permission before it starts.',
         chips: ['Hand / Pose / Face', 'Gesture recognition', 'Real-time FPS'],
-        modelBadge: '~4 MB - 15 MB',
+        modelBadge: '~4 MB - 8 MB',
       },
     ],
   },
@@ -268,7 +276,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
           'Record audio and turn it into searchable text notes.',
         pageDescription: 'Record or upload audio and get a text transcript back. Save transcripts as notes, replay them word by word in sync with the audio, and search your notes by meaning. Runs entirely in your browser; nothing downloads until you transcribe, upload, or search.',
         chips: ['Whisper + Moonshine', 'Synced replay', 'Note search'],
-        modelBadge: '~34 MB - 237 MB',
+        modelBadge: '~113 MB - 251 MB',
       },
       {
         category: 'audio',
@@ -280,7 +288,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
           'Transcribe your microphone live as you speak.',
         pageDescription: 'Turn on your microphone and watch your speech become text in real time. Includes a hands-free assistant that listens, thinks, and speaks back, with barge-in so you can interrupt. All runs on-device; stopping releases the microphone, and nothing downloads until you start a session.',
         chips: ['Streaming STT', 'Energy / Silero VAD', 'Turn-taking'],
-        modelBadge: '~2 MB - 237 MB',
+        modelBadge: '~113 MB - 580 MB',
       },
       {
         category: 'audio',
@@ -292,7 +300,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
           'Turn a meeting into a summary and action items.',
         pageDescription: 'Upload meeting audio or paste a transcript, then get a short summary and a checklist of action items with priorities. Tick items off as you go, track progress, and export everything to a text file. Runs entirely in your browser; nothing downloads until you process a meeting.',
         chips: ['3-step pipeline', 'DistilBART + Granite', '.txt export'],
-        modelBadge: '~40 MB - 237 MB',
+        modelBadge: '~1.7 GB',
       },
       {
         category: 'audio',
@@ -302,9 +310,9 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
         icon: Speech,
         description:
           'Browse and compare 29 natural text-to-speech voices.',
-        pageDescription: 'Browse and preview 29 text-to-speech voices grouped by language. Type any text, hear each voice read it, and play two side by side to compare. Everything runs on-device; the voice model (~86MB) downloads only on the first preview or comparison.',
+        pageDescription: 'Browse and preview 29 text-to-speech voices grouped by language. Type any text, hear each voice read it, and play two side by side to compare. Everything runs on-device; the voice model (~93 MB) downloads only on the first preview or comparison.',
         chips: ['29 Kokoro voices', 'Preview', 'A/B compare'],
-        modelBadge: '~86 MB',
+        modelBadge: '~93 MB',
       },
       {
         category: 'audio',
@@ -316,7 +324,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
           'Turn long text into speech that plays as it streams.',
         pageDescription: 'Paste long text and have it read aloud, with playback starting before the whole thing finishes. Adjust the reading speed, pause, resume, or stop anytime, and download the result as an audio file. All runs on-device (up to 10,000 characters); the voice model downloads only on the first play.',
         chips: ['Streaming TTS', 'Pause / resume', 'WAV download'],
-        modelBadge: '~86 MB',
+        modelBadge: '~93 MB',
       },
       {
         category: 'audio',
@@ -328,7 +336,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
           'Identify the sounds in a recording or audio file.',
         pageDescription: 'Record a sound or upload an audio file and see what it is, from music and speech to everyday noises. Results come back as a ranked list of the most likely sounds, with the top guess highlighted. Runs entirely in your browser; the model downloads only when you record or choose a file.',
         chips: ['YAMNet', '521 categories', 'Mic or file'],
-        modelBadge: '~15 MB',
+        modelBadge: '~4 MB',
       },
     ],
   },
@@ -348,7 +356,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
           'Detect the language of a text and compare two.',
         pageDescription: 'Detect what language a piece of text is written in as you type, showing the most likely languages and how confident each guess is. You can also paste two texts and see how close they are in meaning. It all runs in your browser, and models load only when you start typing or press Compare.',
         chips: ['110 languages', 'Auto-detect', 'Text similarity'],
-        modelBadge: '~7 MB',
+        modelBadge: '~0.3 MB - 6 MB',
       },
     ],
   },
@@ -391,7 +399,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
         description:
           'Browse thousands of downloadable AI models.',
         pageDescription: 'Search over 160,000 GGUF models on HuggingFace and peek inside any file to see its size, details, and whether it will run in your browser. Send a model straight to the chat block when you find one you like. No model download required.',
-        chips: ['160K+ GGUF', '~4KB Range read', 'Chat handoff'],
+        chips: ['160K+ GGUF', 'Header-only inspection', 'Chat handoff'],
         modelBadge: 'No download',
       },
     ],
@@ -412,7 +420,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
           'Watch an AI agent research a question using tools.',
         pageDescription: 'An agent that answers a question by using tools step by step, pausing for your approval before each tool runs so you stay in control. A timeline shows every step it took. It runs its own AI model in the browser and needs a graphics-capable device, and nothing downloads until you load it.',
         chips: ['ReAct loop', 'Approval gate', '3 tools'],
-        modelBadge: '1.1 GB - 5 GB',
+        modelBadge: '~1 GB - 4.6 GB',
       },
       {
         category: 'agents',
@@ -424,7 +432,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
           'Pull structured data from text into a table and chart.',
         pageDescription: 'Pull structured data out of free text using ready-made templates, with automatic retries when the output does not fit. See the result as a sortable table and a chart built from the numbers it found. It runs its own AI model in the browser and needs a graphics-capable device, and nothing downloads until you load it.',
         chips: ['5 zod templates', 'Retry/self-correct', 'Artifacts'],
-        modelBadge: '1.1 GB - 5 GB',
+        modelBadge: '~1 GB - 4.6 GB',
       },
     ],
   },
@@ -480,7 +488,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
           'Predict the next word and autocomplete your text.',
         pageDescription: 'Fill in a blank word in your sentence with the top suggestions ranked by likelihood, then click one to apply it and keep going. Runs entirely in your browser, and nothing downloads until you ask.',
         chips: ['ModernBERT fill-mask', 'Top-5 + apply', 'Transformers.js'],
-        modelBadge: '~150 MB',
+        modelBadge: '~603 MB',
       },
     ],
   },
@@ -498,9 +506,9 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
         icon: Smile,
         description:
           'Score text as positive or negative, one or in bulk.',
-        pageDescription: 'Score text as positive or negative, one message at a time or thousands at once. Watch live progress and speed, see the running positive and negative totals, and browse results in a scrollable list. The model loads only when you press Run.',
+        pageDescription: 'Score text as positive or negative, one message at a time or thousands at once. Watch live progress and speed, see the running positive and negative totals, and browse results in a scrollable list. The model loads only when you press Analyze.',
         chips: ['Batch sentiment', 'Throughput', 'Windowed results'],
-        modelBadge: '~67 MB',
+        modelBadge: '~268 MB',
       },
       {
         category: 'text-insights',
@@ -510,9 +518,9 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
         icon: Tags,
         description:
           'Sort text into your own labels, no training needed.',
-        pageDescription: 'Sort any message into your own set of labels. Add or remove categories, then see which label wins and how every other label ranked. The model loads only when you press Run.',
+        pageDescription: 'Sort any message into your own set of labels. Add or remove categories, then see which label wins and how every other label ranked. The model loads only when you press Classify.',
         chips: ['Zero-shot', 'Custom labels', 'Ranked scores'],
-        modelBadge: '~25 MB',
+        modelBadge: '~100 MB',
       },
       {
         category: 'text-insights',
@@ -522,9 +530,9 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
         icon: ClipboardCheck,
         description:
           'Measure classifier accuracy on labeled data.',
-        pageDescription: 'Measure how accurate a text classifier is on a labeled set. Get accuracy along with precision, recall, and F1, a color-coded confusion matrix, and one-click JSON export of the results. The model loads only when you press Run.',
+        pageDescription: 'Measure how accurate a text classifier is on a labeled set. Get accuracy along with precision, recall, and F1, a color-coded confusion matrix, and one-click JSON export of the results. The model loads only when you press Evaluate.',
         chips: ['P/R/F1 + matrix', 'Labeled datasets', 'JSON export'],
-        modelBadge: '~67 MB - 400 MB',
+        modelBadge: '~100 MB - 268 MB',
       },
       {
         category: 'text-insights',
@@ -536,7 +544,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
           'Pick the right similarity cutoff from your data.',
         pageDescription: 'Pick a good similarity cutoff straight from your own examples instead of guessing. See the value it suggests next to the built-in default, along with a view of how your scores are distributed. The model loads only when you press Calibrate.',
         chips: ['Percentile calibration', 'Preset compare', 'Distribution'],
-        modelBadge: '~23 MB - 33 MB',
+        modelBadge: '~91 MB - 134 MB',
       },
     ],
   },
@@ -556,7 +564,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
           'Auto-sort your photos into categories on device.',
         pageDescription: 'Build a photo library right in your browser that tags every image automatically as you add it. Browse it as a grid or list with filename, category, confidence, and how many similar photos it found, and delete, clear, or cancel at any time. Nothing downloads until you load a model.',
         chips: ['Adaptive batching', 'Zero-shot categories', 'CLIP ViT-B/32'],
-        modelBadge: '~350 MB',
+        modelBadge: '~1.2 GB - 1.6 GB',
       },
       {
         category: 'photo',
@@ -568,7 +576,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
           'Search your photos by text or by another image.',
         pageDescription: 'Search a photo library on your device by typing what you are looking for, or by dropping in a reference image. Both search the same photos, with a control for how many results to show and a minimum match threshold. Nothing downloads until you load a model.',
         chips: ['Text → image', 'Image → image', 'One vector space'],
-        modelBadge: '~350 MB',
+        modelBadge: '~1.2 GB - 1.6 GB',
       },
       {
         category: 'photo',
@@ -580,7 +588,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
           'Find and remove near-duplicate photos in your library.',
         pageDescription: 'Load a photo library on your device, then find and group near-duplicate images. Tune how close a match has to be with quick presets, review each group\'s average similarity, and bulk-delete the extras while keeping the first of each group. Nothing downloads until you load a model.',
         chips: ['Union-find', 'Threshold presets', 'Keep-first delete'],
-        modelBadge: '~350 MB',
+        modelBadge: '~1.2 GB - 1.6 GB',
       },
       {
         category: 'photo',
@@ -592,7 +600,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
           'Sort your photos into labels you define.',
         pageDescription: 'Add photos to a browser library where each one is sorted into a category as it loads. Edit the label list, re-sort the whole library at once, and filter down to any single category. Nothing downloads until you load a model.',
         chips: ['Editable labels', 'Re-categorize', 'Faceted filter'],
-        modelBadge: '~350 MB',
+        modelBadge: '~1.2 GB - 1.6 GB',
       },
     ],
   },
@@ -624,7 +632,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
           'Upscale and sharpen a photo at 2x, 4x, or restore.',
         pageDescription: 'Upscale and sharpen photos to make them larger and clearer. Choose a fast 2x mode, a higher-quality 4x mode, or a restore mode for real-world low-quality images, then compare before and after and download the result. Everything runs in your browser, and nothing downloads until you drop in an image.',
         chips: ['Swin2SR', '2x / 4x / Restore', 'Exact upscale'],
-        modelBadge: '~45 MB / mode',
+        modelBadge: '~8 MB - 55 MB',
       },
       {
         category: 'image-studio',
@@ -636,7 +644,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
           'Generate alt-text captions for your images.',
         pageDescription: 'Automatically write a short description (alt-text) for any image. Drop in JPEG, PNG, WebP, or GIF files up to 10MB and your captions build up in a gallery you can copy from, remove single items, or clear all at once. Everything runs in your browser, and nothing downloads until you add your first image.',
         chips: ['ViT-GPT2', 'Alt-text', 'Gallery'],
-        modelBadge: '~230 MB',
+        modelBadge: '~960 MB',
       },
     ],
   },
@@ -656,7 +664,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
           'Find and mask personal details in text, on device.',
         pageDescription: 'Find and hide personal details in text, such as names, emails, phone numbers, and card numbers. It detects sensitive info, replaces it with labeled placeholders you can toggle by type, and lets you copy or export the cleaned text. Everything runs in your browser, and models load only when you press Scan.',
         chips: ['bert-base-NER', 'Redaction', 'Differential privacy'],
-        modelBadge: '~23 MB - 110 MB',
+        modelBadge: '~91 MB - 432 MB',
       },
       {
         category: 'privacy',

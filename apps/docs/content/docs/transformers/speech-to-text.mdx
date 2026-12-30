@@ -22,8 +22,8 @@ Transcribe audio to text using Moonshine models running locally in the browser. 
 
 | Model | Size | Speed | Quality | Use Case |
 |-------|------|-------|---------|----------|
-| `onnx-community/moonshine-tiny-ONNX` | ~50MB | ⚡⚡⚡ | Good | Quick transcription, voice notes |
-| `onnx-community/moonshine-base-ONNX` | ~237MB | ⚡⚡ | Better | Higher accuracy |
+| `onnx-community/moonshine-tiny-ONNX` | ~113MB | ⚡⚡⚡ | Good | Quick transcription, voice notes |
+| `onnx-community/moonshine-base-ONNX` | ~251MB | ⚡⚡ | Better | Higher accuracy |
 
 ## Voice Notes Example
 
@@ -83,7 +83,7 @@ The `audio` parameter accepts:
 ## Best Practices
 
 <Callout type="tip" title="STT Tips">
-  1. **Start with moonshine-tiny** — Fast to download (~50MB) and good enough for most use cases
+  1. **Start with moonshine-tiny** — Fast to download (~113MB) and good enough for most use cases
   2. **Use WebM or OGG** — These formats work well with MediaRecorder
   3. **Support cancellation** — Transcription can take time; always pass `abortSignal`
   4. **Handle permissions** — Request microphone access gracefully with fallback UI
@@ -103,11 +103,11 @@ For microphone-driven streaming transcription with Voice Activity Detection (pus
 
 | Model | Size | Latency | Notes |
 | --- | --- | --- | --- |
-| `onnx-community/moonshine-tiny-ONNX` | ~50MB | Lowest | Best for live push-to-talk; 30s window |
-| `onnx-community/moonshine-base-ONNX` | ~237MB | Low | Higher quality, still fast on WebGPU |
-| `Xenova/whisper-tiny` | ~70MB | Medium | Multilingual; chunk via `maxUtteranceSec` |
+| `onnx-community/moonshine-tiny-ONNX` | ~113MB | Lowest | Best for live push-to-talk; 30s window |
+| `onnx-community/moonshine-base-ONNX` | ~251MB | Low | Higher quality, still fast on WebGPU |
+| `Xenova/whisper-tiny` | ~154MB | Medium | Multilingual; chunk via `maxUtteranceSec` |
 
-For VAD, use `transformers.vad('onnx-community/silero-vad')` (~1.8MB) for production-quality open-mic. The built-in energy VAD covers push-to-talk with no extra downloads.
+For VAD, use `transformers.vad('onnx-community/silero-vad')` (~0.6MB) for production-quality open-mic. The built-in energy VAD covers push-to-talk with no extra downloads.
 
 </Callout>
 

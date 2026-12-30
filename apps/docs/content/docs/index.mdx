@@ -301,7 +301,7 @@ function ChatApp() {
 | Feature | Functions | Description |
 | ------- | --------- | ----------- |
 | **Encryption** | `encrypt()`, `decrypt()`, `deriveEncryptionKey()` | Web Crypto API encryption, PBKDF2 key derivation |
-| **PII Redaction** | `redactPII()`, `piiRedactionMiddleware()` | Named entity based PII detection and redaction |
+| **PII Redaction** | `redactPII()`, `detectPII()`, `piiRedactionMiddleware()` | Pattern-based detection and redaction of emails, phone numbers, SSNs, and card numbers |
 | **Differential Privacy** | `dpEmbeddingMiddleware()`, `createPrivacyBudget()` | DP noise injection for embeddings and classification |
 | **Drift Detection** | `checkModelCompatibility()`, `reindexCollection()` | Detect model changes, auto-reindex collections |
 

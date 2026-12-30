@@ -9,6 +9,7 @@
 import type { ImageCaptionModel, ImageInput, VisionUsage } from '@localmode/core';
 import type { ModelSettings, TransformersDevice, ModelLoadProgress } from '../types.js';
 import { installResilientModelCache } from '../resilient-cache.js';
+import { retryableLoad } from '../retryable-load.js';
 
 // Use a generic callable type since we may use 'image-to-text' or 'image-text-to-text' pipeline
 // depending on the model architecture (BLIP vs Florence-2)
@@ -45,7 +46,7 @@ export class TransformersCaptionModel implements ImageCaptionModel {
       return this.loadPromise;
     }
 
-    this.loadPromise = (async () => {
+    this.loadPromise = retryableLoad(async () => {
       const { pipeline, env } = await import('@huggingface/transformers');
 
       // Suppress ONNX runtime warnings about node execution providers
@@ -66,7 +67,9 @@ export class TransformersCaptionModel implements ImageCaptionModel {
 
       this.pipeline = pipe;
       return pipe;
-    })();
+    }, () => {
+      this.loadPromise = null;
+    });
 
     return this.loadPromise;
   }

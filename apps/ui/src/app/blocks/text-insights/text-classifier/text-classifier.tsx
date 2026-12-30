@@ -26,7 +26,7 @@ import { ModeErrorBoundary } from '@/components/mode-error-boundary';
 /** MobileBERT MNLI zero-shot classifier (email-classifier parity). */
 const ZEROSHOT_MODEL_ID = 'Xenova/mobilebert-uncased-mnli';
 const ZEROSHOT_MODEL_NAME = 'MobileBERT Zero-Shot';
-const ZEROSHOT_MODEL_SIZE = '27 MB';
+const ZEROSHOT_MODEL_SIZE = '100 MB';
 
 /** Default routing categories (editable at runtime). */
 const DEFAULT_LABELS = ['Support', 'Sales', 'Billing', 'Spam', 'General Inquiry'];
@@ -93,6 +93,11 @@ function ClassifySurface({
 
   const removeLabel = (_: string, index: number) => {
     setLabels((prev) => prev.filter((_, i) => i !== index));
+  };
+
+  const dismissError = () => {
+    reset();
+    load.clearError();
   };
 
   const run = async () => {
@@ -204,7 +209,7 @@ function ClassifySurface({
 
       {appErr && (
         <span>
-          <ErrorAlert message={appErr.message} onRetry={() => void run()} onDismiss={reset} />
+          <ErrorAlert message={appErr.message} onRetry={() => void run()} onDismiss={dismissError} />
         </span>
       )}
 

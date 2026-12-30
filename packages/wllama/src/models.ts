@@ -85,8 +85,8 @@ export const WLLAMA_MODELS = {
   'SmolLM2-360M-Instruct-Q4_K_M': {
     name: 'SmolLM2 360M',
     contextLength: 8192,
-    sizeBytes: 234 * 1024 * 1024, // ~234MB
-    size: '234MB',
+    sizeBytes: 270_590_880,
+    size: '271MB',
     description: 'Very small, surprisingly capable for its size',
     url: 'https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF/resolve/main/SmolLM2-360M-Instruct-Q4_K_M.gguf',
     architecture: 'llama',
@@ -96,8 +96,8 @@ export const WLLAMA_MODELS = {
   'Qwen2.5-0.5B-Instruct-Q4_K_M': {
     name: 'Qwen 2.5 0.5B',
     contextLength: 4096,
-    sizeBytes: 386 * 1024 * 1024, // ~386MB
-    size: '386MB',
+    sizeBytes: 491_400_032,
+    size: '491MB',
     description: 'Tiny Qwen with great quality for its size',
     url: 'https://huggingface.co/Qwen/Qwen2.5-0.5B-Instruct-GGUF/resolve/main/qwen2.5-0.5b-instruct-q4_k_m.gguf',
     architecture: 'qwen2',
@@ -110,8 +110,8 @@ export const WLLAMA_MODELS = {
   'TinyLlama-1.1B-Chat-Q4_K_M': {
     name: 'TinyLlama 1.1B Chat',
     contextLength: 2048,
-    sizeBytes: 670 * 1024 * 1024, // ~670MB
-    size: '670MB',
+    sizeBytes: 668_788_096,
+    size: '669MB',
     description: 'Classic tiny Llama, fast and reliable',
     url: 'https://huggingface.co/TheBloke/TinyLlama-1.1B-Chat-v1.0-GGUF/resolve/main/tinyllama-1.1b-chat-v1.0.Q4_K_M.gguf',
     architecture: 'llama',
@@ -130,11 +130,13 @@ export const WLLAMA_MODELS = {
     parameterCount: 1_236_000_000,
     supportsToolCalling: true,
   },
+
+  // === MEDIUM MODELS (1GB - 2GB) - Better quality ===
   'Qwen2.5-1.5B-Instruct-Q4_K_M': {
     name: 'Qwen 2.5 1.5B',
     contextLength: 32768,
-    sizeBytes: 986 * 1024 * 1024, // ~986MB
-    size: '986MB',
+    sizeBytes: 1_117_320_736,
+    size: '1.12GB',
     description: 'Qwen 2.5 1.5B, strong multilingual support',
     url: 'https://huggingface.co/Qwen/Qwen2.5-1.5B-Instruct-GGUF/resolve/main/qwen2.5-1.5b-instruct-q4_k_m.gguf',
     architecture: 'qwen2',
@@ -143,12 +145,11 @@ export const WLLAMA_MODELS = {
     supportsToolCalling: true,
   },
 
-  // === MEDIUM MODELS (1GB - 2GB) - Better quality ===
   'Qwen2.5-Coder-1.5B-Instruct-Q4_K_M': {
     name: 'Qwen 2.5 Coder 1.5B',
     contextLength: 32768,
-    sizeBytes: 1.0 * 1024 * 1024 * 1024, // ~1.0GB
-    size: '1.0GB',
+    sizeBytes: 1_117_320_768,
+    size: '1.12GB',
     description: 'Code-specialized Qwen 2.5, great for programming tasks',
     url: 'https://huggingface.co/Qwen/Qwen2.5-Coder-1.5B-Instruct-GGUF/resolve/main/qwen2.5-coder-1.5b-instruct-q4_k_m.gguf',
     architecture: 'qwen2',
@@ -159,7 +160,7 @@ export const WLLAMA_MODELS = {
   'SmolLM2-1.7B-Instruct-Q4_K_M': {
     name: 'SmolLM2 1.7B',
     contextLength: 8192,
-    sizeBytes: 1.06 * 1024 * 1024 * 1024, // ~1.06GB
+    sizeBytes: 1_055_609_824,
     size: '1.06GB',
     description: 'Largest SmolLM2, excellent efficiency per parameter',
     url: 'https://huggingface.co/bartowski/SmolLM2-1.7B-Instruct-GGUF/resolve/main/SmolLM2-1.7B-Instruct-Q4_K_M.gguf',
@@ -167,22 +168,11 @@ export const WLLAMA_MODELS = {
     quantization: 'Q4_K_M',
     parameterCount: 1_700_000_000,
   },
-  'Phi-3.5-mini-instruct-Q4_K_M': {
-    name: 'Phi 3.5 Mini',
-    contextLength: 4096,
-    sizeBytes: 1.24 * 1024 * 1024 * 1024, // ~1.24GB
-    size: '1.24GB',
-    description: 'Microsoft Phi-3.5, excellent reasoning and coding',
-    url: 'https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF/resolve/main/Phi-3.5-mini-instruct-Q4_K_M.gguf',
-    architecture: 'phi3',
-    quantization: 'Q4_K_M',
-    parameterCount: 3_800_000_000,
-  },
   'Gemma-2-2B-IT-Q4_K_M': {
     name: 'Gemma 2 2B IT',
     contextLength: 8192,
-    sizeBytes: 1.3 * 1024 * 1024 * 1024, // ~1.3GB
-    size: '1.3GB',
+    sizeBytes: 1_708_582_752,
+    size: '1.71GB',
     description: 'Google Gemma 2, strong instruction following',
     url: 'https://huggingface.co/bartowski/gemma-2-2b-it-GGUF/resolve/main/gemma-2-2b-it-Q4_K_M.gguf',
     architecture: 'gemma',
@@ -192,8 +182,8 @@ export const WLLAMA_MODELS = {
   'Llama-3.2-3B-Instruct-Q4_K_M': {
     name: 'Llama 3.2 3B',
     contextLength: 131072,
-    sizeBytes: 1.93 * 1024 * 1024 * 1024, // ~1.93GB
-    size: '1.93GB',
+    sizeBytes: 2_019_377_696,
+    size: '2.02GB',
     description: 'Llama 3.2 3B, excellent quality with huge context',
     url: 'https://huggingface.co/bartowski/Llama-3.2-3B-Instruct-GGUF/resolve/main/Llama-3.2-3B-Instruct-Q4_K_M.gguf',
     architecture: 'llama',
@@ -204,8 +194,8 @@ export const WLLAMA_MODELS = {
   'Qwen2.5-3B-Instruct-Q4_K_M': {
     name: 'Qwen 2.5 3B',
     contextLength: 32768,
-    sizeBytes: 1.94 * 1024 * 1024 * 1024, // ~1.94GB
-    size: '1.94GB',
+    sizeBytes: 2_104_932_768,
+    size: '2.1GB',
     description: 'Qwen 2.5 3B, high quality multilingual generation',
     url: 'https://huggingface.co/Qwen/Qwen2.5-3B-Instruct-GGUF/resolve/main/qwen2.5-3b-instruct-q4_k_m.gguf',
     architecture: 'qwen2',
@@ -215,11 +205,22 @@ export const WLLAMA_MODELS = {
   },
 
   // === LARGE MODELS (2GB+) - Best quality ===
+  'Phi-3.5-mini-instruct-Q4_K_M': {
+    name: 'Phi 3.5 Mini',
+    contextLength: 4096,
+    sizeBytes: 2_393_232_672,
+    size: '2.39GB',
+    description: 'Microsoft Phi-3.5, excellent reasoning and coding',
+    url: 'https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF/resolve/main/Phi-3.5-mini-instruct-Q4_K_M.gguf',
+    architecture: 'phi3',
+    quantization: 'Q4_K_M',
+    parameterCount: 3_800_000_000,
+  },
   'Phi-4-mini-instruct-Q4_K_M': {
     name: 'Phi-4 Mini',
     contextLength: 4096,
-    sizeBytes: 2.3 * 1024 * 1024 * 1024, // ~2.3GB
-    size: '2.3GB',
+    sizeBytes: 2_491_874_688,
+    size: '2.49GB',
     description: 'Microsoft Phi-4, strong reasoning and coding',
     url: 'https://huggingface.co/bartowski/microsoft_Phi-4-mini-instruct-GGUF/resolve/main/microsoft_Phi-4-mini-instruct-Q4_K_M.gguf',
     architecture: 'phi4',
@@ -230,8 +231,8 @@ export const WLLAMA_MODELS = {
   'Qwen2.5-Coder-7B-Instruct-Q4_K_M': {
     name: 'Qwen 2.5 Coder 7B',
     contextLength: 32768,
-    sizeBytes: 4.5 * 1024 * 1024 * 1024, // ~4.5GB
-    size: '4.5GB',
+    sizeBytes: 4_683_074_336,
+    size: '4.68GB',
     description: 'Qwen 2.5 Coder 7B, best code generation quality',
     url: 'https://huggingface.co/bartowski/Qwen2.5-Coder-7B-Instruct-GGUF/resolve/main/Qwen2.5-Coder-7B-Instruct-Q4_K_M.gguf',
     architecture: 'qwen2',
@@ -242,7 +243,7 @@ export const WLLAMA_MODELS = {
   'Mistral-7B-Instruct-v0.3-Q4_K_M': {
     name: 'Mistral 7B v0.3',
     contextLength: 32768,
-    sizeBytes: 4.37 * 1024 * 1024 * 1024, // ~4.37GB
+    sizeBytes: 4_372_812_000,
     size: '4.37GB',
     description: 'Mistral 7B, strong general performance',
     url: 'https://huggingface.co/bartowski/Mistral-7B-Instruct-v0.3-GGUF/resolve/main/Mistral-7B-Instruct-v0.3-Q4_K_M.gguf',
@@ -253,7 +254,7 @@ export const WLLAMA_MODELS = {
   'Llama-3.1-8B-Instruct-Q4_K_M': {
     name: 'Llama 3.1 8B',
     contextLength: 131072,
-    sizeBytes: 4.92 * 1024 * 1024 * 1024, // ~4.92GB
+    sizeBytes: 4_920_739_232,
     size: '4.92GB',
     description: 'Llama 3.1 8B, best quality for capable devices',
     url: 'https://huggingface.co/bartowski/Meta-Llama-3.1-8B-Instruct-GGUF/resolve/main/Meta-Llama-3.1-8B-Instruct-Q4_K_M.gguf',
@@ -290,8 +291,8 @@ export const WLLAMA_MODELS = {
   'Qwen3-4B-Q4_K_M': {
     name: 'Qwen3 4B',
     contextLength: 40960,
-    sizeBytes: 2.7 * 1024 * 1024 * 1024,
-    size: '2.7GB',
+    sizeBytes: 2_497_281_312,
+    size: '2.5GB',
     description: 'Qwen3 4B, excellent multilingual reasoning and code generation',
     url: 'https://huggingface.co/unsloth/Qwen3-4B-GGUF/resolve/main/Qwen3-4B-Q4_K_M.gguf',
     architecture: 'qwen3',
@@ -304,8 +305,8 @@ export const WLLAMA_MODELS = {
   'DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M': {
     name: 'DeepSeek R1 1.5B',
     contextLength: 131072,
-    sizeBytes: 1.1 * 1024 * 1024 * 1024,
-    size: '1.1GB',
+    sizeBytes: 1_117_320_800,
+    size: '1.12GB',
     description: 'DeepSeek R1 distilled to Qwen 1.5B, reasoning/thinking model',
     url: 'https://huggingface.co/bartowski/DeepSeek-R1-Distill-Qwen-1.5B-GGUF/resolve/main/DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M.gguf',
     architecture: 'qwen2',
@@ -316,8 +317,8 @@ export const WLLAMA_MODELS = {
   'DeepSeek-R1-Distill-Qwen-7B-Q4_K_M': {
     name: 'DeepSeek R1 7B',
     contextLength: 131072,
-    sizeBytes: 4.7 * 1024 * 1024 * 1024,
-    size: '4.7GB',
+    sizeBytes: 4_683_073_504,
+    size: '4.68GB',
     description: 'DeepSeek R1 distilled to Qwen 7B, strong reasoning/thinking model',
     url: 'https://huggingface.co/bartowski/DeepSeek-R1-Distill-Qwen-7B-GGUF/resolve/main/DeepSeek-R1-Distill-Qwen-7B-Q4_K_M.gguf',
     architecture: 'qwen2',
@@ -344,7 +345,7 @@ export const WLLAMA_MODELS = {
   'Gemma-4-E4B-IT-Q4_K_M': {
     name: 'Gemma 4 E4B IT',
     contextLength: 131072,
-    sizeBytes: 5.41 * 1024 * 1024 * 1024,
+    sizeBytes: 5_405_170_144,
     size: '5.41GB',
     description: 'Google Gemma 4 E4B, ~4B effective params (PLE), top quality at its size class + vision',
     url: 'https://huggingface.co/bartowski/google_gemma-4-E4B-it-GGUF/resolve/main/google_gemma-4-E4B-it-Q4_K_M.gguf',
@@ -360,8 +361,8 @@ export const WLLAMA_MODELS = {
   'Holo2-4B-Q4_K_M': {
     name: 'Holo2 4B',
     contextLength: 262144, // 256K native (Qwen3-VL family)
-    sizeBytes: 2.8 * 1024 * 1024 * 1024, // ~2.8GB
-    size: '2.8GB',
+    sizeBytes: 2_716_070_336,
+    size: '2.72GB',
     description:
       'Hcompany Holo2 4B UI-grounding VLM, vision + text. Best for browser-agent / GUI navigation tasks.',
     url: 'https://huggingface.co/mradermacher/Holo2-4B-GGUF/resolve/main/Holo2-4B.Q4_K_M.gguf',
@@ -374,8 +375,8 @@ export const WLLAMA_MODELS = {
   'Holo2-8B-Q4_K_M': {
     name: 'Holo2 8B',
     contextLength: 262144,
-    sizeBytes: 5.1 * 1024 * 1024 * 1024,
-    size: '5.1GB',
+    sizeBytes: 5_027_785_664,
+    size: '5.03GB',
     description:
       'Hcompany Holo2 8B premium UI-grounding VLM, vision + text. Highest-quality grounding for capable devices.',
     url: 'https://huggingface.co/mradermacher/Holo2-8B-GGUF/resolve/main/Holo2-8B.Q4_K_M.gguf',
@@ -390,8 +391,8 @@ export const WLLAMA_MODELS = {
   'nomic-embed-text-v1.5-Q4_K_M': {
     name: 'Nomic Embed Text v1.5',
     contextLength: 8192,
-    sizeBytes: 78 * 1024 * 1024,
-    size: '78MB',
+    sizeBytes: 84_106_624,
+    size: '84MB',
     description: 'Nomic Embed Text v1.5, high-quality text embeddings for semantic search',
     url: 'https://huggingface.co/nomic-ai/nomic-embed-text-v1.5-GGUF/resolve/main/nomic-embed-text-v1.5.Q4_K_M.gguf',
     architecture: 'nomic-bert',
@@ -431,8 +432,8 @@ export const WLLAMA_MODELS = {
   'jina-reranker-v2-base-multilingual-Q4_K_M': {
     name: 'Jina Reranker v2',
     contextLength: 1024,
-    sizeBytes: 163 * 1024 * 1024,
-    size: '163MB',
+    sizeBytes: 222_380_704,
+    size: '222MB',
     description: 'Jina Reranker v2 multilingual, high-quality cross-encoder reranking for search',
     url: 'https://huggingface.co/gpustack/jina-reranker-v2-base-multilingual-GGUF/resolve/main/jina-reranker-v2-base-multilingual-Q4_K_M.gguf',
     architecture: 'xlm-roberta',
@@ -443,8 +444,8 @@ export const WLLAMA_MODELS = {
   'bge-reranker-v2-m3-Q4_K_M': {
     name: 'BGE Reranker v2 M3',
     contextLength: 8192,
-    sizeBytes: 218 * 1024 * 1024,
-    size: '218MB',
+    sizeBytes: 438_376_864,
+    size: '438MB',
     description: 'BAAI BGE Reranker v2 M3, multilingual cross-encoder reranking with long context',
     url: 'https://huggingface.co/gpustack/bge-reranker-v2-m3-GGUF/resolve/main/bge-reranker-v2-m3-Q4_K_M.gguf',
     architecture: 'xlm-roberta',

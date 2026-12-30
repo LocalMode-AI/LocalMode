@@ -26,7 +26,7 @@ import { cn } from '@/lib/utils';
 /** DistilBERT SST-2 binary sentiment classifier. */
 const SENTIMENT_MODEL_ID = 'Xenova/distilbert-base-uncased-finetuned-sst-2-english';
 const SENTIMENT_MODEL_NAME = 'DistilBERT Sentiment';
-const SENTIMENT_MODEL_SIZE = '67 MB';
+const SENTIMENT_MODEL_SIZE = '268 MB';
 
 /** Sample reviews loaded from the empty state (one per line). */
 const SAMPLE_REVIEWS = [
@@ -202,6 +202,11 @@ function AnalyzeSurface({
     setElapsedMs(Date.now() - startRef.current);
   };
 
+  const dismissError = () => {
+    batch.reset();
+    load.clearError();
+  };
+
   const loadSample = () => {
     setInput(SAMPLE_REVIEWS.join('\n'));
     setFileName(null);
@@ -337,7 +342,7 @@ function AnalyzeSurface({
 
       {appErr && (
         <span>
-          <ErrorAlert message={appErr.message} onRetry={() => void run()} onDismiss={batch.reset} />
+          <ErrorAlert message={appErr.message} onRetry={() => void run()} onDismiss={dismissError} />
         </span>
       )}
 

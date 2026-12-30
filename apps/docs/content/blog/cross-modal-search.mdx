@@ -71,9 +71,9 @@ LocalMode ships three multimodal embedding models through the Transformers provi
 
 | Model | Dimensions | Size (quantized) | Speed | Best For |
 |-------|-----------|-------------------|-------|----------|
-| `Xenova/clip-vit-base-patch32` | 512 | ~340 MB | Fastest | General-purpose cross-modal search |
-| `Xenova/clip-vit-base-patch16` | 512 | ~340 MB | Medium | Higher accuracy, same vector size |
-| `Xenova/siglip-base-patch16-224` | 768 | ~400 MB | Medium | Best quality, larger vectors |
+| `Xenova/clip-vit-base-patch32` | 512 | ~608 MB | Fastest | General-purpose cross-modal search |
+| `Xenova/clip-vit-base-patch16` | 512 | ~601 MB | Medium | Higher accuracy, same vector size |
+| `Xenova/siglip-base-patch16-224` | 768 | ~816 MB | Medium | Best quality, larger vectors |
 
 **CLIP ViT-Base/Patch32** is the default choice. It uses a Vision Transformer that splits images into 32x32 pixel patches, producing 512-dimensional vectors. The model expects 224x224 pixel input images (resized automatically by the processor). At around 350 MB quantized, it downloads once and is cached in the browser for subsequent visits.
 

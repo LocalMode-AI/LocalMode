@@ -1,5 +1,12 @@
 # @localmode/wllama
 
+## 4.0.3
+
+### Patch Changes
+
+- fix: `parseGGUFMetadata()` computes the file size exactly from the tensor table; it used the wrong table for the tensor types. The names of the quantization types IQ1 to IQ4, Q5 and BF16 are right.
+- docs: model sizes are those of the files. Reading the metadata takes requests of 2 MB, not about 4 KB.
+
 ## 4.0.2
 
 ### Patch Changes

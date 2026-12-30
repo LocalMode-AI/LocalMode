@@ -106,7 +106,7 @@ WebLLM compiles models through the MLC (Machine Learning Compilation) pipeline i
 
 **How it works**: Models are pre-compiled into MLC format with 4-bit quantization (q4f16). At runtime, WebLLM loads the compiled model, creates WebGPU compute pipelines, and runs inference entirely on the GPU. The JavaScript API is OpenAI-compatible under the hood, which LocalMode wraps into the standard `LanguageModel` interface.
 
-**Curated catalog**: 32 models ranging from SmolLM2 135M (78MB) to Qwen 3.5 9B (5.06GB). Includes 1 vision model (Phi 3.5 Vision). Model families include Qwen 2.5/3/3.5, Llama 3.1/3.2, Phi 3/3.5, Gemma 2, DeepSeek R1, Mistral, Ministral, and SmolLM2.
+**Curated catalog**: 32 models ranging from SmolLM2 360M (210MB) to Qwen 3.5 9B (5.06GB). Includes 1 vision model (Phi 3.5 Vision). Model families include Qwen 2.5/3/3.5, Llama 3.1/3.2, Phi 3/3.5, Gemma 2, DeepSeek R1, Mistral, Ministral, and SmolLM2.
 
 **Best for**: Applications where inference speed matters most -- interactive chat, real-time code completion, streaming agents. If your users have Chrome 113+, Edge 113+, or Safari 26+ with a discrete or integrated GPU, WebLLM delivers the best experience.
 
@@ -122,7 +122,7 @@ Transformers.js v4 runs ONNX-format models using ONNX Runtime Web. It prefers We
 
 **How it works**: Models are loaded from HuggingFace Hub in ONNX format with q4 quantization. For standard text models (SmolLM2, Phi, Qwen3, Granite), TJS v4 uses its `text-generation` pipeline. For multimodal models (Qwen3.5, Gemma 4), it uses dedicated model classes with a split architecture (embed_tokens, vision_encoder, decoder). The loading strategy is auto-detected from the model ID.
 
-**Curated catalog**: 16 recommended ONNX models from 120MB (Granite 4.0 350M) to 3GB (Gemma 4 E4B). Includes 5 vision-capable models (Qwen3.5-0.8B, Qwen3.5-2B, Qwen3.5-4B, Gemma 4 E2B, Gemma 4 E4B). But any ONNX model on HuggingFace Hub can be loaded -- you are not restricted to the curated list.
+**Curated catalog**: 16 recommended ONNX models from 580MB (Granite 4.0 350M) to 7.16GB (Gemma 4 E4B). Includes 5 vision-capable models (Qwen3.5-0.8B, Qwen3.5-2B, Qwen3.5-4B, Gemma 4 E2B, Gemma 4 E4B). But any ONNX model on HuggingFace Hub can be loaded -- you are not restricted to the curated list.
 
 **Best for**: Applications that need vision input (image + text), broad model selection, or the ability to load custom ONNX models. Also the right choice when you want WebGPU speed where available but need guaranteed WASM fallback on older hardware.
 
@@ -138,7 +138,7 @@ wllama is llama.cpp compiled to WebAssembly. It runs any standard GGUF model fil
 
 **How it works**: The wllama library loads GGUF files directly from HuggingFace URLs, initializes a llama.cpp WASM instance, and runs inference token by token. Multi-threaded execution is available when the page has Cross-Origin Isolation headers (`Cross-Origin-Opener-Policy: same-origin` and `Cross-Origin-Embedder-Policy: require-corp`), which enables `SharedArrayBuffer`. Without CORS headers, wllama falls back to single-threaded mode -- functional but 2-4x slower.
 
-**Curated catalog**: 30 curated models (25 language + 3 embedding + 2 reranker) from SmolLM2 135M (70MB) to Gemma 4 E4B (5.41GB), spanning Q4_K_M text models, four vision-language models (Holo2 4B/8B for UI grounding, Gemma 4 E2B/E4B for vision + tool calling), and three GGUF embedding models. wllama adds embeddings via `wllama.embedding()`, optional WebGPU acceleration, OAI-compatible tool calling, vision input via `mmprojUrl`, and native Jinja chat templates. But the real story is the open ecosystem: wllama accepts any GGUF URL, which means access to the 160,000+ GGUF models on HuggingFace Hub. Any model that bartowski, TheBloke, or the original authors have quantized to GGUF is one URL away.
+**Curated catalog**: 30 curated models (25 language + 3 embedding + 2 reranker) from SmolLM2 135M (106MB) to Gemma 4 E4B (5.41GB), spanning Q4_K_M text models, four vision-language models (Holo2 4B/8B for UI grounding, Gemma 4 E2B/E4B for vision + tool calling), and three GGUF embedding models. wllama adds embeddings via `wllama.embedding()`, optional WebGPU acceleration, OAI-compatible tool calling, vision input via `mmprojUrl`, and native Jinja chat templates. But the real story is the open ecosystem: wllama accepts any GGUF URL, which means access to the 160,000+ GGUF models on HuggingFace Hub. Any model that bartowski, TheBloke, or the original authors have quantized to GGUF is one URL away.
 
 **Best for**: Maximum compatibility, maximum model selection, and environments where WebGPU is unavailable (Firefox stable, older Safari, corporate locked-down browsers). Also the right choice when you need a specific fine-tuned or quantized model that only exists in GGUF format.
 
@@ -190,7 +190,7 @@ The other four providers all answer the same question -- *which model do I downl
 | **Curated models** | 32 | 16 | 30 (25 language + 3 embedding + 2 reranker) + 160K+ GGUF | 3 (Gemma 4 E2B/E4B, Qwen3 0.6B) | 1 (`chrome-ai:gemini-nano`) |
 | **Vision models** | 1 (Phi 3.5 Vision) | 5 (Qwen3.5 family, Gemma 4 E2B/E4B) | 4 (Holo2 4B/8B, Gemma 4 E2B/E4B) | None (JS API is text-only) | None (`ImagePart` rejected) |
 | **Custom models** | No (MLC-compiled only) | Yes (any ONNX on HF Hub) | Yes (any GGUF on HF Hub) | Yes (any `.litertlm` URL) | No (Chrome picks the model) |
-| **Size range** | 78MB -- 5.06GB | 120MB -- 3GB | 70MB -- 5.41GB | 614MB -- 3.0GB | No app-side download |
+| **Size range** | 210MB -- 5.06GB | 580MB -- 7.16GB | 106MB -- 5.41GB | 614MB -- 3.0GB | No app-side download |
 | **Inference speed** | 60-100 tok/s | 40-60 tok/s (WebGPU) | 5-15 tok/s (CPU), faster with WebGPU | Not yet benchmarked | Not yet benchmarked |
 | **Min browser** | Chrome/Edge 113+, Safari 26+ | Chrome 80+, any modern browser | Any browser with WASM | Chrome/Edge 113+ with WebGPU (Gemma 4 is WebGPU-only) | Chrome 148+ desktop only |
 | **WebGPU required** | Yes | No (preferred, not required) | No (optional via `useWebGPU`) | Yes for Gemma 4; no for Qwen3 0.6B | No (Chrome's concern) |

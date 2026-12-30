@@ -2,7 +2,7 @@
  * @file page.tsx
  * @description Canonical `/blocks/device/gguf-explorer` — the GGUF Explorer block
  * wrapped in single-block BlockShell chrome. HF requests fire only on user
- * interaction; inspection is a ~4KB Range read — no model download.
+ * interaction; inspection is a Range read of the file header — no model download.
  */
 import type { Metadata } from 'next';
 import { ogImageUrl } from '@/lib/og';

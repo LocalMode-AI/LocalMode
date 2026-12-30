@@ -6,9 +6,9 @@ date: "2026-05-02"
 dateModified: "2026-05-27"
 faq:
   - question: "What is the best model for speech-to-text in the browser?"
-    answer: "onnx-community/moonshine-base-ONNX (237MB) is recommended for the best quality-to-size balance. It is designed specifically for edge deployment. For a smaller download, moonshine-tiny-ONNX (50MB) offers good quality at faster speeds."
+    answer: "onnx-community/moonshine-base-ONNX (251MB) is recommended for the best quality-to-size balance. It is designed specifically for edge deployment. For a smaller download, moonshine-tiny-ONNX (113MB) offers good quality at faster speeds."
   - question: "Does browser-based speech-to-text work offline?"
-    answer: "Yes. After the initial model download (50-237MB depending on model), speech-to-text works completely offline. No server, no API key, and audio data never leaves the device."
+    answer: "Yes. After the initial model download (113-251MB depending on model), speech-to-text works completely offline. No server, no API key, and audio data never leaves the device."
   - question: "How does browser speech-to-text cost compare to cloud services?"
     answer: "OpenAI Whisper API costs $0.006 per minute, Google Speech-to-Text costs $0.006-0.009 per 15 seconds, and AWS Transcribe costs $0.024 per minute. LocalMode costs $0 after the model download. For voice note apps processing 30+ minutes daily, this saves hundreds of dollars annually."
   - question: "What audio format does browser speech-to-text require?"
@@ -77,10 +77,10 @@ The following models support speech-to-text through LocalMode. Choose based on y
 
 | Model | Provider | Size | Speed | Quality |
 | --- | --- | --- | --- | --- |
-| onnx-community/moonshine-tiny-ONNX | Transformers.js | 50MB | Fast | Good |
-| onnx-community/moonshine-base-ONNX | Transformers.js | 237MB | Medium | High |
-| Xenova/whisper-tiny | Transformers.js | 70MB | Fast | Basic |
-| Xenova/whisper-small | Transformers.js | 240MB | Medium | Good |
+| onnx-community/moonshine-tiny-ONNX | Transformers.js | 113MB | Fast | Good |
+| onnx-community/moonshine-base-ONNX | Transformers.js | 251MB | Medium | High |
+| Xenova/whisper-tiny | Transformers.js | 154MB | Fast | Basic |
+| Xenova/whisper-small | Transformers.js | 971MB | Medium | Good |
 
 **Choosing a model:** For most applications, start with the recommended model (`onnx-community/moonshine-base-ONNX`). If download size is the primary constraint (e.g., mobile PWA, browser extension), pick the smallest model that meets your quality bar. If quality is the priority (e.g., enterprise search, content analysis), use the largest model your target devices can handle.
 
@@ -93,9 +93,9 @@ Running speech-to-text locally eliminates per-request API costs and keeps all da
 | OpenAI Whisper API | $0.006 per minute |
 | Google Speech-to-Text | $0.006-0.009 per 15 seconds |
 | AWS Transcribe | $0.024 per minute |
-| LocalMode speech-to-text | $0 after model download (50-237MB) |
+| LocalMode speech-to-text | $0 after model download (113-251MB) |
 
-OpenAI Whisper API costs $0.006 per minute. Google Speech-to-Text costs $0.006-0.009 per 15 seconds. AWS Transcribe costs $0.024 per minute. LocalMode speech-to-text costs $0 after model download (50-237MB). For voice note apps processing 30+ minutes daily, local inference saves hundreds of dollars annually.
+OpenAI Whisper API costs $0.006 per minute. Google Speech-to-Text costs $0.006-0.009 per 15 seconds. AWS Transcribe costs $0.024 per minute. LocalMode speech-to-text costs $0 after model download (113-251MB). For voice note apps processing 30+ minutes daily, local inference saves hundreds of dollars annually.
 
 The break-even point for most applications is low: if you process more than a few hundred requests per day, local inference costs less than any cloud API within the first week. For privacy-sensitive applications (medical records, legal documents, financial data), the cost comparison is secondary - the ability to process data without it ever leaving the device is the primary value.
 

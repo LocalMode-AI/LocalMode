@@ -6,7 +6,7 @@ date: "2026-05-15"
 dateModified: "2026-05-27"
 faq:
   - question: "What is the best model for image captioning in the browser?"
-    answer: "The recommended model is onnx-community/Florence-2-base-ft (~460MB), which uses a vision-language architecture for high-quality captions. Xenova/vit-gpt2-image-captioning (~250MB) is a smaller alternative with good quality."
+    answer: "The recommended model is onnx-community/Florence-2-base-ft (~1.09GB), which uses a vision-language architecture for high-quality captions. Xenova/vit-gpt2-image-captioning (~961MB) is a smaller alternative with good quality."
   - question: "Does browser-based image captioning work offline?"
     answer: "Yes. After the initial model download (~460MB for Florence-2 or ~250MB for ViT-GPT2), image captioning works completely offline. No server, no API key, and images never leave the device."
   - question: "What are practical uses for browser image captioning?"
@@ -72,8 +72,8 @@ The following models support image captioning through LocalMode. Choose based on
 
 | Model | Provider | Size | Speed | Quality |
 | --- | --- | --- | --- | --- |
-| onnx-community/Florence-2-base-ft | Transformers.js | ~460MB | Medium | High |
-| Xenova/vit-gpt2-image-captioning | Transformers.js | ~250MB | Medium | Good |
+| onnx-community/Florence-2-base-ft | Transformers.js | ~1.09GB | Medium | High |
+| Xenova/vit-gpt2-image-captioning | Transformers.js | ~961MB | Medium | Good |
 
 **Choosing a model:** For most applications, start with the recommended model (`onnx-community/Florence-2-base-ft`). If download size is the primary constraint (e.g., mobile PWA, browser extension), pick the smallest model that meets your quality bar. If quality is the priority (e.g., enterprise search, content analysis), use the largest model your target devices can handle.
 

@@ -8,7 +8,7 @@ faq:
   - question: "Why are small 30MB models better for browser AI than large LLMs?"
     answer: "The relationship between model size and quality is logarithmic, not linear. Going from 5MB to 50MB buys enormous quality gains, but going from 500MB to 5GB yields diminishing returns. A 33MB embedding model matches OpenAI at 99.8% quality, and a 23MB reranker replaces a $73,000/year Cohere bill."
   - question: "What are the best small models for browser AI under 100MB?"
-    answer: "The sweet spot includes bge-small-en-v1.5 (33MB, embeddings, 99.8% of OpenAI), ms-marco-MiniLM-L-6-v2 (23MB, reranking, 87-93% of Cohere), mobilebert-mnli (~21MB, zero-shot classification, 92-95% of GPT-5), distilbert-sst2 (~67MB, sentiment, 95%+ of cloud), and moonshine-tiny (~27-50MB, speech-to-text)."
+    answer: "With quantized files (quantized: true), the sweet spot includes bge-small-en-v1.5 (33MB, embeddings, 99.8% of OpenAI), ms-marco-MiniLM-L-6-v2 (23MB, reranking, 87-93% of Cohere), mobilebert-mnli (~21MB, zero-shot classification, 92-95% of GPT-5), distilbert-sst2 (~67MB, sentiment, 95%+ of cloud), and moonshine-tiny (~27-50MB, speech-to-text)."
   - question: "How fast do small browser AI models load?"
     answer: "Models in the 4-100MB range load in under 10 seconds on a mobile connection. The 23MB embedding model loads in about 2 seconds on a typical broadband connection, and the 33MB BGE-small loads in roughly 3 seconds. These sizes are practical even for phones with 4GB of RAM."
   - question: "When should I use a large LLM instead of small specialized models?"
@@ -58,14 +58,14 @@ Every model in this table runs in the browser via `@localmode/transformers`. Eve
 | mobilebert-mnli | ~21MB | Zero-shot | MNLI | Competitive | **92-95%** of GPT-5 | ~2s |
 | bert-base-NER | ~110MB | NER | CoNLL-2003 F1 | 92.6% | **93-96%** of GPT-5 | ~10s |
 | distilbert-squad | ~65MB | QA | SQuAD v1.1 F1 | 87.1 | **90-93%** of GPT-5 | ~6s |
-| moonshine-tiny | ~50MB | Speech-to-Text | LibriSpeech WER | ~4.5% | **~80%** of Whisper API | ~5s |
-| kokoro-82M | ~86MB | Text-to-Speech | TTS Arena | #1 single-speaker | **88-92%** of OpenAI | ~8s |
+| moonshine-tiny | ~28MB | Speech-to-Text | LibriSpeech WER | ~4.5% | **~80%** of Whisper API | ~5s |
+| kokoro-82M | ~93MB | Text-to-Speech | TTS Arena | #1 single-speaker | **88-92%** of OpenAI | ~8s |
 | D-FINE nano | ~4.5MB | Object Detection | COCO AP | 42.8% | **~65%** of Cloud Vision | &lt;1s |
 
 That is 10 models totaling approximately 480MB that cover embeddings, classification, reranking, zero-shot classification, named entity recognition, extractive QA, speech-to-text, text-to-speech, and object detection. You could cache all 10 of them in less space than a single LLM download.
 
 <Callout type="info" title="Size vs. download">
-  Sizes listed are approximate quantized/ONNX download sizes. Runtime memory usage is typically 2-3x the download size due to activation buffers, tokenizers, and intermediate tensors. A 33MB model uses roughly 90MB of RAM at inference time.
+  Sizes listed are approximate download sizes of the quantized ONNX files, which you get with `quantized: true`. Without it the full-precision files load, and they are roughly four times larger. Runtime memory usage is typically 2-3x the download size due to activation buffers, tokenizers, and intermediate tensors. A 33MB model uses roughly 90MB of RAM at inference time.
 </Callout>
 
 ---
@@ -94,16 +94,16 @@ For task-specific models like classifiers, embedding models, and NER taggers, IN
 
 For LLMs, 4-bit quantization (Q4_K_M, q4f16) is the standard. Qwen3.5-4B quantized to 4-bit fits in ~2.5GB and retains its 88.8% MMLU-Redux score. The quality retention at 4-bit is lower than INT8 for smaller models, but for models with billions of parameters the redundancy is higher and the quantization absorbs more gracefully.
 
-The Transformers.js models in LocalMode ship with INT8 quantization by default. You get the quality retention automatically -- no configuration needed:
+The Transformers.js provider loads full-precision (FP32) weights by default. Pass `quantized: true` to load the INT8 file instead -- all Transformers.js sizes in this post are for that file, except Kokoro, which picks its 8-bit file by itself on WASM. The default FP32 file is roughly four times larger:
 
 ```typescript
 import { embed } from '@localmode/core';
 import { transformers } from '@localmode/transformers';
 
-// This loads the INT8 quantized version (~33MB) by default
+// quantized: true loads the INT8 version (~33MB instead of ~134MB)
 // Quality: 99.8% of OpenAI, size: 4x smaller than FP32
 const { embedding } = await embed({
-  model: transformers.embedding('Xenova/bge-small-en-v1.5'),
+  model: transformers.embedding('Xenova/bge-small-en-v1.5', { quantized: true }),
   value: 'semantic search query',
 });
 ```
@@ -139,7 +139,7 @@ Half of mobile web users abandon pages that take longer than 3 seconds to load. 
 | 4.5MB (D-FINE nano) | 36s | 3.6s | 0.7s | 0.4s |
 | 23MB (reranker) | 3 min | 18s | 3.7s | 1.8s |
 | 33MB (bge-small) | 4.4 min | 26s | 5.3s | 2.6s |
-| 86MB (Kokoro TTS) | 11 min | 69s | 14s | 6.9s |
+| 93MB (Kokoro TTS) | 11 min | 69s | 14s | 6.9s |
 | 500MB (LLM small) | 67 min | 6.7 min | 80s | 40s |
 | 2.5GB (LLM medium) | 5.6 hrs | 33 min | 6.7 min | 3.3 min |
 
@@ -186,7 +186,7 @@ Here is what it looks like to add embeddings, classification, and speech-to-text
 import { embed, createVectorDB } from '@localmode/core';
 import { transformers } from '@localmode/transformers';
 
-const model = transformers.embedding('Xenova/bge-small-en-v1.5'); // 33MB
+const model = transformers.embedding('Xenova/bge-small-en-v1.5', { quantized: true }); // 33MB
 const db = await createVectorDB({ name: 'docs', dimensions: 384 });
 
 // Index documents (one-time)
@@ -207,7 +207,8 @@ import { classify } from '@localmode/core';
 import { transformers } from '@localmode/transformers';
 
 const model = transformers.classifier(
-  'Xenova/distilbert-base-uncased-finetuned-sst-2-english' // ~67MB
+  'Xenova/distilbert-base-uncased-finetuned-sst-2-english',
+  { quantized: true } // ~67MB
 );
 
 // Classify in ~15-50ms per input
@@ -218,14 +219,15 @@ const { label, score } = await classify({
 // { label: 'POSITIVE', score: 0.9998 }
 ```
 
-### Voice transcription with a 50MB model
+### Voice transcription with a 28MB model
 
 ```typescript
 import { transcribe } from '@localmode/core';
 import { transformers } from '@localmode/transformers';
 
 const model = transformers.speechToText(
-  'onnx-community/moonshine-tiny-ONNX' // ~50MB
+  'onnx-community/moonshine-tiny-ONNX',
+  { quantized: true } // ~28MB
 );
 
 // Transcribe audio from a microphone blob
@@ -236,7 +238,7 @@ const { text } = await transcribe({
 // "remind me to buy groceries at five pm"
 ```
 
-All three models cache in the browser after the first download. On subsequent visits, they load from local cache in milliseconds. Total combined download: approximately 150MB. Total API cost: $0. Total data sent to external servers: zero bytes.
+All three models cache in the browser after the first download. On subsequent visits, they load from local cache in milliseconds. Total combined download: approximately 130MB. Total API cost: $0. Total data sent to external servers: zero bytes.
 
 ---
 
@@ -248,7 +250,7 @@ Tiny models are not universal replacements. There are tasks where model size dir
 
 **Complex reasoning.** Multi-step logic, mathematical proof, code generation with architectural understanding -- these tasks scale with model size. Qwen3.5-4B (~2.5GB) approaches GPT-5 on MMLU-Redux knowledge benchmarks, but it is not a 30MB model. Some tasks genuinely need that capacity.
 
-**Vision-language understanding.** "What is happening in this scene and why?" requires world knowledge encoded in parameters. Florence-2 (~223MB) handles structured tasks (OCR, captioning, detection) but cannot reason about visual content the way frontier models do.
+**Vision-language understanding.** "What is happening in this scene and why?" requires world knowledge encoded in parameters. Florence-2 (~1.09GB) handles structured tasks (OCR, captioning, detection) but cannot reason about visual content the way frontier models do.
 
 **Multilingual breadth.** Each Opus-MT translation model covers one language pair at ~100MB. Covering 20 language pairs means 2GB of models. Google Translate covers 243 languages in one API call.
 

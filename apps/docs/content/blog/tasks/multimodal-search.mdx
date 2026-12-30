@@ -6,7 +6,7 @@ date: "2026-04-18"
 dateModified: "2026-05-25"
 faq:
   - question: "What is the best model for multimodal search in the browser?"
-    answer: "Xenova/clip-vit-base-patch32 (~340MB, 512 dimensions) is recommended for most applications. For higher quality, Xenova/siglip-base-patch16-224 (~400MB, 768 dimensions) offers improved accuracy at a slightly larger download."
+    answer: "Xenova/clip-vit-base-patch32 (~608MB, 512 dimensions) is recommended for most applications. For higher quality, Xenova/siglip-base-patch16-224 (~816MB, 768 dimensions) offers improved accuracy at a slightly larger download."
   - question: "How do CLIP and SigLIP multimodal embeddings work?"
     answer: "They map both text and images into the same vector space so matching pairs are close together. You can search an image collection using natural language queries like 'sunset over mountains' or find images visually similar to a reference image."
   - question: "Does browser-based multimodal search work offline?"
@@ -76,9 +76,9 @@ The following models support multimodal embeddings (clip/siglip) through LocalMo
 
 | Model | Provider | Dimensions | Size | Speed | Quality |
 | --- | --- | --- | --- | --- | --- |
-| Xenova/clip-vit-base-patch32 | Transformers.js | 512 | ~340MB | Fast | Good |
-| Xenova/clip-vit-base-patch16 | Transformers.js | 512 | ~340MB | Medium | Good |
-| Xenova/siglip-base-patch16-224 | Transformers.js | 768 | ~400MB | Medium | High |
+| Xenova/clip-vit-base-patch32 | Transformers.js | 512 | ~608MB | Fast | Good |
+| Xenova/clip-vit-base-patch16 | Transformers.js | 512 | ~601MB | Medium | Good |
+| Xenova/siglip-base-patch16-224 | Transformers.js | 768 | ~816MB | Medium | High |
 
 **Choosing a model:** For most applications, start with the recommended model (`Xenova/clip-vit-base-patch32`). If download size is the primary constraint (e.g., mobile PWA, browser extension), pick the smallest model that meets your quality bar. If quality is the priority (e.g., enterprise search, content analysis), use the largest model your target devices can handle. Note that SigLIP produces 768-dimensional embeddings - set your VectorDB `dimensions` accordingly.
 

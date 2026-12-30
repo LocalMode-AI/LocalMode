@@ -26,6 +26,7 @@ import type {
 import type { DoEmbedOptions, DoEmbedResult } from '@localmode/core';
 import type { ModelSettings, TransformersDevice, ModelLoadProgress } from '../types.js';
 import { installResilientModelCache } from '../resilient-cache.js';
+import { retryableLoad } from '../retryable-load.js';
 
 /**
  * CLIP multimodal embedding model using Transformers.js.
@@ -94,7 +95,7 @@ export class TransformersCLIPEmbeddingModel implements MultimodalEmbeddingModel 
       return this.textLoadPromise;
     }
 
-    this.textLoadPromise = (async () => {
+    this.textLoadPromise = retryableLoad(async () => {
       const {
         AutoTokenizer,
         CLIPTextModelWithProjection,
@@ -122,7 +123,9 @@ export class TransformersCLIPEmbeddingModel implements MultimodalEmbeddingModel 
 
       this.textTokenizer = tokenizer;
       this.textModel = model;
-    })();
+    }, () => {
+      this.textLoadPromise = null;
+    });
 
     return this.textLoadPromise;
   }
@@ -143,7 +146,7 @@ export class TransformersCLIPEmbeddingModel implements MultimodalEmbeddingModel 
       return this.visionLoadPromise;
     }
 
-    this.visionLoadPromise = (async () => {
+    this.visionLoadPromise = retryableLoad(async () => {
       const {
         AutoProcessor,
         CLIPVisionModelWithProjection,
@@ -171,7 +174,9 @@ export class TransformersCLIPEmbeddingModel implements MultimodalEmbeddingModel 
 
       this.imageProcessor = processor;
       this.visionModel = model;
-    })();
+    }, () => {
+      this.visionLoadPromise = null;
+    });
 
     return this.visionLoadPromise;
   }

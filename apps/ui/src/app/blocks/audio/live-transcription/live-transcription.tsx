@@ -58,9 +58,9 @@ interface SttModelEntry {
 
 /** The block's STT choices (VERBATIM from the audio-studio catalog). */
 const STT_MODELS: readonly SttModelEntry[] = [
-  { id: 'Xenova/whisper-tiny.en', name: 'Whisper Tiny EN', size: '~40MB', timestamps: true },
-  { id: 'onnx-community/moonshine-tiny-ONNX', name: 'Moonshine Tiny', size: '~50MB', timestamps: false },
-  { id: 'onnx-community/moonshine-base-ONNX', name: 'Moonshine Base', size: '~237MB', timestamps: false },
+  { id: 'Xenova/whisper-tiny.en', name: 'Whisper Tiny EN', size: '~154 MB', timestamps: true },
+  { id: 'onnx-community/moonshine-tiny-ONNX', name: 'Moonshine Tiny', size: '~113 MB', timestamps: false },
+  { id: 'onnx-community/moonshine-base-ONNX', name: 'Moonshine Base', size: '~251 MB', timestamps: false },
 ];
 
 /** Default STT model. */
@@ -71,15 +71,15 @@ const DEFAULT_STT_MODEL_ID = STT_MODELS[0].id;
  * planner (same id the chat block ships as its transformers default).
  */
 const PLANNER_MODEL_ID = 'onnx-community/granite-4.0-350m-ONNX-web';
-const PLANNER_MODEL_SIZE = '~120MB';
+const PLANNER_MODEL_SIZE = '~580 MB';
 
 /** Proven Kokoro TTS model (turn-taking spoken replies). */
 const TTS_MODEL_ID = 'onnx-community/Kokoro-82M-v1.0-ONNX';
-const TTS_MODEL_SIZE = '~86MB';
+const TTS_MODEL_SIZE = '~93 MB';
 
 /** Silero VAD ONNX model (opt-in; the energy VAD needs no download). */
 const SILERO_VAD_MODEL_ID = 'onnx-community/silero-vad';
-const SILERO_VAD_MODEL_SIZE = '~2MB';
+const SILERO_VAD_MODEL_SIZE = '~0.6 MB';
 
 /**
  * The Silero VAD provider type as constructed by `transformers.vad()`. Pure
@@ -359,32 +359,54 @@ function LiveSurface({
   const liveActive = live.state === 'listening' || live.state === 'transcribing';
   const turnActive = turn.state !== 'idle' && turn.state !== 'error';
 
+  // Raised by every start, stop, mode switch and unmount: a start that began
+  // under an older number must not switch the microphone on.
+  const sessionRef = useRef(0);
+  const [starting, setStarting] = useState(false);
+  useEffect(() => {
+    return () => {
+      sessionRef.current += 1;
+    };
+  }, []);
+
   const startLive = async () => {
+    const session = ++sessionRef.current;
+    setStarting(true);
     setActionError(null);
     setDismissedError(null);
     try {
       await stt.load();
       if (vadChoice === 'silero') await sileroLoad.load();
+      if (session !== sessionRef.current) return;
       await live.start();
     } catch (err) {
+      if (session !== sessionRef.current) return;
       setActionError(err instanceof Error ? err.message : String(err));
+      await live.dispose();
+    } finally {
+      if (session === sessionRef.current) setStarting(false);
     }
   };
 
   /** Stop AND dispose — `dispose()` is what releases the microphone. */
   const stopLive = async () => {
+    sessionRef.current += 1;
+    setStarting(false);
     await live.stop();
     await live.dispose();
   };
 
   const startTurn = async () => {
+    const session = ++sessionRef.current;
+    setStarting(true);
     setActionError(null);
     setDismissedError(null);
+    let transcriber = turnTranscriber;
     try {
       await stt.load();
       if (vadChoice === 'silero') await sileroLoad.load();
       await Promise.all([plannerLoad.load(), ttsLoad.load()]);
-      let transcriber = turnTranscriber;
+      if (session !== sessionRef.current) return;
       if (!transcriber) {
         transcriber = await createLiveTranscriber({
           model: sttModel,
@@ -392,20 +414,33 @@ function LiveSurface({
           vad: vadChoice === 'silero' ? getSileroVad() : 'energy',
           maxUtteranceSec: MAX_UTTERANCE_SEC,
         });
+        if (session !== sessionRef.current) {
+          await transcriber.dispose();
+          return;
+        }
         // Force the render so useTurnTaker's optionsRef carries the
         // transcriber before start() constructs the orchestrator.
         flushSync(() => setTurnTranscriber(transcriber));
       }
       await turn.start();
     } catch (err) {
+      if (session !== sessionRef.current) return;
       setActionError(err instanceof Error ? err.message : String(err));
+      await turn.dispose();
+      await transcriber?.dispose();
+      setTurnTranscriber(null);
+    } finally {
+      if (session === sessionRef.current) setStarting(false);
     }
   };
 
   /** Turn stop disposes the orchestrator AND its transcriber (mic released). */
   const stopTurn = async () => {
+    sessionRef.current += 1;
+    setStarting(false);
     await turn.stop();
     await turn.dispose();
+    await turnTranscriber?.dispose();
     setTurnTranscriber(null);
   };
 
@@ -441,6 +476,7 @@ function LiveSurface({
   const rawErrorText =
     actionError ??
     (mode === 'transcribe' ? live.error?.message : turn.error?.message) ??
+    stt.error?.message ??
     plannerLoad.error?.message ??
     ttsLoad.error?.message ??
     sileroLoad.error?.message ??
@@ -543,7 +579,7 @@ function LiveSurface({
               <button
                 type="button"
                 onClick={() => void startLive()}
-                disabled={liveActive}
+                disabled={liveActive || starting}
                 className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
               >
                 Start live session
@@ -551,7 +587,7 @@ function LiveSurface({
               <button
                 type="button"
                 onClick={() => void stopLive()}
-                disabled={!liveActive}
+                disabled={!liveActive && !starting}
                 className="inline-flex h-8 items-center rounded-md border border-border px-3 text-sm focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
               >
                 Stop
@@ -562,7 +598,7 @@ function LiveSurface({
               <button
                 type="button"
                 onClick={() => void startTurn()}
-                disabled={turnActive}
+                disabled={turnActive || starting}
                 className="inline-flex h-8 items-center rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
               >
                 Start turn-taking
@@ -570,7 +606,7 @@ function LiveSurface({
               <button
                 type="button"
                 onClick={() => void stopTurn()}
-                disabled={!turnActive}
+                disabled={!turnActive && !starting}
                 className="inline-flex h-8 items-center rounded-md border border-border px-3 text-sm focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 disabled:opacity-50"
               >
                 Stop

@@ -2718,7 +2718,7 @@
       "name": "ui/blocks/privacy/pii-redactor",
       "type": "registry:block",
       "title": "PII Redactor Block",
-      "description": "Detect PII with on-device NER (Xenova/bert-base-NER, BIO prefixes stripped, low-confidence filtered), redact it with reverse-offset [<TYPE>] placeholders honoring per-type toggles plus a core redactPII() regex pass (emails/phones/SSNs/cards), render entity insights (stats bar + relationship graph), copy/export the redacted text, and demonstrate differential privacy over the redacted text's embedding (Xenova/all-MiniLM-L6-v2, ~23MB) via dpEmbeddingMiddleware + a createPrivacyBudget tracker with a DP-applied provenance badge. Models download only behind the explicit Scan action. Ships a block-local redaction.ts (pure entity-mapping/redaction/graph helpers) alongside the component — justified as >130 lines of block-specific logic, too large to inline. Split out of the tabbed privacy-vault Redact tab (split-image-privacy).",
+      "description": "Find names, places and organizations with on-device NER (Xenova/bert-base-NER, ~432MB) and emails, phone numbers, SSNs and card numbers with the core patterns, both located in the original text, and replace them with placeholders honoring per-type toggles. Renders entity insights (stats bar + relationship graph), copies and exports the redacted text, and demonstrates differential privacy over its embedding (Xenova/all-MiniLM-L6-v2, ~91MB) via dpEmbeddingMiddleware + a createPrivacyBudget tracker with a DP-applied provenance badge. Models download only behind the explicit Scan action. It can miss some personal data, so check the result before sharing it.",
       "author": "LocalMode",
       "dependencies": [
         "@localmode/core",

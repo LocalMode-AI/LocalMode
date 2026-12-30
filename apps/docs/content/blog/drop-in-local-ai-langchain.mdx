@@ -12,7 +12,7 @@ faq:
   - question: "Can I use local models for retrieval and cloud models for generation in the same LangChain pipeline?"
     answer: "Yes. Use LocalModeEmbeddings and LocalModeVectorStore for the retrieval pipeline (runs locally at zero cost, keeps documents private) and keep ChatOpenAI for the generation step when frontier model quality is needed. This hybrid approach gives roughly 90% cost savings while maintaining answer quality."
   - question: "What models are recommended for a local LangChain.js RAG pipeline?"
-    answer: "BGE-small-en-v1.5 (33 MB, 384 dimensions) for embeddings via @localmode/transformers, and Qwen3 1.7B (~1.1 GB) for chat via @localmode/webllm. The Knowledge Base block at localmode.ai/blocks/knowledge/rag-chat demonstrates this exact combination with document ingestion and source-cited answers."
+    answer: "BGE-small-en-v1.5 (134 MB, 384 dimensions) for embeddings via @localmode/transformers, and Qwen3 1.7B (~980 MB) for chat via @localmode/webllm. The Knowledge Base block at localmode.ai/blocks/knowledge/rag-chat demonstrates this exact combination with document ingestion and source-cited answers."
 ---
 
 import { Callout } from 'fumadocs-ui/components/callout';
@@ -83,7 +83,7 @@ const queryVec = await embeddings.embedQuery('search term');
 
 The constructor takes a single options object with one required field: `model`, which accepts any `EmbeddingModel` instance. Internally, `embedDocuments()` calls `model.doEmbed({ values: texts })` and converts each `Float32Array` result to `number[]` via `Array.from()` - since LangChain's embedding interface expects `number[][]`, not typed arrays.
 
-The `Xenova/bge-small-en-v1.5` model is 33MB and produces 384-dimensional embeddings with competitive retrieval quality for its size. For multilingual workloads, swap in `Xenova/paraphrase-multilingual-MiniLM-L12-v2` (384 dimensions, 50+ languages).
+The `Xenova/bge-small-en-v1.5` model is 134MB and produces 384-dimensional embeddings with competitive retrieval quality for its size. For multilingual workloads, swap in `Xenova/paraphrase-multilingual-MiniLM-L12-v2` (384 dimensions, 50+ languages).
 
 ---
 
@@ -130,7 +130,7 @@ for await (const chunk of stream) {
 }
 ```
 
-You can use any of the 32 curated WebLLM models or 30 GGUF models (25 language + 3 embedding + 2 reranker) via `@localmode/wllama`. The `Qwen3-1.7B-q4f16_1-MLC` model (~1.1GB) offers the best quality-to-size ratio for general tasks.
+You can use any of the 32 curated WebLLM models or 30 GGUF models (25 language + 3 embedding + 2 reranker) via `@localmode/wllama`. The `Qwen3-1.7B-q4f16_1-MLC` model (~980MB) offers the best quality-to-size ratio for general tasks.
 
 ---
 
@@ -259,11 +259,11 @@ Everything after the provider setup - `asRetriever()`, `invoke()`, prompt constr
 
 Switching from cloud to local is not without compromises. Here is what to expect:
 
-**Model quality.** A 1.7B-parameter local model will not match GPT-5 on complex reasoning or long-form generation. For RAG over your own documents - where the answer is in the retrieved context - the gap is much smaller than you might expect. Embeddings and reranking are where local models truly shine: `bge-small-en-v1.5` delivers competitive retrieval quality at just 33MB.
+**Model quality.** A 1.7B-parameter local model will not match GPT-5 on complex reasoning or long-form generation. For RAG over your own documents - where the answer is in the retrieved context - the gap is much smaller than you might expect. Embeddings and reranking are where local models truly shine: `bge-small-en-v1.5` delivers competitive retrieval quality at just 134MB.
 
 **Context length.** Local models typically support 2K-8K token contexts versus 128K for frontier cloud models. For most RAG applications, where you retrieve 3-5 relevant passages, this is more than sufficient. For applications that need to process entire documents in a single prompt, cloud models remain the better choice.
 
-**First-run latency.** Models must be downloaded once (33MB for embeddings, ~1GB for the LLM). After that, they are cached in the browser and load in seconds. There is no per-request network latency.
+**First-run latency.** Models must be downloaded once (134MB for embeddings, ~1GB for the LLM). After that, they are cached in the browser and load in seconds. There is no per-request network latency.
 
 **The hybrid option.** You do not have to go all-local. Use `LocalModeEmbeddings` + `LocalModeVectorStore` for the retrieval pipeline (runs locally at zero cost, keeps documents private) and keep `ChatOpenAI` for the generation step when you need frontier model quality. This hybrid approach gives you roughly 90% cost savings while maintaining answer quality.
 

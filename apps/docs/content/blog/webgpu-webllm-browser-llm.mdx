@@ -10,7 +10,7 @@ faq:
   - question: "How does MLC compile models for WebGPU?"
     answer: "MLC compiles the entire computation graph ahead of time into optimized WebGPU Shading Language (WGSL) compute shaders. Each transformer layer becomes a pre-compiled GPU kernel. The shader-f16 feature enables native FP16 operations, nearly doubling throughput since GPU inference is memory-bandwidth limited."
   - question: "How many LLM models does WebLLM's catalog include?"
-    answer: "LocalMode's WebLLM catalog ships 32 curated MLC-compiled models including Llama 3.2, Qwen3, Gemma, Mistral, Phi-4, DeepSeek-R1, and SmolLM families. Models range from 135M to 8B+ parameters, with 4-bit quantization reducing sizes to approximately 78MB-5GB."
+    answer: "LocalMode's WebLLM catalog ships 32 curated MLC-compiled models including Llama 3.2, Qwen3, Gemma, Mistral, Phi-4, DeepSeek-R1, and SmolLM families. Models range from 135M to 8B+ parameters, with 4-bit quantization reducing sizes to approximately 210MB-5GB."
   - question: "What hardware do you need to run an LLM in the browser?"
     answer: "WebGPU is required for WebLLM, available in Chrome 113+, Edge 113+, Safari 26+, and Firefox 141+. A 1B model needs about 712MB of GPU memory, a 4B model needs ~2.2GB, and an 8B model needs ~4.5GB. Modern laptops with integrated GPUs can run 1-4B models comfortably."
   - question: "Do browser LLMs work offline after the first load?"
@@ -78,11 +78,11 @@ LocalMode's `@localmode/webllm` package ships with 32 curated, pre-compiled mode
 
 | Model ID | Parameters | VRAM | Context | Best For |
 |----------|-----------|------|---------|----------|
-| SmolLM2-135M | 135M | ~78MB | 2K | Instant loading, prototyping |
+| SmolLM2-135M | 135M | ~271MB | 2K | Instant loading, prototyping |
 | SmolLM2-360M | 360M | ~210MB | 2K | Ultra-fast responses |
 | Qwen 2.5 0.5B | 0.5B | ~278MB | 4K | Small but capable |
 | Qwen 3 0.6B | 0.6B | ~350MB | 4K | Latest-gen tiny model |
-| TinyLlama 1.1B | 1.1B | ~400MB | 2K | Fast general chat |
+| TinyLlama 1.1B | 1.1B | ~621MB | 2K | Fast general chat |
 
 These models load in seconds and work well on integrated GPUs and lower-end hardware. They are ideal for autocomplete, simple Q&A, and testing during development.
 
@@ -100,15 +100,15 @@ The Llama 3.2 1B model is the recommended starting point for testing and develop
 
 | Model ID | Parameters | VRAM | Context | Best For |
 |----------|-----------|------|---------|----------|
-| Qwen 3 1.7B | 1.7B | ~1.1GB | 4K | Multilingual, thinking mode |
-| SmolLM2 1.7B | 1.7B | ~1GB | 2K | Best small model (shader-f16) |
-| Gemma 2 2B | 2B | ~1.44GB | 2K | Google quality (shader-f16) |
+| Qwen 3 1.7B | 1.7B | ~980MB | 4K | Multilingual, thinking mode |
+| SmolLM2 1.7B | 1.7B | ~965MB | 2K | Best small model (shader-f16) |
+| Gemma 2 2B | 2B | ~1.49GB | 2K | Google quality (shader-f16) |
 | Qwen 2.5 3B | 3B | ~1.7GB | 4K | High-quality multilingual |
 | Qwen 2.5 Coder 3B | 3B | ~1.7GB | 4K | Mid-range code model |
-| Llama 3.2 3B | 3B | ~1.76GB | 4K | Excellent general purpose |
-| Hermes 3 Llama 3.2 3B | 3B | ~1.76GB | 4K | Enhanced chat fine-tune |
-| Ministral 3 3B | 3B | ~1.8GB | 4K | Latest Mistral architecture |
-| Ministral 3 3B Reasoning | 3B | ~1.8GB | 4K | Reasoning-tuned |
+| Llama 3.2 3B | 3B | ~1.82GB | 4K | Excellent general purpose |
+| Hermes 3 Llama 3.2 3B | 3B | ~1.82GB | 4K | Enhanced chat fine-tune |
+| Ministral 3 3B | 3B | ~1.95GB | 4K | Latest Mistral architecture |
+| Ministral 3 3B Reasoning | 3B | ~1.95GB | 4K | Reasoning-tuned |
 
 This tier offers the best balance of quality and resource usage for production browser applications. Llama 3.2 3B delivers strong instruction-following (77.4 IFEval) and general knowledge, while the Ministral 3B models bring Mistral's latest architecture to the browser.
 
@@ -118,12 +118,12 @@ This tier offers the best balance of quality and resource usage for production b
 |----------|-----------|------|---------|----------|
 | Phi 3.5 Mini | 3.8B | ~2.1GB | 4K | Reasoning, coding |
 | Phi 3 Mini 4K | 3.8B | ~2.2GB | 4K | Microsoft Phi reasoning |
-| Phi 3.5 Vision | 3.8B | ~2.4GB | 1K | Multimodal (text + images) |
-| Qwen 3 4B | 4B | ~2.2GB | 4K | Best medium-range quality |
+| Phi 3.5 Vision | 3.8B | ~2.77GB | 1K | Multimodal (text + images) |
+| Qwen 3 4B | 4B | ~2.27GB | 4K | Best medium-range quality |
 | Qwen 3.5 4B | 4B | ~2.39GB | 32K | Latest-gen multilingual, 32K context |
 | Mistral 7B v0.3 | 7B | ~4GB | 4K | Strong general-purpose |
-| Qwen 2.5 7B | 7B | ~4GB | 4K | Excellent multilingual |
-| Qwen 2.5 Coder 7B | 7B | ~4GB | 4K | Best-in-class browser code model |
+| Qwen 2.5 7B | 7B | ~4.29GB | 4K | Excellent multilingual |
+| Qwen 2.5 Coder 7B | 7B | ~4.29GB | 4K | Best-in-class browser code model |
 | DeepSeek R1 Distill Qwen 7B | 7B | ~4.18GB | 4K | Advanced reasoning |
 | DeepSeek R1 Distill Llama 8B | 8B | ~4.41GB | 4K | Strongest reasoning |
 | Llama 3.1 8B | 8B | ~4.5GB | 4K | Meta's flagship 8B |
@@ -210,7 +210,7 @@ The KV cache grows linearly with conversation length. At 4K tokens of context, i
 
 If the model's total memory requirement exceeds available GPU VRAM, WebLLM will fail to load the model and throw a `MODEL_LOAD_FAILED` error. Unlike native runtimes such as llama.cpp that can split layers between GPU and CPU, WebGPU requires the entire model to fit in GPU memory. There is no partial offloading.
 
-This is why model selection matters. The catalog spans 78MB to ~5GB precisely so developers can target the right model for the user's hardware:
+This is why model selection matters. The catalog spans 210MB to ~5GB precisely so developers can target the right model for the user's hardware:
 
 ```typescript
 import { isWebGPUSupported, getStorageQuota } from '@localmode/core';
@@ -225,7 +225,7 @@ if (!await isWebGPUSupported()) {
 // Choose model based on available resources
 const quota = await getStorageQuota();
 const targetSize = quota.available > 4 * 1024 * 1024 * 1024
-  ? 'Qwen3-4B-q4f16_1-MLC'       // 2.2GB - high-end
+  ? 'Qwen3-4B-q4f16_1-MLC'       // 2.27GB - high-end
   : 'Llama-3.2-1B-Instruct-q4f16_1-MLC';  // 712MB - safe default
 ```
 
@@ -360,7 +360,7 @@ Browser LLMs are not a replacement for GPT-5 or Claude on complex tasks. They ar
 
 The use cases where this trade-off makes sense are growing rapidly: local document Q&A, structured data extraction, code assistance, content summarization, form autofill, smart autocomplete, and agentic workflows that chain multiple local models together.
 
-With 32 models spanning 78MB to 5GB, WebGPU support across all major browsers, and generation speeds that reach 60-90+ tokens per second on modern hardware, the browser is no longer a toy environment for AI. It is a viable production platform.
+With 32 models spanning 210MB to 5GB, WebGPU support across all major browsers, and generation speeds that reach 60-90+ tokens per second on modern hardware, the browser is no longer a toy environment for AI. It is a viable production platform.
 
 ---
 

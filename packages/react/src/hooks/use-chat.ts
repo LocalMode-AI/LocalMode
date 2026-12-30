@@ -11,6 +11,7 @@ import {
   loadMessages,
   saveMessages,
   clearMessages as clearPersistedMessages,
+  onChatsCleared,
 } from '../core/chat-persistence.js';
 
 const IS_SERVER = typeof window === 'undefined';
@@ -124,6 +125,9 @@ export function useChat(options: UseChatOptions): UseChatReturn {
   const abortControllerRef = useRef<AbortController | null>(null);
   const mountedRef = useRef(true);
   const persistInitializedRef = useRef(false);
+  // Raised by every clear, so saved messages that finish loading afterwards
+  // are not shown (and saved) again
+  const clearCountRef = useRef(0);
 
   // `isStreaming` is derived from status to preserve the original field unchanged
   const isStreaming = status === 'submitted' || status === 'streaming';
@@ -132,8 +136,10 @@ export function useChat(options: UseChatOptions): UseChatReturn {
   useEffect(() => {
     if (IS_SERVER || !persist || persistInitializedRef.current) return;
     persistInitializedRef.current = true;
+    const clearCount = clearCountRef.current;
 
     loadMessages(persistKey).then((persisted) => {
+      if (clearCount !== clearCountRef.current) return;
       if (persisted && persisted.length > 0 && mountedRef.current) {
         setMessages(persisted);
       }
@@ -387,6 +393,8 @@ export function useChat(options: UseChatOptions): UseChatReturn {
   }, []);
 
   const clearMessagesAction = useCallback(() => {
+    clearCountRef.current++;
+    abortControllerRef.current?.abort();
     setMessages([]);
     setVariantTexts([]);
     setVariantIndexState(0);
@@ -394,6 +402,14 @@ export function useChat(options: UseChatOptions): UseChatReturn {
       clearPersistedMessages(persistKey);
     }
   }, [persist, persistKey]);
+
+  // Follow a clearSavedChats() call made elsewhere in this tab or in another one
+  useEffect(() => {
+    if (IS_SERVER || !persist) return;
+    return onChatsCleared((keyPrefix) => {
+      if (persistKey.startsWith(keyPrefix)) clearMessagesAction();
+    });
+  }, [persist, persistKey, clearMessagesAction]);
 
   const setMessagesAction = useCallback((next: ReactChatMessage[]) => {
     setMessages(next);

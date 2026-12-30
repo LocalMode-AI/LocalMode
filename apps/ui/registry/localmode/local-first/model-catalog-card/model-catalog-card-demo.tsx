@@ -8,7 +8,7 @@ const ENTRIES: CatalogEntry[] = [
   {
     id: 'llama-3.2-1b',
     name: 'Llama 3.2 1B Instruct',
-    size: '1.2 GB',
+    size: '808 MB',
     description: 'Compact instruction-tuned chat model with tool calling.',
     architecture: 'llama',
     parameters: '1.2B',
@@ -20,7 +20,7 @@ const ENTRIES: CatalogEntry[] = [
   {
     id: 'gemma-4-e2b',
     name: 'Gemma 4 E2B',
-    size: '2.4 GB',
+    size: '3.5 GB',
     description: 'Multimodal model with image understanding.',
     architecture: 'gemma',
     parameters: '2B',

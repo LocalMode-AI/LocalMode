@@ -8,7 +8,7 @@ faq:
   - question: "What language pairs does OPUS-MT support in LocalMode?"
     answer: "LocalMode curates six directional models: English to/from German, French, and Spanish. Additional pairs from the OPUS-MT collection (1,000+ language pair models) can be loaded by specifying their HuggingFace model ID directly."
   - question: "How large is an OPUS-MT translation model?"
-    answer: "Each OPUS-MT model is approximately 100MB (combined quantized ONNX encoder and decoder). They are compact enough to bundle multiple language pairs in a single application for instant offline translation."
+    answer: "Each OPUS-MT model is approximately 430MB (ONNX encoder and decoder combined). They are compact enough to bundle multiple language pairs in a single application for instant offline translation."
   - question: "How does OPUS-MT compare to Chrome AI for translation?"
     answer: "OPUS-MT models are trained exclusively on parallel translation corpora, producing more accurate and idiomatic translations for domain-specific text. Chrome AI translation requires no download but is limited to Chrome 138+ desktop. You can combine both in a hybrid system."
   - question: "Does OPUS-MT require WebGPU?"
@@ -41,12 +41,12 @@ The following table lists every OPUS-MT Translation variant available through Lo
 
 | Model ID | Provider | Size | Speed | Quality | Context | Device |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Xenova/opus-mt-en-de](https://huggingface.co/Helsinki-NLP/opus-mt-en-de) | Transformers.js | 100MB | Medium | Good | - | WASM |
-| [Xenova/opus-mt-en-fr](https://huggingface.co/Helsinki-NLP/opus-mt-en-fr) | Transformers.js | 100MB | Medium | Good | - | WASM |
-| [Xenova/opus-mt-en-es](https://huggingface.co/Helsinki-NLP/opus-mt-en-es) | Transformers.js | 100MB | Medium | Good | - | WASM |
-| [Xenova/opus-mt-de-en](https://huggingface.co/Helsinki-NLP/opus-mt-de-en) | Transformers.js | 100MB | Medium | Good | - | WASM |
-| [Xenova/opus-mt-fr-en](https://huggingface.co/Helsinki-NLP/opus-mt-fr-en) | Transformers.js | 100MB | Medium | Good | - | WASM |
-| [Xenova/opus-mt-es-en](https://huggingface.co/Helsinki-NLP/opus-mt-es-en) | Transformers.js | 100MB | Medium | Good | - | WASM |
+| [Xenova/opus-mt-en-de](https://huggingface.co/Helsinki-NLP/opus-mt-en-de) | Transformers.js | 423MB | Medium | Good | - | WASM |
+| [Xenova/opus-mt-en-fr](https://huggingface.co/Helsinki-NLP/opus-mt-en-fr) | Transformers.js | 429MB | Medium | Good | - | WASM |
+| [Xenova/opus-mt-en-es](https://huggingface.co/Helsinki-NLP/opus-mt-en-es) | Transformers.js | 452MB | Medium | Good | - | WASM |
+| [Xenova/opus-mt-de-en](https://huggingface.co/Helsinki-NLP/opus-mt-de-en) | Transformers.js | 423MB | Medium | Good | - | WASM |
+| [Xenova/opus-mt-fr-en](https://huggingface.co/Helsinki-NLP/opus-mt-fr-en) | Transformers.js | 429MB | Medium | Good | - | WASM |
+| [Xenova/opus-mt-es-en](https://huggingface.co/Helsinki-NLP/opus-mt-es-en) | Transformers.js | 452MB | Medium | Good | - | WASM |
 
 ### Size Distribution
 

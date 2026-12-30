@@ -431,7 +431,7 @@ const db = wrapVectorDB({
 });
 ```
 
-Put it before `encryptionMiddleware` when you use both: encrypted values cannot be redacted.
+Put it before `encryptionMiddleware` when you use both: encrypted values cannot be redacted. `import()` stores a metadata field that has the form of an encrypted value as it is.
 
 </Accordion>
 

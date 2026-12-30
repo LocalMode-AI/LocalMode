@@ -1,6 +1,6 @@
 'use client';
 
-import { CheckCircle2, CloudDownload, HardDriveDownload } from 'lucide-react';
+import { CheckCircle2, CloudDownload, Cpu, HardDriveDownload } from 'lucide-react';
 
 import { cn } from '@/registry/localmode/lib/utils';
 
@@ -22,7 +22,9 @@ export interface DownloadProgressProps {
   value: number | DownloadProgressValue;
   /**
    * Render the completed appearance: a full emerald bar with a "Ready" label
-   * instead of a percentage. When omitted, completion is inferred at 100%.
+   * instead of a percentage. Never inferred from the value: once every byte is
+   * in, the model still has to start, and that can fail.
+   * @default false
    */
   complete?: boolean;
   /** Additional class names merged onto the root element. */
@@ -44,6 +46,11 @@ function clampPercent(p: number): number {
   return Math.max(0, Math.min(100, Math.round(p)));
 }
 
+/** Whether every byte is in (the model itself may still have to start). */
+export function isDownloaded(value: number | DownloadProgressValue): boolean {
+  return resolvePercent(value) >= 100;
+}
+
 /**
  * The lowest-level download primitive: a labeled bar + percentage rendered from
  * a single progress value. Bind it to `useModelLoad`'s `progressValue` (which
@@ -57,11 +64,10 @@ function clampPercent(p: number): number {
  */
 export function DownloadProgress({
   value,
-  complete,
+  complete = false,
   className,
 }: DownloadProgressProps) {
   const percent = resolvePercent(value);
-  const isComplete = complete ?? percent >= 100;
 
   return (
     <div className={cn('flex flex-col gap-1.5', className)}>
@@ -72,24 +78,24 @@ export function DownloadProgress({
         aria-valuemax={100}
         className={cn(
           'relative h-2 w-full overflow-hidden rounded-full',
-          isComplete ? 'bg-emerald-500/20' : 'bg-primary/20',
+          complete ? 'bg-emerald-500/20' : 'bg-primary/20',
         )}
       >
         <div
           className={cn(
             'h-full rounded-full transition-all duration-300',
-            isComplete ? 'bg-emerald-500' : 'bg-primary',
+            complete ? 'bg-emerald-500' : 'bg-primary',
           )}
-          style={{ width: `${isComplete ? 100 : percent}%` }}
+          style={{ width: `${complete ? 100 : percent}%` }}
         />
       </div>
       <span
         className={cn(
           'text-right text-xs tabular-nums',
-          isComplete ? 'text-emerald-500' : 'text-muted-foreground',
+          complete ? 'text-emerald-500' : 'text-muted-foreground',
         )}
       >
-        {isComplete ? 'Ready' : `${percent}%`}
+        {complete ? 'Ready' : `${percent}%`}
       </span>
     </div>
   );
@@ -115,7 +121,10 @@ export interface ModelDownloaderProps {
    * Overrides `progress.cached` when set explicitly.
    */
   cached?: boolean;
-  /** Whether the model has finished loading and is ready for inference. */
+  /**
+   * Whether the model has finished loading and is ready for inference. The card
+   * says "Model ready" only when this is true, not when the bytes are in.
+   */
   ready?: boolean;
   /** Additional class names merged onto the root element. */
   className?: string;
@@ -132,7 +141,8 @@ export function formatContext(tokens: number): string {
  * The headline local-first primitive: the card a user sees while their model
  * loads on-device. Renders model name, size, context length, and category
  * alongside a live progress bar, distinguishing a first-time download
- * ("Downloading…") from a cache load ("Loading from cache…") and a ready state.
+ * ("Downloading…") from a cache load ("Loading from cache…"), the start-up after
+ * the last byte ("Starting the model…"), and a ready state.
  *
  * Lifted out of a chat empty-state so any feature (search, QA, vision) can reuse
  * it. Presentational and hook-driven — bind `progress` to `useModelLoad`'s
@@ -141,7 +151,7 @@ export function formatContext(tokens: number): string {
  *
  * @example
  * ```tsx
- * <ModelDownloader name="Llama 3.2 1B" size="1.2 GB" contextLength={8192} progress={0.4} />
+ * <ModelDownloader name="Llama 3.2 1B" size="808 MB" contextLength={8192} progress={0.4} />
  * ```
  */
 export function ModelDownloader({
@@ -156,28 +166,32 @@ export function ModelDownloader({
 }: ModelDownloaderProps) {
   const isCached =
     cached ?? (typeof progress === 'object' ? Boolean(progress.cached) : false);
-  const percent = resolvePercent(progress);
-  const isComplete = ready || percent >= 100;
 
-  const status: 'ready' | 'cache' | 'download' = isComplete
+  const status: 'ready' | 'start' | 'cache' | 'download' = ready
     ? 'ready'
-    : isCached
-      ? 'cache'
-      : 'download';
+    : isDownloaded(progress)
+      ? 'start'
+      : isCached
+        ? 'cache'
+        : 'download';
 
   const Icon =
     status === 'ready'
       ? CheckCircle2
-      : status === 'cache'
-        ? HardDriveDownload
-        : CloudDownload;
+      : status === 'start'
+        ? Cpu
+        : status === 'cache'
+          ? HardDriveDownload
+          : CloudDownload;
 
   const headline =
     status === 'ready'
       ? 'Model ready'
-      : status === 'cache'
-        ? 'Loading from cache…'
-        : 'Downloading…';
+      : status === 'start'
+        ? 'Starting the model…'
+        : status === 'cache'
+          ? 'Loading from cache…'
+          : 'Downloading…';
 
   return (
     <div
@@ -198,7 +212,7 @@ export function ModelDownloader({
           )}
         >
           <Icon
-            className={cn('size-5', status === 'download' && 'animate-pulse')}
+            className={cn('size-5', (status === 'download' || status === 'start') && 'animate-pulse')}
             aria-hidden="true"
           />
         </span>
@@ -228,7 +242,7 @@ export function ModelDownloader({
         </div>
       )}
 
-      <DownloadProgress value={progress} complete={isComplete} />
+      <DownloadProgress value={progress} complete={ready} />
     </div>
   );
 }

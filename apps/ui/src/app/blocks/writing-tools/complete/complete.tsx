@@ -15,9 +15,9 @@ import { ProviderBadge } from '@/components/provider-badge';
 import { ErrorAlert } from '@/components/error-alert';
 import { cn } from '@/lib/utils';
 
-/** Fill-mask model (ModernBERT base, ~150 MB) and its mask token. */
+/** Fill-mask model (ModernBERT base, ~603 MB) and its mask token. */
 const FILL_MASK_MODEL_ID = 'onnx-community/ModernBERT-base-ONNX';
-const FILL_MASK_MODEL_SIZE = '~150 MB';
+const FILL_MASK_MODEL_SIZE = '~603 MB';
 const MASK_TOKEN = '[MASK]';
 
 /** Random cloze sample sentences (carried over from the smart-autocomplete showcase). */

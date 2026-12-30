@@ -179,7 +179,15 @@ export async function createLiveTranscriber(
     });
   }
 
-  abortSignal?.throwIfAborted();
+  // Everything that can fail from here on must give the microphone back.
+  const releaseMicrophone = (): void => {
+    for (const track of mediaStream.getTracks()) track.stop();
+  };
+
+  if (abortSignal?.aborted) {
+    releaseMicrophone();
+    abortSignal.throwIfAborted();
+  }
 
   // Construct the AudioContext at the requested sample rate. Some browsers
   // ignore `sampleRate` and use the device default — we resample only if
@@ -189,24 +197,30 @@ export async function createLiveTranscriber(
     audioContext = new AudioContextCtor({ sampleRate });
   } catch {
     // Fall back to default sample rate if the requested one is rejected.
-    audioContext = new AudioContextCtor();
-  }
-
-  if (abortSignal?.aborted) {
-    mediaStream.getTracks().forEach((t) => t.stop());
-    await audioContext.close().catch(() => {});
-    abortSignal.throwIfAborted();
+    try {
+      audioContext = new AudioContextCtor();
+    } catch (err) {
+      releaseMicrophone();
+      throw err;
+    }
   }
 
   if (!isAudioWorkletSupported() && !SCRIPT_PROCESSOR_AVAILABLE()) {
-    mediaStream.getTracks().forEach((t) => t.stop());
+    releaseMicrophone();
     await audioContext.close().catch(() => {});
     throw new MediaNotSupportedError(
       'Neither AudioWorklet nor ScriptProcessorNode is available in this environment'
     );
   }
 
-  const sourceNode = audioContext.createMediaStreamSource(mediaStream);
+  let sourceNode: MediaStreamAudioSourceNode;
+  try {
+    sourceNode = audioContext.createMediaStreamSource(mediaStream);
+  } catch (err) {
+    releaseMicrophone();
+    await audioContext.close().catch(() => {});
+    throw err;
+  }
 
   // Resolve the VAD provider.
   let vadProvider: VADProvider;
@@ -246,6 +260,9 @@ export async function createLiveTranscriber(
   // ── Core state ─────────────────────────────────────────────────
   let state: LiveTranscriberState = 'idle';
   let isDisposed = false;
+  // Raised by every start, stop and dispose, so that a start() still waiting
+  // for the audio context or the VAD can tell that it was stopped.
+  let startSession = 0;
   let utteranceCounter = 0;
 
   // Per-utterance state
@@ -702,7 +719,7 @@ export async function createLiveTranscriber(
   if (abortSignal) {
     if (abortSignal.aborted) {
       // Caller aborted between the start of construction and now.
-      mediaStream.getTracks().forEach((t) => t.stop());
+      releaseMicrophone();
       await audioContext.close().catch(() => {});
       abortSignal.throwIfAborted();
     }
@@ -716,14 +733,19 @@ export async function createLiveTranscriber(
     }
   };
 
+  const isListening = (): boolean => state === 'listening';
+
   const start = async (): Promise<void> => {
     ensureNotDisposed();
     if (state === 'listening') return;
+    const session = ++startSession;
 
     if (audioContext.state === 'suspended') {
       try {
         await audioContext.resume();
+        if (session !== startSession) return;
       } catch (err) {
+        if (session !== startSession) return;
         emitError(err as Error);
         throw err;
       }
@@ -753,6 +775,15 @@ export async function createLiveTranscriber(
           vadProvider.processFrame(frame.samples);
         },
       });
+      if (session !== startSession) {
+        // The stop ran before the VAD was up, so it had nothing to stop. When
+        // a newer start() is running, the VAD belongs to that one.
+        if (!isListening()) {
+          await externalVadFrameDriver?.stop().catch(() => {});
+          await vadProvider.stop().catch(() => {});
+        }
+        return;
+      }
       hasReceivedVadFrame = false;
       noFrameWatchdog = setTimeout(() => {
         if (state !== 'listening' || hasReceivedVadFrame || isDisposed) return;
@@ -763,6 +794,7 @@ export async function createLiveTranscriber(
         );
       }, 4_000);
     } catch (err) {
+      if (session !== startSession) return;
       await externalVadFrameDriver?.stop().catch(() => {});
       await vadProvider.stop().catch(() => {});
       emitError(err as Error);
@@ -772,6 +804,7 @@ export async function createLiveTranscriber(
 
   const stop = async (): Promise<void> => {
     if (isDisposed) return;
+    startSession++;
     if (state === 'idle') return;
 
     // End any in-flight utterance — push-to-talk emits final chunk + utterance;
@@ -811,6 +844,7 @@ export async function createLiveTranscriber(
   const disposeImpl = async (): Promise<void> => {
     if (isDisposed) return;
     isDisposed = true;
+    startSession++;
 
     if (chunkIntervalHandle !== null) {
       clearInterval(chunkIntervalHandle);

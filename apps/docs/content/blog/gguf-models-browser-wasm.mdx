@@ -10,7 +10,7 @@ faq:
   - question: "Why does @localmode/wllama use WebAssembly instead of WebGPU?"
     answer: "WebAssembly has been supported in every major browser since 2017 (Chrome 57+, Firefox 52+, Safari 11+), while WebGPU is still not universally available (82% coverage in mid-2026). WASM runs at roughly 40-50% of WebGPU speed on CPU but works everywhere. Optional WebGPU acceleration is available when the browser supports it."
   - question: "Can I inspect a GGUF model's metadata without downloading the full file?"
-    answer: "Yes. The parseGGUFMetadata() function reads just the file header (roughly 4 KB) via an HTTP Range request. It returns architecture, context length, quantization type, parameter count, vocabulary size, layer count, and model name -- letting you check device compatibility before committing to a multi-gigabyte download."
+    answer: "Yes. The parseGGUFMetadata() function reads just the file header (2 to 10 MB) via HTTP Range requests. It returns architecture, context length, quantization type, parameter count, vocabulary size, layer count, and model name -- letting you check device compatibility before committing to a multi-gigabyte download."
   - question: "How does @localmode/wllama compare to @localmode/webllm?"
     answer: "Wllama supports 30 curated plus 160,000+ GGUF models with universal browser support, 3 embedding models, tool calling, and vision via mmprojUrl. WebLLM offers 32 curated MLC-compiled models requiring WebGPU with native GPU speed. Wllama trades some speed for vastly broader model selection and compatibility."
 ---
@@ -70,7 +70,7 @@ The tradeoff is clear: WASM is slower, but it works everywhere and gives you acc
 
 ## Inspecting Models Before Downloading
 
-One of the most useful features in `@localmode/wllama` is the GGUF metadata parser. Before committing to a multi-gigabyte download, you can read the model's header with a single HTTP Range request that fetches roughly 4KB of data.
+One of the most useful features in `@localmode/wllama` is the GGUF metadata parser. Before committing to a multi-gigabyte download, you can read the model's header with HTTP Range requests that fetch only the start of the file (2 to 10 MB).
 
 ```typescript
 import { parseGGUFMetadata } from '@localmode/wllama';
@@ -127,36 +127,36 @@ While you can load any of the 160,000+ GGUF models on HuggingFace, `@localmode/w
 
 | Model | Size | Context | Parameters | Best For |
 |---|---|---|---|---|
-| SmolLM2 135M | 70MB | 8K | 135M | Instant loading, testing |
-| SmolLM2 360M | 234MB | 8K | 360M | Very small, fast responses |
-| Qwen 2.5 0.5B | 386MB | 4K | 500M | Tiny with great quality |
+| SmolLM2 135M | 106MB | 8K | 135M | Instant loading, testing |
+| SmolLM2 360M | 271MB | 8K | 360M | Very small, fast responses |
+| Qwen 2.5 0.5B | 491MB | 4K | 500M | Tiny with great quality |
 
 ### Small (500MB - 1GB)
 
 | Model | Size | Context | Parameters | Best For |
 |---|---|---|---|---|
 | TinyLlama 1.1B Chat | 670MB | 2K | 1.1B | Classic, fast and reliable |
-| Llama 3.2 1B | 750MB | 128K | 1.2B | General purpose, huge context |
-| Qwen 2.5 1.5B | 986MB | 32K | 1.5B | Multilingual |
+| Llama 3.2 1B | 808MB | 128K | 1.2B | General purpose, huge context |
 
 ### Medium (1GB - 2GB)
 
 | Model | Size | Context | Parameters | Best For |
 |---|---|---|---|---|
-| Qwen 2.5 Coder 1.5B | 1.0GB | 32K | 1.5B | Code-specialized |
+| Qwen 2.5 Coder 1.5B | 1.12GB | 32K | 1.5B | Code-specialized |
 | SmolLM2 1.7B | 1.06GB | 8K | 1.7B | Efficient per-param quality |
-| Phi 3.5 Mini | 1.24GB | 4K | 3.8B | Reasoning, coding |
-| Gemma 2 2B IT | 1.3GB | 8K | 2B | Instruction following |
-| Llama 3.2 3B | 1.93GB | 128K | 3.2B | High quality, huge context |
-| Qwen 2.5 3B | 1.94GB | 32K | 3B | High quality multilingual |
+| Qwen 2.5 1.5B | 1.12GB | 32K | 1.5B | Multilingual |
+| Gemma 2 2B IT | 1.71GB | 8K | 2B | Instruction following |
 
 ### Large (2GB+)
 
 | Model | Size | Context | Parameters | Best For |
 |---|---|---|---|---|
-| Phi-4 Mini | 2.3GB | 4K | 3.8B | Strong reasoning and coding |
-| Qwen 2.5 Coder 7B | 4.5GB | 32K | 7B | Best code generation |
+| Llama 3.2 3B | 2.02GB | 128K | 3.2B | High quality, huge context |
+| Qwen 2.5 3B | 2.1GB | 32K | 3B | High quality multilingual |
+| Phi 3.5 Mini | 2.39GB | 4K | 3.8B | Reasoning, coding |
+| Phi-4 Mini | 2.49GB | 4K | 3.8B | Strong reasoning and coding |
 | Mistral 7B v0.3 | 4.37GB | 32K | 7.2B | Strong general performance |
+| Qwen 2.5 Coder 7B | 4.68GB | 32K | 7B | Best code generation |
 | Llama 3.1 8B | 4.92GB | 128K | 8B | Best quality (8GB+ RAM) |
 
 The catalog is accessible programmatically via `WLLAMA_MODELS`, and each entry includes the HuggingFace download URL, architecture, parameter count, and context length. The `getModelCategory()` helper classifies any model by size tier.

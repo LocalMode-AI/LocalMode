@@ -15,16 +15,16 @@ export const metadata: Metadata = {
   alternates: { canonical: '/blocks/text-insights/sentiment-analyzer' },
   openGraph: {
     title: 'Sentiment Analyzer',
-    description: 'Score text as positive or negative, one message at a time or thousands at once. Watch live progress and speed, see the running positive and negative totals, and browse results in a scrollable list. The model loads only when you press Run.',
+    description: 'Score text as positive or negative, one message at a time or thousands at once. Watch live progress and speed, see the running positive and negative totals, and browse results in a scrollable list. The model loads only when you press Analyze.',
     url: '/blocks/text-insights/sentiment-analyzer',
     type: 'website',
-    images: [ogImageUrl({ title: 'Sentiment Analyzer', description: 'Score text as positive or negative, one message at a time or thousands at once. Watch live progress and speed, see the running positive and negative totals, and browse results in a scrollable list. The model loads only when you press Run.', eyebrow: 'LocalMode Blocks' })],
+    images: [ogImageUrl({ title: 'Sentiment Analyzer', description: 'Score text as positive or negative, one message at a time or thousands at once. Watch live progress and speed, see the running positive and negative totals, and browse results in a scrollable list. The model loads only when you press Analyze.', eyebrow: 'LocalMode Blocks' })],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Sentiment Analyzer',
-    description: 'Score text as positive or negative, one message at a time or thousands at once. Watch live progress and speed, see the running positive and negative totals, and browse results in a scrollable list. The model loads only when you press Run.',
-    images: [ogImageUrl({ title: 'Sentiment Analyzer', description: 'Score text as positive or negative, one message at a time or thousands at once. Watch live progress and speed, see the running positive and negative totals, and browse results in a scrollable list. The model loads only when you press Run.', eyebrow: 'LocalMode Blocks' })],
+    description: 'Score text as positive or negative, one message at a time or thousands at once. Watch live progress and speed, see the running positive and negative totals, and browse results in a scrollable list. The model loads only when you press Analyze.',
+    images: [ogImageUrl({ title: 'Sentiment Analyzer', description: 'Score text as positive or negative, one message at a time or thousands at once. Watch live progress and speed, see the running positive and negative totals, and browse results in a scrollable list. The model loads only when you press Analyze.', eyebrow: 'LocalMode Blocks' })],
   },
 };
 
@@ -32,7 +32,7 @@ export default function SentimentAnalyzerBlockPage() {
   return (
     <BlockShell
       title="Sentiment Analyzer"
-      description="Score text as positive or negative, one message at a time or thousands at once. Watch live progress and speed, see the running positive and negative totals, and browse results in a scrollable list. The model loads only when you press Run."
+      description="Score text as positive or negative, one message at a time or thousands at once. Watch live progress and speed, see the running positive and negative totals, and browse results in a scrollable list. The model loads only when you press Analyze."
       name="text-insights/sentiment-analyzer"
       source={readBlockSource('text-insights/sentiment-analyzer')}
     >

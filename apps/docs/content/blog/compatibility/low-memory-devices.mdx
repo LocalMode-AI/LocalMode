@@ -6,7 +6,7 @@ date: "2026-05-19"
 dateModified: "2026-05-27"
 faq:
   - question: "Can LocalMode run on devices with only 2GB of RAM?"
-    answer: "Yes, with appropriate model selection. Devices with 2GB RAM can run embedding models like BGE-small (34MB), classification models like MobileBERT (21MB), vision models like D-FINE nano (4.5MB), and the tiny LLM SmolLM2-135M (70MB). Models above 500MB will likely cause out-of-memory crashes."
+    answer: "Yes, with appropriate model selection. Devices with 2GB RAM can run embedding models like BGE-small (134MB), classification models like MobileBERT (100MB), vision models like D-FINE nano (15MB), and the tiny LLM SmolLM2-135M (106MB). Models above 500MB will likely cause out-of-memory crashes."
   - question: "How do I select the right model for a low-memory device?"
     answer: "Use detectCapabilities() to detect device hardware and recommendModels() to get model suggestions that fit the device. These functions consider available RAM and select models within safe size limits. Always have a fallback to the smallest model in each category."
   - question: "What happens if a model exceeds the device memory limit?"
@@ -27,13 +27,13 @@ The following table summarizes which web platform features are available on Low-
 
 | Feature | Supported | Notes |
 | --- | --- | --- |
-| **Embedding Models** | Yes | BGE-small (~34MB quantized), Arctic-XS (~23MB quantized) - both work well on low-memory devices. |
-| **Classification Models** | Yes | MobileBERT (~21MB q4f16), DistilBERT-SST2 (~32MB quantized) - designed for mobile/edge deployment. |
-| **LLM (Tiny)** | Yes | SmolLM2-135M (70MB) - the safest LLM for 2GB RAM devices. |
-| **LLM (Small)** | Marginal | Qwen2.5-0.5B (386MB) - may work on 3-4GB devices but risks OOM crashes. |
+| **Embedding Models** | Yes | BGE-small (~134MB), Arctic-XS (~91MB) - both work well on low-memory devices. |
+| **Classification Models** | Yes | MobileBERT (~100MB), DistilBERT-SST2 (~269MB) - designed for mobile/edge deployment. |
+| **LLM (Tiny)** | Yes | SmolLM2-135M (106MB) - the safest LLM for 2GB RAM devices. |
+| **LLM (Small)** | Marginal | Qwen2.5-0.5B (491MB) - may work on 3-4GB devices but risks OOM crashes. |
 | **LLM (Medium+)** | No | Models above ~500MB will likely exhaust memory on devices with under 4GB RAM. |
-| **Vision Models** | Yes | D-FINE nano (~4.5MB quantized), SegFormer-B0 (~15MB full / ~4.4MB quantized) - tiny and work everywhere. |
-| **Audio Models** | Marginal | Moonshine-tiny (~50MB) - works on 3GB+ devices. Moonshine-base (~237MB) risky. |
+| **Vision Models** | Yes | D-FINE nano (~15MB), SegFormer-B0 (~15MB full / ~4.4MB quantized) - tiny and work everywhere. |
+| **Audio Models** | Marginal | Moonshine-tiny (~113MB) - works on 3GB+ devices. Moonshine-base (~251MB) risky. |
 
 ## Understanding the Impact
 

@@ -107,7 +107,7 @@ export class TransformersSileroVAD implements VADProvider {
       device,
       revision: this.settings.revision ?? 'main',
       progress_callback: this.settings.onProgress as ((progress: ModelLoadProgress) => void) | undefined,
-      // silero is small (~1.8MB); keep at default precision.
+      // silero is small (~0.6MB); keep at default precision.
     });
     return session;
   }

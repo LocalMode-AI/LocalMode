@@ -8,7 +8,7 @@ faq:
   - question: "What AI features can run in the browser without an API key?"
     answer: "At least 17 production-ready features including semantic search, sentiment analysis, text summarization, language translation, image captioning, object detection, OCR, voice transcription, text-to-speech, and cross-modal image search. Each uses an open-weight model that downloads once and runs via WebAssembly or WebGPU."
   - question: "How large are the AI models needed for browser-based inference?"
-    answer: "Individual models range from 8 MB (photo enhancement) to 284 MB (text summarization). Most apps use 2-4 models totaling 100-500 MB. Models are quantized ONNX weights cached in the browser's Cache API after the first download, so subsequent loads are instant and work offline."
+    answer: "Individual models range from 8 MB (photo enhancement) to 1.13 GB (text summarization). Most apps use 2-4 models, which together are a few hundred MB to about 2 GB. Models are ONNX weights cached in the browser's Cache API after the first download, so subsequent loads are instant and work offline."
   - question: "How does local AI quality compare to cloud APIs like OpenAI?"
     answer: "For embeddings, local models score within 0.1 points of OpenAI on the MTEB benchmark (62.2 vs 62.3). Named entity recognition reaches 93-96% of GPT-5, and zero-shot classification hits 92-95%. Summarization and translation show larger gaps at roughly 80-85% of cloud quality."
   - question: "What packages do I need to add AI features to a JavaScript app?"
@@ -40,7 +40,7 @@ const { embedding } = await embed({ model, value: 'budget concerns' });
 const results = await db.search(embedding, { k: 5 });
 ```
 
-**Model:** `Xenova/bge-small-en-v1.5` (33 MB) | [Try the live demo](https://localmode.ai/blocks/knowledge/semantic-search)
+**Model:** `Xenova/bge-small-en-v1.5` (134 MB) | [Try the live demo](https://localmode.ai/blocks/knowledge/semantic-search)
 
 ---
 
@@ -59,7 +59,7 @@ const { label, score } = await classify({
 // label: "POSITIVE", score: 0.9998
 ```
 
-**Model:** `Xenova/distilbert-base-uncased-finetuned-sst-2-english` (67 MB) | [Try the live demo](https://localmode.ai/blocks/text-insights/sentiment-analyzer)
+**Model:** `Xenova/distilbert-base-uncased-finetuned-sst-2-english` (269 MB) | [Try the live demo](https://localmode.ai/blocks/text-insights/sentiment-analyzer)
 
 ---
 
@@ -79,7 +79,7 @@ const { summary } = await summarize({
 });
 ```
 
-**Model:** `Xenova/distilbart-cnn-6-6` (~284 MB quantized) | [Try the live demo](https://localmode.ai/blocks/writing-tools/summarize)
+**Model:** `Xenova/distilbart-cnn-6-6` (~1.13 GB) | [Try the live demo](https://localmode.ai/blocks/writing-tools/summarize)
 
 ---
 
@@ -99,7 +99,7 @@ const { translation } = await translate({
 // translation: "Hallo, wie geht es dir?"
 ```
 
-**Model:** `Xenova/opus-mt-en-*` (~100 MB per pair) | [Try the live demo](https://localmode.ai/blocks/writing-tools/translate)
+**Model:** `Xenova/opus-mt-en-*` (~430 MB per pair) | [Try the live demo](https://localmode.ai/blocks/writing-tools/translate)
 
 ---
 
@@ -118,7 +118,7 @@ const { caption } = await captionImage({
 // caption: "a golden retriever playing with a ball in a park"
 ```
 
-**Model:** `onnx-community/Florence-2-base-ft` (223 MB) | [Try the live demo](https://localmode.ai/blocks/image-studio/image-captioner)
+**Model:** `onnx-community/Florence-2-base-ft` (1.09 GB) | [Try the live demo](https://localmode.ai/blocks/image-studio/image-captioner)
 
 ---
 
@@ -159,7 +159,7 @@ const { text } = await extractText({
 });
 ```
 
-**Model:** `Xenova/trocr-small-printed` (~64 MB quantized) | [Try the live demo](https://localmode.ai/blocks/knowledge/semantic-search)
+**Model:** `Xenova/trocr-small-printed` (~251 MB) | [Try the live demo](https://localmode.ai/blocks/knowledge/semantic-search)
 
 ---
 
@@ -200,7 +200,7 @@ segments?.forEach(seg => {
 });
 ```
 
-**Model:** `onnx-community/moonshine-tiny-ONNX` (28 MB) | [Try the live demo](https://localmode.ai/blocks/audio/voice-notes)
+**Model:** `onnx-community/moonshine-tiny-ONNX` (113 MB) | [Try the live demo](https://localmode.ai/blocks/audio/voice-notes)
 
 ---
 
@@ -218,7 +218,7 @@ const { audio, sampleRate } = await synthesizeSpeech({
 });
 ```
 
-**Model:** `Xenova/mms-tts-eng` (~38 MB quantized) | [Try the live demo](https://localmode.ai/blocks/audio/audiobook-reader)
+**Model:** `Xenova/mms-tts-eng` (~114 MB) | [Try the live demo](https://localmode.ai/blocks/audio/audiobook-reader)
 
 ---
 
@@ -238,7 +238,7 @@ const { predictions } = await fillMask({
 // predictions[0].token: "paris", predictions[0].score: 0.95
 ```
 
-**Model:** `onnx-community/ModernBERT-base-ONNX` (151 MB) | [Try the live demo](https://localmode.ai/blocks/writing-tools/complete)
+**Model:** `onnx-community/ModernBERT-base-ONNX` (603 MB) | [Try the live demo](https://localmode.ai/blocks/writing-tools/complete)
 
 ---
 
@@ -258,7 +258,7 @@ const { labels, scores } = await classifyZeroShot({
 // labels: ["account access", "billing", ...], scores: [0.72, 0.68, ...]
 ```
 
-**Model:** `Xenova/mobilebert-uncased-mnli` (27 MB) | [Try the live demo](https://localmode.ai/blocks/text-insights/text-classifier)
+**Model:** `Xenova/mobilebert-uncased-mnli` (100 MB) | [Try the live demo](https://localmode.ai/blocks/text-insights/text-classifier)
 
 ---
 
@@ -281,7 +281,7 @@ const { entities } = await extractEntities({
 // ]
 ```
 
-**Model:** `Xenova/bert-base-NER` (108 MB) | [Try the live demo](https://localmode.ai/blocks/privacy/pii-redactor)
+**Model:** `Xenova/bert-base-NER` (432 MB) | [Try the live demo](https://localmode.ai/blocks/privacy/pii-redactor)
 
 ---
 
@@ -301,7 +301,7 @@ const { answer, score } = await answerQuestion({
 // answer: "Paris", score: 0.98
 ```
 
-**Model:** `Xenova/distilbert-base-cased-distilled-squad` (~66 MB quantized) | [Try the live demo](https://localmode.ai/blocks/knowledge/document-qa)
+**Model:** `Xenova/distilbert-base-cased-distilled-squad` (~262 MB) | [Try the live demo](https://localmode.ai/blocks/knowledge/document-qa)
 
 ---
 
@@ -361,33 +361,33 @@ const { embedding: queryVec } = await embed({ model, value: 'sunset over the oce
 const results = await db.search(queryVec, { k: 10 });
 ```
 
-**Model:** `Xenova/clip-vit-base-patch32` (~154 MB quantized) | [Try the live demo](https://localmode.ai/blocks/photo/image-search)
+**Model:** `Xenova/clip-vit-base-patch32` (~608 MB) | [Try the live demo](https://localmode.ai/blocks/photo/image-search)
 
 ---
 
 ## Summary Table
 
-| # | Feature | Function | Model | Size (quantized) | Quality vs Cloud |
+| # | Feature | Function | Model | Size | Quality vs Cloud |
 |---|---------|----------|-------|------|-----------------|
-| 1 | Semantic Search | `embed()` | `Xenova/bge-small-en-v1.5` | 33 MB | ~99% of OpenAI |
-| 2 | Sentiment Analysis | `classify()` | `Xenova/distilbert-base-uncased-finetuned-sst-2-english` | 67 MB | strong for focused sentiment tasks |
-| 3 | Text Summarization | `summarize()` | `Xenova/distilbart-cnn-6-6` | ~284 MB | ~80% of GPT-5 (ROUGE-2: 20.17) |
-| 4 | Language Translation | `translate()` | `Xenova/opus-mt-en-*` | ~100 MB per pair | ~85% of Google Translate (BLEU) |
-| 5 | Image Captioning | `captionImage()` | `onnx-community/Florence-2-base-ft` | 223 MB | 55-65% of GPT-5 |
+| 1 | Semantic Search | `embed()` | `Xenova/bge-small-en-v1.5` | 134 MB | ~99% of OpenAI |
+| 2 | Sentiment Analysis | `classify()` | `Xenova/distilbert-base-uncased-finetuned-sst-2-english` | 269 MB | strong for focused sentiment tasks |
+| 3 | Text Summarization | `summarize()` | `Xenova/distilbart-cnn-6-6` | ~1.13 GB | ~80% of GPT-5 (ROUGE-2: 20.17) |
+| 4 | Language Translation | `translate()` | `Xenova/opus-mt-en-*` | ~430 MB per pair | ~85% of Google Translate (BLEU) |
+| 5 | Image Captioning | `captionImage()` | `onnx-community/Florence-2-base-ft` | 1.09 GB | 55-65% of GPT-5 |
 | 6 | Object Detection | `detectObjects()` | `onnx-community/dfine_n_coco-ONNX` | 15 MB | 70-80% of cloud vision APIs |
-| 7 | OCR | `extractText()` | `Xenova/trocr-small-printed` | ~64 MB | strong for printed text |
-| 8 | Document Redaction | `redactPII()` | Pattern-based + NER | 0-108 MB | strong for structured PII |
-| 9 | Voice Transcription | `transcribe()` | `onnx-community/moonshine-tiny-ONNX` | 28 MB | ~80% of Whisper API (WER) |
-| 10 | Text-to-Speech | `synthesizeSpeech()` | `Xenova/mms-tts-eng` | ~38 MB | strong for TTS tasks |
-| 11 | Smart Autocomplete | `fillMask()` | `onnx-community/ModernBERT-base-ONNX` | 151 MB | strong for fill-mask tasks |
-| 12 | Email Classification | `classifyZeroShot()` | `Xenova/mobilebert-uncased-mnli` | 27 MB | 92-95% of GPT-5 (MNLI) |
-| 13 | Named Entity Recognition | `extractEntities()` | `Xenova/bert-base-NER` | 108 MB | 93-96% of GPT-5 |
-| 14 | Question Answering | `answerQuestion()` | `Xenova/distilbert-base-cased-distilled-squad` | ~66 MB | 90-93% of GPT-5 (SQuAD F1) |
+| 7 | OCR | `extractText()` | `Xenova/trocr-small-printed` | ~251 MB | strong for printed text |
+| 8 | Document Redaction | `redactPII()` | Pattern-based + NER | 0-432 MB | strong for structured PII |
+| 9 | Voice Transcription | `transcribe()` | `onnx-community/moonshine-tiny-ONNX` | 113 MB | ~80% of Whisper API (WER) |
+| 10 | Text-to-Speech | `synthesizeSpeech()` | `Xenova/mms-tts-eng` | ~114 MB | strong for TTS tasks |
+| 11 | Smart Autocomplete | `fillMask()` | `onnx-community/ModernBERT-base-ONNX` | 603 MB | strong for fill-mask tasks |
+| 12 | Email Classification | `classifyZeroShot()` | `Xenova/mobilebert-uncased-mnli` | 100 MB | 92-95% of GPT-5 (MNLI) |
+| 13 | Named Entity Recognition | `extractEntities()` | `Xenova/bert-base-NER` | 432 MB | 93-96% of GPT-5 |
+| 14 | Question Answering | `answerQuestion()` | `Xenova/distilbert-base-cased-distilled-squad` | ~262 MB | 90-93% of GPT-5 (SQuAD F1) |
 | 15 | Background Removal | `segmentImage()` | `briaai/RMBG-1.4` | 176 MB | strong for foreground segmentation |
 | 16 | Photo Enhancement | `imageToImage()` | `Xenova/swin2SR-lightweight-x2-64` | ~8 MB | strong for structured upscaling |
-| 17 | Cross-Modal Search | `embedImage()` | `Xenova/clip-vit-base-patch32` | ~154 MB | strong for cross-modal retrieval |
+| 17 | Cross-Modal Search | `embedImage()` | `Xenova/clip-vit-base-patch32` | ~608 MB | strong for cross-modal retrieval |
 
-Total size if you use every feature: under 2 GB quantized. In practice, most apps use 2-4 models that together weigh 100-500 MB, cached in the browser's Cache API after the first download, and available offline forever.
+Total size if you use every feature: about 6 GB with the default full-precision files, and roughly a quarter of that with `quantized: true`. In practice, most apps use 2-4 models that together weigh a few hundred MB to about 2 GB, cached in the browser's Cache API after the first download, and available offline forever.
 
 ---
 

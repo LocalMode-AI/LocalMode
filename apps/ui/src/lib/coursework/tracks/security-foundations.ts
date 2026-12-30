@@ -4,6 +4,7 @@
  * passwords, encryption at rest, hashing, privacy and permissions, taught
  * through hands-on work with privacy-first AI blocks.
  */
+import { FORK_DELIVERABLE } from '../fork';
 import type { CourseworkItem } from '../types';
 
 /** Console snippet: look for a word in every IndexedDB database and in Local storage of the current site. */
@@ -222,8 +223,9 @@ export const SECURITY_FOUNDATIONS_ITEMS: CourseworkItem[] = [
       ],
     },
     pinned: true,
+    fork: true,
     scenario:
-      'A friend keeps private notes in a browser app and asks: "If someone copies the files on my laptop, can they read my notes?" You will look instead of guessing.\n\nThe app is the [Encrypted Vault](/blocks/privacy/encrypted-vault). It turns your passphrase into a key, encrypts each note with it, and saves the result in IndexedDB, a small database inside the browser.',
+      'A friend keeps private notes in a browser app and asks: "If someone copies the files on my laptop, can they read my notes?" You will look instead of guessing.\n\nThe app is the Encrypted Vault. It turns your passphrase into a key, encrypts each note with it, and saves the result in IndexedDB, a small database inside the browser.',
     terms: [
       { term: 'Ciphertext', meaning: 'Encrypted data. It looks random without the key.' },
       { term: 'AES-GCM', meaning: 'A standard way to encrypt with a secret key. It also notices if the ciphertext was changed.' },
@@ -326,6 +328,7 @@ console.log('plaintext: ' + bytes + ' bytes, expected ciphertext: ' + 4 * Math.c
       },
     ],
     deliverables: [
+      FORK_DELIVERABLE,
       {
         title: 'Lab notes',
         detail: 'Your answers to the five tasks, with the two tables and the half page for your friend. At most three pages.',
@@ -407,8 +410,9 @@ console.log('plaintext: ' + bytes + ' bytes, expected ciphertext: ' + 4 * Math.c
       ],
     },
     pinned: true,
+    fork: true,
     scenario:
-      'The [Encrypted Vault](/blocks/privacy/encrypted-vault) turns your passphrase into the key for your notes. If someone copies the vault data, only the passphrase protects them.\n\nWhile you type a new passphrase, a bar says Weak, Good or Strong. Can you trust it? You will find out with some arithmetic and one measurement.',
+      'The Encrypted Vault turns your passphrase into the key for your notes. If someone copies the vault data, only the passphrase protects them.\n\nWhile you type a new passphrase, a bar says Weak, Good or Strong. Can you trust it? You will find out with some arithmetic and one measurement.',
     terms: [
       { term: 'Entropy', meaning: 'How hard a random secret is to guess, in bits. One more bit means twice as many guesses.' },
       { term: 'PBKDF2', meaning: 'A deliberately slow way to turn a passphrase into a key. It repeats the same step many times.' },
@@ -420,7 +424,7 @@ console.log('plaintext: ' + bytes + ' bytes, expected ciphertext: ' + 4 * Math.c
       {
         title: 'Find the rule behind the bar',
         body:
-          'Open the first source file listed on this page and find the function `estimateStrength`. Write its rule in one or two plain sentences.\n\nThen test your understanding. Open the vault in a new browser profile and type into the **Passphrase** field without submitting. Right-click the bar and choose **Inspect**. The number in `aria-valuenow` is the score.',
+          'Open `apps/ui/src/app/blocks/privacy/encrypted-vault/encrypted-vault.tsx` and find the function `estimateStrength`. Write its rule in one or two plain sentences.\n\nThen test it. Click your profile picture in Chrome, then **Add Chrome Profile**. In the new profile, open `http://localhost:3000/blocks/privacy/encrypted-vault` and type into the **Passphrase** field without submitting. Right-click the bar and choose **Inspect**. The score is in `aria-valuenow`, on the selected line or the line above it.',
         checklist: [
           'The rule in your own words, with the limits for Weak, Good and Strong',
           'Two test passphrases where you predicted the score correctly, with screenshots',
@@ -430,7 +434,8 @@ console.log('plaintext: ' + bytes + ' bytes, expected ciphertext: ' + 4 * Math.c
       {
         title: 'Make ten passphrases',
         body:
-          'Make three phrases of 3, 4 and 5 random words. Make three random strings. Then invent four passwords the way people really do, such as a word with a year and a symbol.\n\nThe snippet makes the random part for you. For the words, look up each five-digit number in the [EFF word list](https://www.eff.org/files/2016/07/18/eff_large_wordlist.txt).',
+          'Make three phrases of 3, 4 and 5 random words, with a space between the words. Make three random strings. Then invent four passwords the way people really do, such as a word with a year and a symbol.\n\nThe snippet makes the random part for you: paste it into the Console of the vault tab. For the words, look up each five-digit number in the [EFF word list](https://www.eff.org/files/2016/07/18/eff_large_wordlist.txt).',
+        note: 'The first time you paste into the Console, the browser may ask you to type `allow pasting`. After each result the Console also prints `undefined`. You can ignore that.',
         code: [
           {
             lang: 'js',
@@ -509,12 +514,13 @@ console.log(((performance.now() - start) / 10).toFixed(1) + ' ms per guess');`,
         extras: [
           {
             title: 'Hint: how to see the record',
-            body: 'Create a vault with a throwaway passphrase. In DevTools, open **Application** > **IndexedDB** > `vectordb_vault_privacy-vault` > `documents`. Then search `packages/react/src/hooks/use-encrypted-vault.ts` for `verifier` to see how the page checks a passphrase.',
+            body: 'Score all ten passphrases first: once a vault exists, the bar no longer shows. Then create a vault with a throwaway passphrase. In DevTools, open **Application** > **IndexedDB** > `vectordb_vault_privacy-vault` > `documents` and click the small triangles to open `__vault_meta__`. Then search `packages/react/src/hooks/use-encrypted-vault.ts` for `verifier` to see how the page checks a passphrase.',
           },
         ],
       },
     ],
     deliverables: [
+      FORK_DELIVERABLE,
       {
         title: 'Spreadsheet',
         detail: 'One row per passphrase: how you made it, entropy, score, label, and the three crack times. Formulas visible.',
@@ -600,8 +606,9 @@ console.log(((performance.now() - start) / 10).toFixed(1) + ' ms per guess');`,
       ],
     },
     pinned: true,
+    fork: true,
     scenario:
-      'Someone has been guessing passphrases on a shared computer. The [Encrypted Vault](/blocks/privacy/encrypted-vault) wrote every failed attempt into its **Audit log**. Can the intruder remove the evidence without anyone noticing?\n\nYou play the intruder, in your own browser, with a throwaway passphrase and made-up notes.',
+      'Someone has been guessing passphrases on a shared computer. The Encrypted Vault wrote every failed attempt into its **Audit log**. Can the intruder remove the evidence without anyone noticing?\n\nYou play the intruder, in your own browser, with a throwaway passphrase and made-up notes.',
     terms: [
       { term: 'Hash', meaning: 'A short fingerprint of some data. The same data always gives the same fingerprint, and you cannot go back.' },
       { term: 'SHA-256', meaning: 'A common hash function. Its result is always 256 bits long.' },
@@ -757,6 +764,7 @@ console.log('new hash: ' + row.metadata.hash);`,
       },
     ],
     deliverables: [
+      FORK_DELIVERABLE,
       {
         title: 'Lab notes',
         detail: 'Your three hash pairs, the two recalculated hashes, the reload explanation and your fix. At most three pages.',
@@ -846,6 +854,7 @@ console.log('new hash: ' + row.metadata.hash);`,
       { term: 'Precision', meaning: 'Of everything the tool replaced, the share that really was personal data.' },
       { term: 'Regular expression', meaning: 'A pattern that describes what a piece of text must look like, for example three digits and a dash.' },
     ],
+    liveSource: true,
     tasks: [
       {
         title: 'Follow the camera permission',
@@ -1370,7 +1379,7 @@ console.log('new hash: ' + row.metadata.hash);`,
     ],
     prerequisites: [
       'At least two other items of this track, so you know DevTools, IndexedDB and permissions.',
-      'A Git repository that your team and your instructor can open.',
+      'A GitHub account for every member. The team works in one shared fork.',
     ],
     uses: {
       packages: ['@localmode/core', '@localmode/react'],
@@ -1385,6 +1394,7 @@ console.log('new hash: ' + row.metadata.hash);`,
       repoPaths: ['apps/ui/src/app/blocks', 'packages/core/src/security', 'packages/react/src', 'apps/ui/next.config.mjs'],
     },
     pinned: true,
+    fork: true,
     scenario:
       'A city library wants to offer AI tools on its public computers: a vault for notes, a redactor, a chat, voice notes. They all run in the browser. The board asks your team for an independent review.\n\nPick **two** tools from **Live blocks** on this page. All visitors use the same browser profile on a computer, one after another, and nobody clears it. Your question is always what the next person can find or do.',
     terms: [
@@ -1503,7 +1513,7 @@ console.log('new hash: ' + row.metadata.hash);`,
     deliverables: [
       {
         title: 'Team repository',
-        detail: 'Proposal, data map, threats, test plan with review comments, and one evidence folder per test.',
+        detail: 'The link to your fork with the proposal, data map, threats, test plan with review comments, and one evidence folder per test.',
         evidence: 'repo',
       },
       { title: 'Report and privacy notice', detail: 'At most eight pages for the board, plus the notice.', evidence: 'writeup' },

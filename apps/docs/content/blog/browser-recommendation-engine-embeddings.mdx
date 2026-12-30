@@ -6,7 +6,7 @@ date: 2026-02-02
 dateModified: "2026-05-27"
 faq:
   - question: "How does a browser-based recommendation engine work without a server?"
-    answer: "Items are embedded into 384-dimensional vectors using a 33 MB model (BGE-small-en-v1.5). User preferences are computed by averaging the vectors of liked items into a preference centroid. Recommendations are found via nearest-neighbor search against the catalog using cosine similarity, with all data staying in IndexedDB on the user's device."
+    answer: "Items are embedded into 384-dimensional vectors using a 134 MB model (BGE-small-en-v1.5). User preferences are computed by averaging the vectors of liked items into a preference centroid. Recommendations are found via nearest-neighbor search against the catalog using cosine similarity, with all data staying in IndexedDB on the user's device."
   - question: "What recommendation modes are supported with browser-based embeddings?"
     answer: "Three modes: 'More Like This' finds items similar to a specific product using its stored vector, 'For You' builds a user preference vector by averaging liked item embeddings, and 'Trending in Your Taste' combines the preference vector with metadata filters like category, price range, and minimum rating."
   - question: "How does a browser recommendation engine handle the cold start problem?"
@@ -52,7 +52,7 @@ That makes content-based filtering a perfect fit for the browser. Here is the pi
 │                                     │ (personalized) │              │
 │                                     └───────────────┘              │
 │                                                                     │
-│  Model: BGE-small-en-v1.5 (33MB, downloads once, cached)           │
+│  Model: BGE-small-en-v1.5 (134MB, downloads once, cached)           │
 │  Storage: IndexedDB (persists across sessions, unlimited*)          │
 └─────────────────────────────────────────────────────────────────────┘
 ```
@@ -92,7 +92,7 @@ const model = transformers.embedding('Xenova/bge-small-en-v1.5');
 The `dimensions` value must match the model output. BGE-small-en-v1.5 produces 384-dimensional vectors. The typed generic `<ItemMetadata>` gives you autocomplete on metadata fields and compile-time errors if your filters reference a field that does not exist.
 
 <Callout type="info" title="Model size">
-  BGE-small-en-v1.5 is 33MB quantized. It downloads once, caches in the browser via the Transformers.js cache, and runs offline after that. For larger catalogs where you need higher recall, BGE-base-en-v1.5 (438MB, 768 dimensions) is a good step up.
+  BGE-small-en-v1.5 is 134MB. It downloads once, caches in the browser via the Transformers.js cache, and runs offline after that. For larger catalogs where you need higher recall, BGE-base-en-v1.5 (438MB, 768 dimensions) is a good step up.
 </Callout>
 
 ---
@@ -536,7 +536,7 @@ export async function recommend(
 }
 ```
 
-That is a fully functional recommendation engine in about 80 lines of TypeScript. No server. No API key. No per-request billing. The embedding model is 33MB. The entire thing runs offline after the first visit.
+That is a fully functional recommendation engine in about 80 lines of TypeScript. No server. No API key. No per-request billing. The embedding model is 134MB. The entire thing runs offline after the first visit.
 
 ---
 

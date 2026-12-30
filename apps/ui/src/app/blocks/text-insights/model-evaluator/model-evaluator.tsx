@@ -39,13 +39,13 @@ const CLASSIFIER_MODELS: ModelOption[] = [
     id: 'Xenova/distilbert-base-uncased-finetuned-sst-2-english',
     name: 'DistilBERT Sentiment',
     description: 'Fine-tuned for binary sentiment classification (POSITIVE / NEGATIVE)',
-    size: '67 MB',
+    size: '268 MB',
   },
   {
     id: 'Xenova/mobilebert-uncased-mnli',
     name: 'MobileBERT Zero-Shot',
     description: 'Zero-shot classification via natural language inference',
-    size: '27 MB',
+    size: '100 MB',
   },
 ];
 
@@ -140,7 +140,7 @@ interface RichOption {
   id: string;
   name: string;
   description: string;
-  /** Optional size / count badge (e.g. "67MB", "24 items"). */
+  /** Optional size / count badge (e.g. "268 MB", "24 items"). */
   meta?: string;
 }
 
@@ -296,6 +296,11 @@ function EvaluateInner() {
     setResults(null);
     setProgress(null);
     reset();
+  };
+
+  const dismissError = () => {
+    reset();
+    load.clearError();
   };
 
   const selectModel = (id: string) => {
@@ -460,7 +465,7 @@ function EvaluateInner() {
 
       {appErr && (
         <span>
-          <ErrorAlert message={appErr.message} onRetry={() => void run()} onDismiss={reset} />
+          <ErrorAlert message={appErr.message} onRetry={() => void run()} onDismiss={dismissError} />
         </span>
       )}
 

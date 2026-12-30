@@ -88,7 +88,7 @@ const ROUTES = {
 
 /**
  * Cold-cache ceiling for steps that trigger a real model download (Whisper
- * tiny ~40MB, bge-small ~34MB, DistilBART ~200MB, Granite 350M ~580MB,
+ * tiny ~154MB, bge-small ~134MB, DistilBART ~200MB, Granite 350M ~580MB,
  * Kokoro ~90MB) plus inference. Warm runs finish in seconds.
  */
 const COLD_MODEL_TIMEOUT_MS = 8 * 60 * 1000;
@@ -202,6 +202,23 @@ function blockAlert(page: Page) {
 async function expectNoBlockError(page: Page): Promise<void> {
   const errorTexts = await blockAlert(page).allInnerTexts();
   expect(errorTexts, 'audio block error surface must stay empty').toEqual([]);
+}
+
+/** What the live lane records about the page's microphone requests. */
+interface MicrophoneLog {
+  requests: number;
+  tracks: MediaStreamTrack[];
+  hold: boolean;
+  answer: () => void;
+}
+
+type MicrophoneWindow = Window & { __microphone: MicrophoneLog };
+
+/** State of every microphone track the page has received, in order. */
+function microphoneTracks(page: Page): Promise<string[]> {
+  return page.evaluate(() =>
+    (window as unknown as MicrophoneWindow).__microphone.tracks.map((track) => track.readyState),
+  );
 }
 
 /** The block's primary live status region, located by its accessible name. */
@@ -330,6 +347,20 @@ test('voice-notes: records fake-mic speech, Whisper transcribes it, and note sea
 test('live-transcription: fake-mic stream through real getUserMedia + energy VAD yields a fixture utterance', async ({
   page,
 }) => {
+  // Records every track the browser hands out, and can hold a request back the
+  // way an open permission prompt does.
+  await page.addInitScript(() => {
+    const log: MicrophoneLog = { requests: 0, tracks: [], hold: false, answer: () => {} };
+    (window as unknown as MicrophoneWindow).__microphone = log;
+    const real = MediaDevices.prototype.getUserMedia;
+    MediaDevices.prototype.getUserMedia = async function (constraints) {
+      log.requests++;
+      if (log.hold) await new Promise<void>((resolve) => (log.answer = resolve));
+      const stream = await real.call(this, constraints);
+      log.tracks.push(...stream.getTracks());
+      return stream;
+    };
+  });
   await page.goto(ROUTES.liveTranscription);
   const status = statusRegion(page);
   const utterances = page.getByRole('list', { name: 'Utterances' }).getByRole('listitem');
@@ -388,6 +419,32 @@ test('live-transcription: fake-mic stream through real getUserMedia + energy VAD
   await page.getByRole('button', { name: 'Stop' }).click();
   await expect(status).toHaveAttribute('data-status', 'ready', { timeout: 60_000 });
   await expectNoBlockError(page);
+  await expect.poll(() => microphoneTracks(page)).toEqual(['ended']);
+
+  // Stop before the browser hands the microphone over: it goes off on arrival.
+  await page.evaluate(() => {
+    (window as unknown as MicrophoneWindow).__microphone.hold = true;
+  });
+  await page.getByRole('button', { name: 'Start live session' }).click();
+  await expect
+    .poll(() => page.evaluate(() => (window as unknown as MicrophoneWindow).__microphone.requests))
+    .toBe(2);
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await page.evaluate(() => {
+    const log = (window as unknown as MicrophoneWindow).__microphone;
+    log.hold = false;
+    log.answer();
+  });
+  await expect.poll(() => microphoneTracks(page)).toEqual(['ended', 'ended']);
+  await expect(status).toHaveAttribute('data-status', 'ready');
+  await expectNoBlockError(page);
+
+  // The next session listens with a microphone of its own, and Stop ends it.
+  await page.getByRole('button', { name: 'Start live session' }).click();
+  await expect(status).toHaveAttribute('data-status', /listening|transcribing/);
+  expect(await microphoneTracks(page)).toEqual(['ended', 'ended', 'live']);
+  await page.getByRole('button', { name: 'Stop' }).click();
+  await expect.poll(() => microphoneTracks(page)).toEqual(['ended', 'ended', 'ended']);
 });
 
 test('meeting-assistant: pasted fixture transcript → summary + action items + export; audio path + cancel', async ({
@@ -495,7 +552,7 @@ test('meeting-assistant: pasted fixture transcript → summary + action items + 
     .locator('input[type="file"]')
     .setInputFiles(MEETING_WAV);
 
-  // Transcribe: REAL Whisper tiny (~40MB cold in this fresh context). The audio
+  // Transcribe: REAL Whisper tiny (~154MB cold in this fresh context). The audio
   // path runs to COMPLETION: all three steps done, the transcript carries the
   // fixture's spoken words, and the audio is playable inline.
   await expect

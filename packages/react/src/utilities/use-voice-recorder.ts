@@ -40,9 +40,16 @@ export interface UseVoiceRecorderReturn {
   stream: MediaStream | null;
   /** Error from recording (e.g., permission denied) */
   error: AppError | null;
-  /** Start recording audio from the microphone */
+  /**
+   * Start recording audio from the microphone. Does nothing while a recording
+   * is running; a second call before the permission is granted replaces the first.
+   */
   startRecording: () => Promise<void>;
-  /** Stop recording and return the audio blob */
+  /**
+   * Stop recording and return the audio blob. Before the microphone permission
+   * is answered this cancels the start and returns null: a microphone granted
+   * later is released at once.
+   */
   stopRecording: () => Promise<Blob | null>;
   /**
    * Current input volume as RMS in [0, 1]. Returns 0 when not recording.
@@ -97,6 +104,9 @@ export function useVoiceRecorder(
   const chunksRef = useRef<Blob[]>([]);
   const streamRef = useRef<MediaStream | null>(null);
   const mountedRef = useRef(true);
+  // Raised by every start, stop and unmount. A start whose number is no longer
+  // the current one must release the microphone it receives.
+  const sessionRef = useRef(0);
 
   // Lazy volume-metering plumbing — created on first getVolume() while
   // recording, torn down on stop/unmount.
@@ -129,6 +139,7 @@ export function useVoiceRecorder(
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      sessionRef.current += 1;
       teardownAnalyser();
       const recorder = mediaRecorderRef.current;
       if (recorder && recorder.state !== 'inactive') {
@@ -142,8 +153,12 @@ export function useVoiceRecorder(
   }, []);
 
   const startRecording = async () => {
-    if (IS_SERVER) return;
+    if (IS_SERVER || !mountedRef.current) return;
 
+    const active = mediaRecorderRef.current;
+    if (active && active.state !== 'inactive') return;
+
+    const session = ++sessionRef.current;
     setError(null);
 
     let mediaStream: MediaStream | null = null;
@@ -161,6 +176,11 @@ export function useVoiceRecorder(
 
       mediaStream = await navigator.mediaDevices.getUserMedia({ audio });
 
+      if (session !== sessionRef.current) {
+        mediaStream.getTracks().forEach(track => track.stop());
+        return;
+      }
+
       // Determine supported MIME type
       const preferredType = options?.mimeType ?? DEFAULT_MIME_TYPE;
       const mimeType =
@@ -169,26 +189,25 @@ export function useVoiceRecorder(
           : FALLBACK_MIME_TYPE;
 
       const mediaRecorder = new MediaRecorder(mediaStream, { mimeType });
-      mediaRecorderRef.current = mediaRecorder;
-      chunksRef.current = [];
-
+      const chunks: Blob[] = [];
       mediaRecorder.ondataavailable = (e) => {
         if (e.data.size > 0) {
-          chunksRef.current.push(e.data);
+          chunks.push(e.data);
         }
       };
 
       mediaRecorder.start();
+      mediaRecorderRef.current = mediaRecorder;
+      chunksRef.current = chunks;
       streamRef.current = mediaStream;
-      if (mountedRef.current) {
-        setStream(mediaStream);
-        setRecording(true);
-      }
+      setStream(mediaStream);
+      setRecording(true);
     } catch (err) {
       // Release the microphone if we acquired it before failing.
       mediaStream?.getTracks().forEach(track => track.stop());
 
-      if (!mountedRef.current) return;
+      // Stopped, replaced or unmounted in the meantime: nothing to report.
+      if (session !== sessionRef.current) return;
 
       const isDenied =
         err instanceof DOMException && err.name === 'NotAllowedError';
@@ -204,6 +223,9 @@ export function useVoiceRecorder(
   const stopRecording = (): Promise<Blob | null> => {
     if (IS_SERVER) return Promise.resolve(null);
 
+    // Cancels a start that still waits for the microphone permission.
+    sessionRef.current += 1;
+
     return new Promise((resolve) => {
       const mediaRecorder = mediaRecorderRef.current;
       if (!mediaRecorder || mediaRecorder.state === 'inactive') {
@@ -217,26 +239,23 @@ export function useVoiceRecorder(
         return;
       }
 
+      const chunks = chunksRef.current;
       mediaRecorder.onstop = () => {
-        // Release the volume meter before stopping the tracks.
-        teardownAnalyser();
-
         // Stop all tracks to release the microphone
         mediaRecorder.stream.getTracks().forEach(track => track.stop());
 
-        const blob =
-          chunksRef.current.length > 0
-            ? new Blob(chunksRef.current, { type: mediaRecorder.mimeType })
-            : null;
-
-        chunksRef.current = [];
-        mediaRecorderRef.current = null;
-        streamRef.current = null;
-        if (mountedRef.current) {
-          setRecording(false);
-          setStream(null);
+        // A new recording may have begun before this event; it keeps its state.
+        if (mediaRecorderRef.current === mediaRecorder) {
+          teardownAnalyser();
+          chunksRef.current = [];
+          mediaRecorderRef.current = null;
+          streamRef.current = null;
+          if (mountedRef.current) {
+            setRecording(false);
+            setStream(null);
+          }
         }
-        resolve(blob);
+        resolve(chunks.length > 0 ? new Blob(chunks, { type: mediaRecorder.mimeType }) : null);
       };
 
       mediaRecorder.stop();

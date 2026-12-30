@@ -15,16 +15,16 @@ export const metadata: Metadata = {
   alternates: { canonical: '/blocks/text-insights/text-classifier' },
   openGraph: {
     title: 'Text Classifier',
-    description: 'Sort any message into your own set of labels. Add or remove categories, then see which label wins and how every other label ranked. The model loads only when you press Run.',
+    description: 'Sort any message into your own set of labels. Add or remove categories, then see which label wins and how every other label ranked. The model loads only when you press Classify.',
     url: '/blocks/text-insights/text-classifier',
     type: 'website',
-    images: [ogImageUrl({ title: 'Text Classifier', description: 'Sort any message into your own set of labels. Add or remove categories, then see which label wins and how every other label ranked. The model loads only when you press Run.', eyebrow: 'LocalMode Blocks' })],
+    images: [ogImageUrl({ title: 'Text Classifier', description: 'Sort any message into your own set of labels. Add or remove categories, then see which label wins and how every other label ranked. The model loads only when you press Classify.', eyebrow: 'LocalMode Blocks' })],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Text Classifier',
-    description: 'Sort any message into your own set of labels. Add or remove categories, then see which label wins and how every other label ranked. The model loads only when you press Run.',
-    images: [ogImageUrl({ title: 'Text Classifier', description: 'Sort any message into your own set of labels. Add or remove categories, then see which label wins and how every other label ranked. The model loads only when you press Run.', eyebrow: 'LocalMode Blocks' })],
+    description: 'Sort any message into your own set of labels. Add or remove categories, then see which label wins and how every other label ranked. The model loads only when you press Classify.',
+    images: [ogImageUrl({ title: 'Text Classifier', description: 'Sort any message into your own set of labels. Add or remove categories, then see which label wins and how every other label ranked. The model loads only when you press Classify.', eyebrow: 'LocalMode Blocks' })],
   },
 };
 
@@ -32,7 +32,7 @@ export default function TextClassifierBlockPage() {
   return (
     <BlockShell
       title="Text Classifier"
-      description="Sort any message into your own set of labels. Add or remove categories, then see which label wins and how every other label ranked. The model loads only when you press Run."
+      description="Sort any message into your own set of labels. Add or remove categories, then see which label wins and how every other label ranked. The model loads only when you press Classify."
       name="text-insights/text-classifier"
       source={readBlockSource('text-insights/text-classifier')}
     >

@@ -43,11 +43,11 @@ export interface AgentModelEntry {
   id: string;
   /** Human-readable name. */
   name: string;
-  /** Human-readable size (e.g. "1.1GB"). */
+  /** Human-readable size (e.g. "980 MB"). */
   size: string;
   /** Size in bytes (from the WebLLM catalog). */
   sizeBytes: number;
-  /** Size tier — medium (1–2.2GB) / large (2.2GB+). */
+  /** Size tier — medium (under 2.2GB) / large (2.2GB+). */
   tier: ModelTier;
   /** Context window in tokens. */
   contextLength: number;
@@ -57,7 +57,7 @@ export interface AgentModelEntry {
 
 /** The curated model ids offered by the block, in tier order. */
 const CURATED_MODEL_IDS: readonly string[] = [
-  // Medium (1GB – 2.2GB)
+  // Medium (under 2.2GB)
   'Qwen3-1.7B-q4f16_1-MLC',
   'Qwen2.5-3B-Instruct-q4f16_1-MLC',
   'Llama-3.2-3B-Instruct-q4f16_1-MLC',
@@ -506,7 +506,7 @@ export function DataExtractorBlock() {
     id: m.id,
     name: m.name,
     backend: 'webgpu',
-    category: m.tier === 'large' ? 'Large (2.2GB+)' : 'Medium (1-2.2GB)',
+    category: m.tier === 'large' ? 'Large (2.2GB+)' : 'Medium (under 2.2GB)',
     size: m.size,
     cached: m.id === modelId ? cached : undefined,
   }));
@@ -608,10 +608,10 @@ export function DataExtractorBlock() {
       </p>
       <button
         type="button"
-        onClick={() => void load()}
+        onClick={() => void load().catch(() => {/* surfaced via modelError */})}
         className="inline-flex h-9 w-fit items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
       >
-        Load model
+        {status === 'error' ? 'Try again' : 'Load model'}
       </button>
     </div>
   );
@@ -624,7 +624,7 @@ export function DataExtractorBlock() {
       data-model-id={modelId}
       className="flex flex-col gap-2"
     >
-      {status === 'idle' ? (
+      {status === 'idle' || status === 'error' ? (
         <CapabilityGate requires="webgpu" fallback={webgpuGate}>
           {loadArea}
         </CapabilityGate>

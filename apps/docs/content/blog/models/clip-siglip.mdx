@@ -10,7 +10,7 @@ faq:
   - question: "What tasks can CLIP and SigLIP models perform in the browser?"
     answer: "They enable cross-modal search by mapping text and images into a shared vector space. You can index photos with visual embeddings, then search them with natural language queries like 'sunset over the ocean' or build visual similarity features."
   - question: "How large is the smallest CLIP model download?"
-    answer: "CLIP-ViT-Base-Patch32 is 340MB for the vision encoder. Transformers.js loads encoders lazily, so text-only users download only the text encoder. The largest variant (CLIP-ViT-Large-Patch14) is approximately 1.2GB."
+    answer: "CLIP-ViT-Base-Patch32 is 340MB for the vision encoder. Transformers.js loads encoders lazily, so text-only users download only the text encoder. The largest variant (CLIP-ViT-Large-Patch14) is approximately 1.71GB."
   - question: "Do CLIP and SigLIP models require WebGPU?"
     answer: "No. All CLIP and SigLIP variants run on WASM via Transformers.js, so they work in every modern browser without requiring WebGPU support."
 ---
@@ -21,7 +21,7 @@ OpenAI's CLIP and Google's SigLIP - multimodal embedding models that connect tex
 
 ## Overview
 
-The CLIP & SigLIP Multimodal family is available through Transformers.js in LocalMode, with model sizes ranging from 340MB–1.2GB (vision encoder). The primary task for these models is **multimodal-embedding**, and they can be used with any application built on the LocalMode SDK.
+The CLIP & SigLIP Multimodal family is available through Transformers.js in LocalMode, with model sizes ranging from 601MB–1.71GB. The primary task for these models is **multimodal-embedding**, and they can be used with any application built on the LocalMode SDK.
 
 Running CLIP & SigLIP Multimodal models locally in the browser eliminates API costs, removes network latency, and keeps all user data on-device. After the initial model download, inference is instant and works offline. Each model variant targets a different trade-off between size, speed, and quality - choose based on your users' device capabilities and your application's requirements.
 
@@ -39,10 +39,10 @@ The following table lists every CLIP & SigLIP Multimodal variant available throu
 
 | Model ID | Provider | Size | Speed | Quality | Context | Device |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Xenova/clip-vit-base-patch32](https://huggingface.co/openai/clip-vit-base-patch32) | Transformers.js | 340MB | Fast | Good | 512d | WASM |
-| [Xenova/siglip-base-patch16-224](https://huggingface.co/google/siglip-base-patch16-224) | Transformers.js | 400MB | Medium | High | 768d | WASM |
-| [Xenova/clip-vit-base-patch16](https://huggingface.co/openai/clip-vit-base-patch16) | Transformers.js | 340MB | Medium | Good | 512d | WASM |
-| [Xenova/clip-vit-large-patch14](https://huggingface.co/openai/clip-vit-large-patch14) | Transformers.js | ~1.2GB | Slow | High | 768d | WASM |
+| [Xenova/clip-vit-base-patch32](https://huggingface.co/openai/clip-vit-base-patch32) | Transformers.js | 608MB | Fast | Good | 512d | WASM |
+| [Xenova/siglip-base-patch16-224](https://huggingface.co/google/siglip-base-patch16-224) | Transformers.js | 816MB | Medium | High | 768d | WASM |
+| [Xenova/clip-vit-base-patch16](https://huggingface.co/openai/clip-vit-base-patch16) | Transformers.js | 601MB | Medium | Good | 512d | WASM |
+| [Xenova/clip-vit-large-patch14](https://huggingface.co/openai/clip-vit-large-patch14) | Transformers.js | ~1.71GB | Slow | High | 768d | WASM |
 
 ### Size Distribution
 
@@ -91,7 +91,7 @@ CLIP & SigLIP Multimodal models are a strong choice when:
 
 - **You need multimodal-embedding** - CLIP & SigLIP Multimodal is optimized for multimodal-embedding tasks with models across multiple size tiers.
 - **Browser compatibility matters** - Available through 1 provider (transformers), ensuring coverage across Chrome, Firefox, Safari, and Edge.
-- **Size flexibility is important** - The 340MB–1.2GB range means you can target everything from mobile devices to high-end desktops with the same model family.
+- **Size flexibility is important** - The 601MB–1.71GB range means you can target everything from mobile devices to high-end desktops with the same model family.
 
 
 ## HuggingFace Model Cards

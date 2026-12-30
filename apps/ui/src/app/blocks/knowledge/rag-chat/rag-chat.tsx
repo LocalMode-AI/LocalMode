@@ -50,16 +50,17 @@ import { cn } from '@/lib/utils';
 
 /* ─────────────────────────────── constants ────────────────────────────── */
 
-/** Embedding model that defines the corpus space (~34 MB). */
+/** Embedding model that defines the corpus space (~134 MB). */
 const DEFAULT_EMBEDDING_MODEL_ID = 'Xenova/bge-small-en-v1.5';
 
 /** Display metadata for the embedding model card. */
 const EMBEDDING_MODEL_META: Record<string, { name: string; size: string }> = {
-  'Xenova/bge-small-en-v1.5': { name: 'BGE Small EN v1.5', size: '34 MB' },
+  'Xenova/bge-small-en-v1.5': { name: 'BGE Small EN v1.5', size: '134 MB' },
 };
 
 /** Small instruct model both engines use for grounded answers (loads on first ask). */
 const ANSWER_MODEL_ID = 'onnx-community/granite-4.0-350m-ONNX-web';
+const ANSWER_MODEL_SIZE = '580 MB';
 
 /** Generation budget for the LangChain engine's ChatLocalMode. */
 const GENERATION_MAX_TOKENS = 512;
@@ -171,7 +172,7 @@ interface RagSession {
   engine: KnowledgeBaseEngine;
   engineKind: EngineKind;
   documents: RawDocument[];
-  addDocuments: (docs: Array<Omit<RawDocument, 'id' | 'addedAt'>>) => Promise<void>;
+  addDocuments: (docs: Array<Omit<RawDocument, 'id' | 'addedAt'>>) => Promise<boolean>;
   removeDocument: (docId: string) => Promise<void>;
   clearAll: () => Promise<void>;
   chunking: ChunkingMode;
@@ -316,9 +317,12 @@ export function RagChatBlock() {
     kb.setEngineKind(kind);
   };
 
+  // A failed engine or model switch leaves no engine; loadModel() finishes it.
+  const loadFailed = kb.modelStatus === 'error' || (!kb.engine && !kb.busy && kb.error !== null);
+
   // ── block-root status line ──
   const progressTick = kb.reingestProgress ?? kb.ingestProgress;
-  const working = kb.busy || (!kb.engine && kb.documents.length > 0);
+  const working = kb.busy || (!kb.engine && kb.documents.length > 0 && !loadFailed);
   const statusText = working
     ? kb.modelStatus === 'loading'
       ? `loading embedding model… ${Math.round(kb.modelProgress * 100)}%`
@@ -420,8 +424,23 @@ export function RagChatBlock() {
           <p className="text-xs text-muted-foreground">
             Embedding model: <span className="font-medium">{modelMeta.name}</span>
             {modelMeta.size ? ` (${modelMeta.size})` : ''} - not loaded. It downloads on the first
-            ingest or an engine switch; the granite answer model downloads on the first ask.
+            ingest or an engine switch; the granite answer model
+            ({ANSWER_MODEL_SIZE}) downloads on the first ask.
           </p>
+        ) : loadFailed ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs text-muted-foreground">
+              <span className="font-medium">{modelMeta.name}</span>{' '}
+              {modelMeta.size ? `(${modelMeta.size})` : ''} did not load.
+            </p>
+            <button
+              type="button"
+              onClick={() => void kb.loadModel().catch(() => {/* surfaced via kb.error */})}
+              className="inline-flex h-7 items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              Try again
+            </button>
+          </div>
         ) : (
           <ModelDownloader
             name={modelMeta.name}
@@ -463,7 +482,11 @@ export function RagChatBlock() {
         </div>
       ) : (
         <p className="p-4 text-sm text-muted-foreground">
-          {kb.switching || kb.documents.length > 0 ? 'Re-ingesting the corpus…' : 'Preparing engine…'}
+          {loadFailed
+            ? 'The corpus returns once the embedding model has loaded.'
+            : kb.switching || kb.documents.length > 0
+              ? 'Re-ingesting the corpus…'
+              : 'Preparing engine…'}
         </p>
       )}
     </div>
@@ -507,10 +530,10 @@ function IngestSection({ session }: { session: RagSession }) {
 
   const addDraft = async () => {
     if (!draftTrimmed || busy) return;
-    await session.addDocuments([
+    const added = await session.addDocuments([
       { title: deriveTitle(draftTrimmed), text: draftTrimmed, source: 'text' },
     ]);
-    setDraft('');
+    if (added) setDraft('');
   };
 
   const loadSamples = async () => {

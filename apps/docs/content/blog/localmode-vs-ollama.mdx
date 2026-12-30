@@ -103,7 +103,7 @@ This is where Ollama has a clear advantage in sheer breadth.
 
 Ollama's library includes large models that simply cannot run in a browser: 70B parameter models, mixture-of-experts architectures like Mixtral 8x7B, and high-precision quantizations that require 32+ GB of RAM. If you need Llama 3.1 70B or Command-R+ 104B, Ollama is your tool.
 
-LocalMode's curated catalog focuses on models that are practical for browser delivery - typically 0.5B to 9B parameters at 4-bit quantization, ranging from 78 MB to 5 GB. Every model in the catalog has been tested for browser compatibility and download size.
+LocalMode's curated catalog focuses on models that are practical for browser delivery - typically 0.5B to 9B parameters at 4-bit quantization, ranging from about 100 MB to 5 GB. Every model in the catalog has been tested for browser compatibility and download size.
 
 ---
 
@@ -133,7 +133,7 @@ This is where the comparison shifts significantly. Ollama is primarily an LLM ru
 | RAG pipeline | Requires orchestration | Yes (built-in chunking, embedding, search, reranking pipeline) |
 | Agent framework | Via tool calling | Yes (built-in ReAct loop with tool registry) |
 
-Ollama handles many of these tasks indirectly by prompting an LLM - "classify this text" or "translate this to French" - and for many use cases that works well. But a dedicated 30 MB classification model will be faster and more accurate for classification than prompting a 4 GB general-purpose LLM, and it will use a fraction of the memory.
+Ollama handles many of these tasks indirectly by prompting an LLM - "classify this text" or "translate this to French" - and for many use cases that works well. But a dedicated 100 MB classification model will be faster and more accurate for classification than prompting a 4 GB general-purpose LLM, and it will use a fraction of the memory.
 
 LocalMode provides 25 specialized model types through the Transformers.js provider alone, each optimized for its specific task.
 

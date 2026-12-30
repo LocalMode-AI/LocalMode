@@ -122,7 +122,7 @@ export const CATEGORY_MAP: readonly BlockCategory[] = [
     // sections split into three single-purpose blocks. `/blocks/device-model-lab`
     // 308-redirects to `/blocks/device` (CATEGORY_RENAMES); each block has its own
     // `/blocks/device/<slug>`. All three are zero-download (browser-API detection
-    // + ~4KB Range-read GGUF inspection only).
+    // + header-only GGUF inspection over HTTP Range requests).
     category: 'device',
     title: 'Device',
     blocks: [

@@ -6,7 +6,7 @@ date: "2026-04-19"
 dateModified: "2026-05-26"
 faq:
   - question: "What is the smallest Phi model available in LocalMode?"
-    answer: "Phi-3-mini-4k-instruct ONNX web at 1.2GB via Transformers.js is the smallest. The wllama GGUF variant of Phi-3.5-mini is 1.24GB. Both use the same LanguageModel interface."
+    answer: "The WebLLM builds of Phi-3-mini and Phi-3.5-mini are the smallest, at about 2.15GB. The wllama GGUF variant of Phi-3.5-mini is 2.39GB. Both use the same LanguageModel interface."
   - question: "Does Phi support vision/image input?"
     answer: "Yes. The Phi-3.5-vision-instruct variant (2.4GB via WebLLM) can analyze images alongside text, making it the only vision-capable LLM available through WebLLM in LocalMode. It uses a 1,024-token context window."
   - question: "How many providers support Phi models?"
@@ -23,7 +23,7 @@ Microsoft's compact yet powerful Phi models - from 3.8B parameters with vision s
 
 ## Overview
 
-The Phi family is available through WebLLM (WebGPU), wllama (WASM), Transformers.js in LocalMode, with model sizes ranging from 1.2GB–2.4GB. The primary task for these models is **generation**, and they can be used with any application built on the LocalMode SDK.
+The Phi family is available through WebLLM (WebGPU), wllama (WASM), Transformers.js in LocalMode, with model sizes ranging from 2.15GB–3.43GB. The primary task for these models is **generation**, and they can be used with any application built on the LocalMode SDK.
 
 Running Phi models locally in the browser eliminates API costs, removes network latency, and keeps all user data on-device. After the initial model download, inference is instant and works offline. Each model variant targets a different trade-off between size, speed, and quality - choose based on your users' device capabilities and your application's requirements.
 
@@ -33,7 +33,7 @@ Microsoft's Phi series represents a fascinating approach to language model desig
 
 For browser inference, Phi occupies a sweet spot. At 2.1-2.4GB for the WebLLM variants, these models fit comfortably in most modern GPUs' VRAM while delivering quality that approaches much larger models. The Phi-3.5-vision variant adds multimodal capability - it can analyze images alongside text, making it the only vision-capable LLM available through WebLLM in LocalMode.
 
-Phi-4-mini (available via wllama) represents the latest evolution, with improved instruction following and reasoning. The wllama GGUF variants are notably smaller (1.24GB for Phi-3.5-mini) compared to the WebLLM versions, trading some speed for broader browser compatibility via WASM.
+Phi-4-mini (available via wllama) represents the latest evolution, with improved instruction following and reasoning. The wllama GGUF variants are slightly larger (2.39GB for Phi-3.5-mini) than the WebLLM versions, trading some speed for broader browser compatibility via WASM.
 
 One practical advantage: Phi models tend to be more concise and structured in their outputs compared to Llama or Qwen, making them excellent for applications that need focused, information-dense responses rather than verbose generation.
 
@@ -45,11 +45,11 @@ The following table lists every Phi variant available through LocalMode, across 
 | --- | --- | --- | --- | --- | --- | --- |
 | [Phi-3.5-mini-instruct-q4f16_1-MLC](https://huggingface.co/microsoft/Phi-3.5-mini-instruct) | WebLLM (WebGPU) | 2.1GB | Slow | High | 4,096 tokens | WEBGPU |
 | [Phi-3-mini-4k-instruct-q4f16_1-MLC](https://huggingface.co/microsoft/Phi-3-mini-4k-instruct) | WebLLM (WebGPU) | 2.2GB | Slow | High | 4,096 tokens | WEBGPU |
-| [Phi-3.5-vision-instruct-q4f16_1-MLC](https://huggingface.co/microsoft/Phi-3.5-vision-instruct) | WebLLM (WebGPU) | 2.4GB | Slow | High | 1,024 tokens | WEBGPU |
-| [Phi-3.5-mini-instruct-Q4_K_M](https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF) | wllama (WASM) | 1.24GB | Medium | High | 4,096 tokens | WASM |
-| [Phi-4-mini-instruct-Q4_K_M](https://huggingface.co/microsoft/Phi-4-mini-instruct) | wllama (WASM) | 2.3GB | Medium | High | 4,096 tokens | WASM |
-| [onnx-community/Phi-4-mini-instruct-web-q4f16](https://huggingface.co/onnx-community/Phi-4-mini-instruct-web-q4f16) | Transformers.js | 2.3GB | Slow | High | 4,096 tokens | WEBGPU |
-| [microsoft/Phi-3-mini-4k-instruct-onnx-web](https://huggingface.co/microsoft/Phi-3-mini-4k-instruct-onnx-web) | Transformers.js | 1.2GB | Medium | High | 4,096 tokens | WEBGPU |
+| [Phi-3.5-vision-instruct-q4f16_1-MLC](https://huggingface.co/microsoft/Phi-3.5-vision-instruct) | WebLLM (WebGPU) | 2.77GB | Slow | High | 1,024 tokens | WEBGPU |
+| [Phi-3.5-mini-instruct-Q4_K_M](https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF) | wllama (WASM) | 2.39GB | Medium | High | 4,096 tokens | WASM |
+| [Phi-4-mini-instruct-Q4_K_M](https://huggingface.co/microsoft/Phi-4-mini-instruct) | wllama (WASM) | 2.49GB | Medium | High | 4,096 tokens | WASM |
+| [onnx-community/Phi-4-mini-instruct-web-q4f16](https://huggingface.co/onnx-community/Phi-4-mini-instruct-web-q4f16) | Transformers.js | 3.43GB | Slow | High | 4,096 tokens | WEBGPU |
+| [microsoft/Phi-3-mini-4k-instruct-onnx-web](https://huggingface.co/microsoft/Phi-3-mini-4k-instruct-onnx-web) | Transformers.js | 2.72GB | Medium | High | 4,096 tokens | WEBGPU |
 
 ### Size Distribution
 
@@ -147,7 +147,7 @@ Phi models are a strong choice when:
 
 - **You need text generation** - Phi is optimized for generation tasks with models across multiple size tiers.
 - **Browser compatibility matters** - Available through 3 providers (webllm, wllama, transformers), ensuring coverage across Chrome, Firefox, Safari, and Edge.
-- **Size flexibility is important** - The 1.2GB–2.4GB range means you can target everything from mobile devices to high-end desktops with the same model family.
+- **Size flexibility is important** - The 2.15GB–3.43GB range means you can target everything from mobile devices to high-end desktops with the same model family.
 - **Offline functionality is required** - All variants work offline after the initial download, cached by the browser via LocalMode's model caching system.
 
 ## HuggingFace Model Cards
@@ -176,7 +176,7 @@ The model data on this page - sizes, context lengths, quantization formats, and 
 - [microsoft/Phi-3.5-vision-instruct - HuggingFace model card](https://huggingface.co/microsoft/Phi-3.5-vision-instruct) - 4.2B params, 128K context, MIT license
 - [microsoft/Phi-3-mini-4k-instruct - HuggingFace model card](https://huggingface.co/microsoft/Phi-3-mini-4k-instruct) - 3.8B params, 4K native context, MIT license, released June 2024
 - [microsoft/Phi-4-mini-instruct - HuggingFace model card](https://huggingface.co/microsoft/Phi-4-mini-instruct) - 3.8B params, 128K context, MIT license, released February 2025
-- [bartowski/Phi-3.5-mini-instruct-GGUF - HuggingFace](https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF) - Q4_K_M GGUF used by wllama, 1.24GB
+- [bartowski/Phi-3.5-mini-instruct-GGUF - HuggingFace](https://huggingface.co/bartowski/Phi-3.5-mini-instruct-GGUF) - Q4_K_M GGUF used by wllama, 2.39GB
 - [bartowski/microsoft_Phi-4-mini-instruct-GGUF - HuggingFace](https://huggingface.co/bartowski/microsoft_Phi-4-mini-instruct-GGUF) - Q4_K_M GGUF used by wllama, 2.3GB
 - [onnx-community/Phi-4-mini-instruct-web-q4f16 - HuggingFace](https://huggingface.co/onnx-community/Phi-4-mini-instruct-web-q4f16) - ONNX web variant used by Transformers.js
 - [microsoft/Phi-3-mini-4k-instruct-onnx-web - HuggingFace](https://huggingface.co/microsoft/Phi-3-mini-4k-instruct-onnx-web) - Official ONNX web build used by Transformers.js

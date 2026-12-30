@@ -275,18 +275,44 @@ console.log(redacted);
 // 'Contact John at [REDACTED] or call [REDACTED]'
 ```
 
+`redactPII()` works with patterns, so it finds values with a fixed form. It does not find names or addresses: use a [NER model](/docs/transformers/ner) for those. Neither finds everything, so a person must check a text before it is shared.
+
 ### Available Categories
 
 | Option        | Default | Description             | Example             | Default replacement |
 | ------------- | ------- | ----------------------- | ------------------- | ------------------- |
 | `emails`      | `true`  | Email addresses         | john@example.com    | `[EMAIL_REDACTED]`  |
-| `phones`      | `true`  | Phone numbers           | 555-123-4567        | `[PHONE_REDACTED]`  |
+| `phones`      | `true`  | Phone numbers           | 555-123-4567, +44 20 7946 0958 | `[PHONE_REDACTED]`  |
 | `ssn`         | `true`  | Social Security numbers | 123-45-6789         | `[SSN_REDACTED]`    |
-| `creditCards` | `true`  | Credit card numbers     | 4111-1111-1111-1111 | `[CARD_REDACTED]`   |
+| `creditCards` | `true`  | Credit card numbers     | 4111-1111-1111-1111, 3782 822463 10005 | `[CARD_REDACTED]`   |
 | `ipAddresses` | `false` | IP addresses            | 192.168.1.1         | `[IP_REDACTED]`     |
 | `dates`       | `false` | Dates                   | 01/15/2024          | `[DATE_REDACTED]`   |
 
 `replacement` overrides every category; `replacements` (e.g. `{ email: '<email>' }`) overrides individual ones.
+
+- **Emails** can have letters of any alphabet, such as `joão@example.com`.
+- **Phone numbers** are US numbers (10 digits, or 7 without the area code), or numbers of any country that start with `+` and the country code.
+- **Card numbers** are any 16 digits in groups of four or in one piece. Numbers of 14, 15, and 19 digits need the prefix of a card network (American Express, Diners Club) and a correct check digit, because many order numbers have the same length.
+
+### Detecting Without Redacting
+
+`detectPII()` takes the same options and returns the position of every match in the original text, in order and without overlaps. `hasPII()` only answers yes or no:
+
+```typescript
+import { detectPII, hasPII } from '@localmode/core';
+
+const { detections } = detectPII('Contact john@example.com or call 555-123-4567');
+// [
+//   { type: 'email', start: 8, end: 24, maskedMatch: 'j**n@example.com' },
+//   { type: 'phone', start: 33, end: 45, maskedMatch: '********4567' },
+// ]
+
+if (hasPII(userInput)) {
+  console.warn('This text contains personal data');
+}
+```
+
+`maskedMatch` still shows a part of the value, so do not treat it as anonymous.
 
 ### Custom Patterns
 
@@ -297,6 +323,8 @@ const redacted = redactPII(text, {
   customPatterns: [{ pattern: /EMP-\d{6}/g, replacement: '[EMPLOYEE_ID]' }],
 });
 ```
+
+All patterns are matched against the original text. Matches that overlap are replaced together, with the placeholder of the longest one.
 
 ### PII Middleware
 
@@ -338,7 +366,7 @@ await db.add({
 // Stored: { text: 'From [EMAIL_REDACTED]', to: [{ address: '[EMAIL_REDACTED]' }] }
 ```
 
-To use both, put redaction first: `middleware: [piiRedactionVectorDBMiddleware(), encryptionMiddleware({ key })]`. Values that are already encrypted cannot be redacted and are stored as they are.
+To use both, put redaction first: `middleware: [piiRedactionVectorDBMiddleware(), encryptionMiddleware({ key })]`. On `import()`, a metadata field that has the form of an encrypted value is stored as it is, because redacting ciphertext would destroy it. Only the key can tell a real one from an imitation: with `encryptionMiddleware` behind it, a field that does not decrypt rejects the import.
 
 ## Feature Detection
 

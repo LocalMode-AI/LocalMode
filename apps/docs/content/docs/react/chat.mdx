@@ -72,7 +72,7 @@ function Chat() {
   regenerate: { type: '() => Promise<void>', description: 'Re-run the last user turn, appending the result as a new variant of the last assistant reply.' },
   setVariantIndex: { type: '(index: number) => void', description: 'Show the variant at the given index as the last assistant message (clamped to the valid range).' },
   cancel: { type: '() => void', description: 'Cancel the current stream. Partial content is preserved.' },
-  clearMessages: { type: '() => void', description: 'Clear all messages and persisted storage.' },
+  clearMessages: { type: '() => void', description: 'Clear this conversation: stops a running reply, empties messages, and deletes the record under this persistKey.' },
   setMessages: { type: '(messages: ReactChatMessage[]) => void', description: 'Replace all messages. The new state is persisted when persistence is enabled; variants from the previous turn are reset.' },
   setSystemPrompt: { type: '(prompt: string) => void', description: 'Update the system prompt for future requests.' },
 }} />
@@ -161,6 +161,21 @@ const chat = useChat({ model, persistKey: 'my-project-chat' });
 <Callout type="info">
 Persisted messages take precedence over `initialMessages`. If IndexedDB has saved messages, `initialMessages` is ignored.
 </Callout>
+
+### Deleting saved chats
+
+`clearMessages()` deletes the conversation of one `persistKey`. An app that keeps one conversation per model or per topic can delete them all, including those no component has loaded, with `clearSavedChats()`:
+
+```tsx
+import { clearSavedChats, useChat } from '@localmode/react';
+
+const chat = useChat({ model, persistKey: `my-app:chat:${model.modelId}` });
+
+// Deletes every conversation whose key starts with the prefix
+await clearSavedChats({ keyPrefix: 'my-app:chat:' });
+```
+
+Mounted `useChat` instances with a matching key, in this tab and in other open tabs, stop their reply and empty themselves, so none of them saves the deleted messages again. The promise rejects if the browser cannot delete the records. A [semantic cache](/docs/core/semantic-cache) keeps its own copy of the answers: clear it with `cache.clear()`.
 
 ## Cancellation
 

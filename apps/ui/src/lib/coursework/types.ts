@@ -161,6 +161,17 @@ export interface CourseworkItem {
    * behaves, so students must run the coursework release instead of the live site.
    */
   pinned?: boolean;
+  /**
+   * True when students explain what the live site does from its code: the source
+   * links then open the current code instead of the coursework release.
+   */
+  liveSource?: boolean;
+  /**
+   * True when students run, change or test the LocalMode repository: they work
+   * in their own fork and hand in a link to it. Leave it out where only the
+   * live site or npm packages are used, and where the work must stay private.
+   */
+  fork?: boolean;
   tasks: CourseworkTask[];
   deliverables: CourseworkDeliverable[];
   /** Questions the student answers in a recorded or live defense. */

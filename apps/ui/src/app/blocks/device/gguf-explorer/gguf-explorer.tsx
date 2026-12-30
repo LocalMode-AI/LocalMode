@@ -2,8 +2,8 @@
 
 /**
  * @file gguf-explorer.tsx
- * @description Self-sufficient block: HF GGUF search + curated wllama browse + ~4KB Range-read metadata inspection + browser-compat verdict + chat handoff, consuming the promoted `@localmode/wllama` discovery utils (searchGGUFModels/listGGUFFiles).
- * @constraint GGUF inspection is a user-initiated ~4KB HTTP Range metadata read — never a model download.
+ * @description Self-sufficient block: HF GGUF search + curated wllama browse + header-only metadata inspection over HTTP Range requests + browser-compat verdict + chat handoff, consuming the promoted `@localmode/wllama` discovery utils (searchGGUFModels/listGGUFFiles).
+ * @constraint GGUF inspection is a user-initiated HTTP Range read of the file header (2 to 10 MB) — never a model download.
  */
 
 import { useEffect, useRef, useState } from 'react';
@@ -374,7 +374,7 @@ export function GgufExplorerBlock() {
     });
   };
 
-  // ── Inspection (G6–G7): user-initiated ~4KB Range read ───────
+  // ── Inspection (G6–G7): user-initiated Range read of the header ───────
 
   const inspect = (nextTarget: InspectTarget) => {
     inspectAbort.current?.abort();
@@ -542,7 +542,7 @@ export function GgufExplorerBlock() {
           <code className="break-all rounded bg-muted px-1 py-0.5 text-[11px] [overflow-wrap:anywhere]">
             {SHORTHAND_EXAMPLE}
           </code>
-          . Inspection reads ~4 KB of the file header, never the model.
+          . Inspection reads only the start of the file (2 to 10 MB), never the model.
         </p>
       </section>
 
@@ -686,7 +686,7 @@ export function GgufExplorerBlock() {
             className="flex items-center gap-2 text-sm text-muted-foreground"
           >
             <Loader2 className="size-4 animate-spin" aria-hidden="true" />
-            Reading GGUF header (~4 KB HTTP Range request - the model file is not
+            Reading GGUF header (2 to 10 MB over HTTP Range requests - the model file is not
             downloaded)…
           </p>
         )}

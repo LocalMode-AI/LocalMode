@@ -12,7 +12,8 @@ import {
   dpEmbeddingMiddleware,
   wrapEmbeddingModel,
   embed,
-  redactPII,
+  detectPII,
+  type PIIType,
   type PrivacyBudget,
 } from '@localmode/core';
 import { transformers } from '@localmode/transformers';
@@ -66,25 +67,60 @@ function mapEntities(
     .filter((e) => e.score >= CONFIDENCE_THRESHOLD && e.end > e.start);
 }
 
+/** Placeholders for values with a fixed form, found by pattern. */
+const PATTERN_LABELS: Partial<Record<PIIType, string>> = {
+  email: '[EMAIL_REDACTED]',
+  phone: '[PHONE_REDACTED]',
+  ssn: '[SSN_REDACTED]',
+  creditCard: '[CARD_REDACTED]',
+};
+
 /**
- * Produce the redacted text: replace each INCLUDED entity type with a
- * `[<TYPE>]` placeholder in reverse offset order (so earlier offsets stay
- * valid), then run the core `redactPII()` regex pass for structured PII
- * (emails, phones, SSNs, credit cards). Excluded types are left as plain text.
+ * Produce the redacted text. The included entities (`[<TYPE>]`) and the matches
+ * of the core patterns (emails, phones, SSNs, credit cards) are both located in
+ * the original text. Where they overlap they become one placeholder, so that no
+ * part of either stays readable; the pattern gives it its label.
  */
 function redactText(
   text: string,
   entities: DetectedEntity[],
   includedTypes: ReadonlySet<string>,
 ): string {
-  const sorted = entities
-    .filter((e) => includedTypes.has(e.type))
-    .sort((a, b) => b.start - a.start);
-  let redacted = text;
-  for (const entity of sorted) {
-    redacted = redacted.slice(0, entity.start) + `[${entity.type}]` + redacted.slice(entity.end);
+  const found = [
+    ...entities
+      .filter((e) => includedTypes.has(e.type))
+      .map((e) => ({ start: e.start, end: e.end, label: `[${e.type}]`, isPattern: false })),
+    ...detectPII(text, { emails: true, phones: true, ssn: true, creditCards: true }).detections.map(
+      (d) => ({
+        start: d.start,
+        end: d.end,
+        label: PATTERN_LABELS[d.type] ?? '[REDACTED]',
+        isPattern: true,
+      }),
+    ),
+  ].sort((a, b) => a.start - b.start);
+
+  const merged: typeof found = [];
+  for (const span of found) {
+    const last = merged[merged.length - 1];
+    if (!last || span.start >= last.end) {
+      merged.push(span);
+      continue;
+    }
+    last.end = Math.max(last.end, span.end);
+    if (span.isPattern && !last.isPattern) {
+      last.label = span.label;
+      last.isPattern = true;
+    }
   }
-  return redactPII(redacted, { emails: true, phones: true, ssn: true, creditCards: true });
+
+  let redacted = '';
+  let position = 0;
+  for (const { start, end, label } of merged) {
+    redacted += text.slice(position, start) + label;
+    position = end;
+  }
+  return redacted + text.slice(position);
 }
 
 /** Tally detected entities by type. */
@@ -143,9 +179,9 @@ function embeddingSignature(vec: Float32Array | number[]): string {
   return sum.toFixed(6);
 }
 
-/** The NER model — BIO-tagged bert-base-NER (~110MB), PER/LOC/ORG/MISC. */
+/** The NER model — BIO-tagged bert-base-NER (~432MB), PER/LOC/ORG/MISC. */
 const NER_MODEL_ID = 'Xenova/bert-base-NER';
-/** The embedding model for the DP demonstration (~23MB, 384 dims). */
+/** The embedding model for the DP demonstration (~91MB, 384 dims). */
 const EMBEDDING_MODEL_ID = 'Xenova/all-MiniLM-L6-v2';
 
 /** DP epsilon range (parity with the document-redactor showcase). */
@@ -317,7 +353,9 @@ export function PiiRedactorBlock() {
   return (
     <div className="flex flex-col gap-4 p-4">
       <p className="text-xs text-muted-foreground">
-        Detect and redact PII on-device with bert-base-NER, then demonstrate differential privacy.
+        Detect and redact names, places, organizations, emails, phone numbers, SSNs, and card
+        numbers on-device with bert-base-NER and patterns, then demonstrate differential privacy.
+        It can miss some, so check the result before you share it.
       </p>
       <div className="flex flex-col gap-2">
         <div className="flex items-center justify-between gap-2">
@@ -369,7 +407,7 @@ export function PiiRedactorBlock() {
             data-status={modelStatus}
             className="basis-full text-xs text-muted-foreground sm:basis-auto"
           >
-            {phase === 'idle' && 'Model loads on Scan (bert-base-NER ~110 MB).'}
+            {phase === 'idle' && 'Model loads on Scan (bert-base-NER ~432 MB).'}
             {phase === 'scanning' && 'Running on-device NER…'}
             {phase === 'ready' && `${entities.length} entities detected.`}
             {phase === 'error' && 'Scan failed.'}
@@ -523,7 +561,7 @@ export function PiiRedactorBlock() {
         {dpEnabled && !dpResult && (
           <p className="text-xs text-muted-foreground">
             Scan with DP enabled to noise the redacted text&apos;s embedding
-            (all-MiniLM-L6-v2 ~23&#160;MB).
+            (all-MiniLM-L6-v2 ~91&#160;MB).
           </p>
         )}
       </div>

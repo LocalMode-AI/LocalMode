@@ -6,7 +6,7 @@ date: "2026-05-17"
 dateModified: "2026-05-26"
 faq:
   - question: "What is the best model for named entity recognition in the browser?"
-    answer: "Xenova/bert-base-NER (~109MB quantized) is recommended for English NER, supporting PER, ORG, LOC, and MISC entity types. For multilingual NER across 10 languages, use Xenova/bert-base-multilingual-cased-ner-hrl (~178MB)."
+    answer: "Xenova/bert-base-NER (~432MB) is recommended for English NER, supporting PER, ORG, LOC, and MISC entity types. For multilingual NER across 10 languages, use Xenova/bert-base-multilingual-cased-ner-hrl (~712MB)."
   - question: "Does browser-based NER work offline after model download?"
     answer: "Yes. After the initial model download (109-178MB), named entity recognition runs entirely in the browser with no server, no API key, and no data leaving the device."
   - question: "What entity types does browser NER detect?"
@@ -76,7 +76,7 @@ The following models support named entity recognition (ner) through LocalMode. C
 
 | Model | Provider | Size | Speed | Quality |
 | --- | --- | --- | --- | --- |
-| Xenova/bert-base-NER | Transformers.js | ~109MB (quantized) | Medium | Good |
+| Xenova/bert-base-NER | Transformers.js | ~432MB | Medium | Good |
 | Xenova/bert-base-multilingual-cased-ner-hrl | Transformers.js | ~178MB (quantized) | Medium | Good |
 
 `Xenova/bert-base-NER` supports PER, ORG, LOC, MISC (English only). `Xenova/bert-base-multilingual-cased-ner-hrl` supports PER, ORG, LOC across 10 languages (Arabic, German, English, Spanish, French, Italian, Latvian, Dutch, Portuguese, Chinese).

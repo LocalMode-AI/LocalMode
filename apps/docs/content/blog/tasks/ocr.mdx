@@ -6,7 +6,7 @@ date: "2026-04-16"
 dateModified: "2026-05-28"
 faq:
   - question: "What is the best model for OCR in the browser?"
-    answer: "For single-line text, Xenova/trocr-small-printed (~120MB) is recommended. For full-page documents with tables and formulas, use onnx-community/GLM-OCR-ONNX (~652MB) or onnx-community/LightOnOCR-2-1B-ONNX (~700MB, supports 11 languages)."
+    answer: "For single-line text, Xenova/trocr-small-printed (~251MB) is recommended. For full-page documents with tables and formulas, use onnx-community/GLM-OCR-ONNX (~1.31GB) or onnx-community/LightOnOCR-2-1B-ONNX (~1.32GB, supports 11 languages)."
   - question: "Does browser-based OCR work offline?"
     answer: "Yes. After the initial model download (120-700MB depending on model), OCR works completely offline. No server, no API key, and documents never leave the device."
   - question: "How does browser OCR cost compare to cloud OCR services?"
@@ -21,7 +21,7 @@ Extract text from images using TrOCR, GLM-OCR, and LightOnOCR-2 - process receip
 
 ## What Is Optical Character Recognition (OCR)?
 
-OCR (Optical Character Recognition) extracts text from images of printed or handwritten content. LocalMode offers line-level models (TrOCR, ~120MB) for single-line extraction and document-level vision-language models (GLM-OCR ~652MB, LightOnOCR-2 ~700MB) for full-page OCR with table, formula, and structured data recognition.
+OCR (Optical Character Recognition) extracts text from images of printed or handwritten content. LocalMode offers line-level models (TrOCR, ~251MB) for single-line extraction and document-level vision-language models (GLM-OCR ~1.31GB, LightOnOCR-2 ~1.32GB) for full-page OCR with table, formula, and structured data recognition.
 
 This capability is exposed through the `extractText()` function in `@localmode/core`. All processing runs entirely in the browser - no server, no API key, no data leaves the device. After the initial model download, optical character recognition (ocr) works completely offline.
 
@@ -72,10 +72,10 @@ The following models support optical character recognition (ocr) through LocalMo
 
 | Model | Provider | Size | Type | Quality |
 | --- | --- | --- | --- | --- |
-| Xenova/trocr-small-printed | Transformers.js | ~120MB | Line-level | Good |
-| Xenova/trocr-small-handwritten | Transformers.js | ~120MB | Line-level | Good |
-| onnx-community/GLM-OCR-ONNX | Transformers.js | ~652MB | Document-level | Excellent |
-| onnx-community/LightOnOCR-2-1B-ONNX | Transformers.js | ~700MB | Document-level | Excellent |
+| Xenova/trocr-small-printed | Transformers.js | ~251MB | Line-level | Good |
+| Xenova/trocr-small-handwritten | Transformers.js | ~251MB | Line-level | Good |
+| onnx-community/GLM-OCR-ONNX | Transformers.js | ~1.31GB | Document-level | Excellent |
+| onnx-community/LightOnOCR-2-1B-ONNX | Transformers.js | ~1.32GB | Document-level | Excellent |
 
 **Choosing a model:** For most applications, start with the recommended model (`Xenova/trocr-small-printed`). If download size is the primary constraint (e.g., mobile PWA, browser extension), pick the smallest model that meets your quality bar. For full-page documents, tables, or formulas, use `onnx-community/GLM-OCR-ONNX` (WebGPU recommended). `onnx-community/LightOnOCR-2-1B-ONNX` supports 11 languages and is optimized for speed.
 
@@ -88,9 +88,9 @@ Running optical character recognition (ocr) locally eliminates per-request API c
 | Google Cloud Vision OCR | $1.50 per 1000 images |
 | AWS Textract | $1.50 per 1,000 pages for text detection |
 | Azure Document Intelligence | $1.50 per 1,000 pages for OCR |
-| LocalMode OCR | $0 after model download (~120MB–700MB depending on model), with documents never leaving the device |
+| LocalMode OCR | $0 after model download (~251MB–1.32GB depending on model), with documents never leaving the device |
 
-Google Cloud Vision OCR costs $1.50 per 1000 images. AWS Textract costs $1.50 per 1,000 pages for text detection. Azure Document Intelligence costs $1.50 per 1,000 pages for OCR. LocalMode OCR costs $0 after model download (~120MB–700MB depending on model), with documents never leaving the device.
+Google Cloud Vision OCR costs $1.50 per 1000 images. AWS Textract costs $1.50 per 1,000 pages for text detection. Azure Document Intelligence costs $1.50 per 1,000 pages for OCR. LocalMode OCR costs $0 after model download (~251MB–1.32GB depending on model), with documents never leaving the device.
 
 The break-even point for most applications is low: if you process more than a few hundred requests per day, local inference costs less than any cloud API within the first week. For privacy-sensitive applications (medical records, legal documents, financial data), the cost comparison is secondary - the ability to process data without it ever leaving the device is the primary value.
 

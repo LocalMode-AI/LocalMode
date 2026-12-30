@@ -8,11 +8,11 @@ faq:
   - question: "What is fill-mask (masked language modeling) used for in the browser?"
     answer: "Fill-mask predicts the most likely word to replace a [MASK] token in a sentence. It powers autocomplete suggestions, data augmentation for training datasets, cloze test generation for education, and probing language understanding."
   - question: "What is the best model for fill-mask in the browser?"
-    answer: "The recommended model is onnx-community/ModernBERT-base-ONNX (140MB q4f16), which offers high quality. For a smaller download, Xenova/bert-base-uncased (96MB q4f16) is a lighter alternative. RoBERTa-based models use <mask> instead of [MASK]."
+    answer: "The recommended model is onnx-community/ModernBERT-base-ONNX (603MB), which offers high quality. For a smaller download, Xenova/bert-base-uncased (439MB) is a lighter alternative. RoBERTa-based models use <mask> instead of [MASK]."
   - question: "Does browser-based fill-mask work offline after model download?"
-    answer: "Yes. After the initial model download (96-140MB depending on the model), fill-mask works completely offline with no server or API key required. All processing runs entirely in the browser."
+    answer: "Yes. After the initial model download (439-603MB depending on the model), fill-mask works completely offline with no server or API key required. All processing runs entirely in the browser."
   - question: "How large is the model download for fill-mask?"
-    answer: "ModernBERT-base is 140MB (q4f16 quantized) and BERT-base-uncased is 96MB (q4f16 quantized). These are one-time downloads that are cached in the browser for subsequent use."
+    answer: "ModernBERT-base is 603MB and BERT-base-uncased is 439MB. These are one-time downloads that are cached in the browser for subsequent use."
 ---
 
 # Fill-Mask (Masked Language Modeling) in the Browser
@@ -76,10 +76,10 @@ The following models support fill-mask (masked language modeling) through LocalM
 
 | Model | Provider | Size | Speed | Quality |
 | --- | --- | --- | --- | --- |
-| onnx-community/ModernBERT-base-ONNX | Transformers.js | 140MB (q4f16) | Medium | High |
-| Xenova/bert-base-uncased | Transformers.js | 96MB (q4f16) | Fast | Good |
+| onnx-community/ModernBERT-base-ONNX | Transformers.js | 603MB | Medium | High |
+| Xenova/bert-base-uncased | Transformers.js | 439MB | Fast | Good |
 
-**Choosing a model:** For most applications, start with the recommended model (`onnx-community/ModernBERT-base-ONNX`). If download size is the primary constraint (e.g., mobile PWA, browser extension), `Xenova/bert-base-uncased` (96MB q4f16) is the lighter alternative. Any HuggingFace fill-mask model (e.g., `Xenova/bert-base-multilingual-cased`, `Xenova/roberta-base`) can be used by passing its model ID directly - RoBERTa-based models use `<mask>` instead of `[MASK]`.
+**Choosing a model:** For most applications, start with the recommended model (`onnx-community/ModernBERT-base-ONNX`). If download size is the primary constraint (e.g., mobile PWA, browser extension), `Xenova/bert-base-uncased` (439MB) is the lighter alternative. Any HuggingFace fill-mask model (e.g., `Xenova/bert-base-multilingual-cased`, `Xenova/roberta-base`) can be used by passing its model ID directly - RoBERTa-based models use `<mask>` instead of `[MASK]`.
 
 ## Cloud vs Local: Cost and Privacy Comparison
 
@@ -87,9 +87,9 @@ Running fill-mask (masked language modeling) locally eliminates per-request API 
 
 | Service | Cost / Notes |
 | --- | --- |
-| LocalMode | runs ModernBERT (140MB q4f16) entirely in the browser, zero per-request cost |
+| LocalMode | runs ModernBERT (603MB) entirely in the browser, zero per-request cost |
 
-Cloud fill-mask is not commonly offered as a standalone API - it's typically done through general-purpose LLMs at much higher cost. LocalMode runs ModernBERT at 140MB (q4f16 quantization), entirely in the browser with no per-request charges.
+Cloud fill-mask is not commonly offered as a standalone API - it's typically done through general-purpose LLMs at much higher cost. LocalMode runs ModernBERT at 603MB, entirely in the browser with no per-request charges.
 
 The break-even point for most applications is low: if you process more than a few hundred requests per day, local inference costs less than any cloud API within the first week. For privacy-sensitive applications (medical records, legal documents, financial data), the cost comparison is secondary - the ability to process data without it ever leaving the device is the primary value.
 

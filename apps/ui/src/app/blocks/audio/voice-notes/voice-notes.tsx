@@ -153,9 +153,9 @@ interface SttModelEntry {
 
 /** The block's STT choices (voice-notes parity). */
 const STT_MODELS: readonly SttModelEntry[] = [
-  { id: 'Xenova/whisper-tiny.en', name: 'Whisper Tiny EN', size: '~40MB', timestamps: true },
-  { id: 'onnx-community/moonshine-tiny-ONNX', name: 'Moonshine Tiny', size: '~50MB', timestamps: false },
-  { id: 'onnx-community/moonshine-base-ONNX', name: 'Moonshine Base', size: '~237MB', timestamps: false },
+  { id: 'Xenova/whisper-tiny.en', name: 'Whisper Tiny EN', size: '~154 MB', timestamps: true },
+  { id: 'onnx-community/moonshine-tiny-ONNX', name: 'Moonshine Tiny', size: '~113 MB', timestamps: false },
+  { id: 'onnx-community/moonshine-base-ONNX', name: 'Moonshine Base', size: '~251 MB', timestamps: false },
 ];
 
 /** Default STT model — the only timestamps-validated one (feeds the synced viewer). */
@@ -168,7 +168,7 @@ function sttSupportsTimestamps(modelId: string): boolean {
 
 /** Note-search embedding model (384-dim; shared with the knowledge-base block for cache reuse). */
 const EMBEDDING_MODEL_ID = 'Xenova/bge-small-en-v1.5';
-const EMBEDDING_MODEL_SIZE = '~34MB';
+const EMBEDDING_MODEL_SIZE = '~134 MB';
 
 /** Fallback note text when transcription finds no speech (voice-notes parity). */
 const NO_SPEECH_TEXT = '[No speech detected]';
@@ -443,6 +443,12 @@ function NotesSurface({
     if (Date.now() - recordStartedAtRef.current < 500) return;
 
     const blob = await recorder.stopRecording();
+    if (!blob && !recorder.isRecording) {
+      // Released before the browser's permission question was answered: nothing
+      // was recorded, and a microphone granted later is switched off again.
+      setVoiceState('idle');
+      return;
+    }
     if (!blob) {
       setVoiceState('error');
       return;

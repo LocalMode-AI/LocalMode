@@ -5,6 +5,32 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.16.34] - 2026-12-30
+
+**Released:** `@localmode/core` 2.10.0, `@localmode/react` 2.6.0, `@localmode/transformers` 4.2.3, `@localmode/wllama` 4.0.3, `@localmode/webllm` 2.2.2.
+
+### Upgrade notes
+
+- **`customPatterns` of `redactPII()` read the original text.** A custom pattern that looks for a placeholder such as `[EMAIL_REDACTED]` no longer finds one.
+- **The PII Redactor block needs core 2.10.0, and the Chat, Knowledge and Text Insights blocks need react 2.6.0.**
+
+### Added
+
+- **core 2.10.0:** `detectPII()` and `hasPII()`.
+- **react 2.6.0:** `clearSavedChats()`, and `clearError()` on `useModelLoad` and `useKnowledgeBase`.
+- **ui:** assignments in `/hw` that work with the LocalMode code start from the student's own fork.
+- **docs:** `localmode.dev/hw` redirects to `localmode.ai/hw`.
+
+### Fixed
+
+- **core 2.10.0, transformers 4.2.3, ui:** the PII Redactor block hides more. In a test with 86 names, it hides 79 completely (before: 38). It also finds emails with accented letters, international phone numbers and American Express cards. It can still miss some, and now says so.
+- **transformers 4.2.3, react 2.6.0, ui:** a failed model download can be tried again without reloading the page. Retry returned the first error forever, and Dismiss did nothing.
+- **core 2.10.0, react 2.6.0, ui:** the microphone and the camera turn off when they are allowed after the user has already let go, stopped or left the page.
+- **react 2.6.0, ui:** "Clear conversation" in the Chat block asks first, and then deletes the saved chats of every model and the cached answers. It deleted only the chat of the current model.
+- **ui, docs, core, transformers, wllama, webllm:** download sizes are those of the files that are downloaded. Many labels showed the size of the 8-bit files: the Sentiment Analyzer said 67 MB and downloads 268 MB.
+- **ui:** the model download card says "Starting the model…" after the last byte, and "Ready" only when the model works.
+- **ui:** links in assignments that use the coursework release no longer open the live blocks, and commands to paste have no comments, which the default macOS shell does not accept.
+
 ## [2.16.33] - 2026-12-30
 
 **Released:** `@localmode/core` 2.9.1, `@localmode/transformers` 4.2.2.

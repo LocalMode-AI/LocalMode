@@ -92,6 +92,11 @@ export function useLiveTranscribe(options: UseLiveTranscribeOptions): UseLiveTra
   const [error, setError] = useState<Error | null>(null);
 
   const controllerRef = useRef<LiveTranscriber | null>(null);
+  // The controller under construction, shared by starts that follow each other.
+  const pendingRef = useRef<Promise<LiveTranscriber | null> | null>(null);
+  // Raised by stop, dispose and unmount. A start that began under an older
+  // number must not listen, and releases what it was still creating.
+  const sessionRef = useRef(0);
   const optionsRef = useRef(options);
   optionsRef.current = options;
   const mountedRef = useRef(true);
@@ -100,6 +105,8 @@ export function useLiveTranscribe(options: UseLiveTranscribeOptions): UseLiveTra
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      sessionRef.current += 1;
+      pendingRef.current = null;
       const c = controllerRef.current;
       controllerRef.current = null;
       if (c) {
@@ -109,18 +116,14 @@ export function useLiveTranscribe(options: UseLiveTranscribeOptions): UseLiveTra
     };
   }, []);
 
-  const ensureController = useCallback(async (): Promise<LiveTranscriber | null> => {
-    if (IS_SERVER) return null;
-    if (controllerRef.current) return controllerRef.current;
-
+  const createController = useCallback(async (session: number): Promise<LiveTranscriber | null> => {
     const { createLiveTranscriber } = await import('@localmode/core');
     // Strip the hook-level onBargeIn callback — it is wired through the
     // controller's listener below, not through the core options.
     const { onBargeIn, ...coreOptions } = optionsRef.current;
     const controller = await createLiveTranscriber(coreOptions);
 
-    if (!mountedRef.current) {
-      // Component unmounted during construction; clean up.
+    if (session !== sessionRef.current) {
       controller.dispose().catch(() => {});
       return null;
     }
@@ -164,20 +167,43 @@ export function useLiveTranscribe(options: UseLiveTranscribeOptions): UseLiveTra
     return controller;
   }, []);
 
+  const ensureController = useCallback((): Promise<LiveTranscriber | null> => {
+    if (controllerRef.current) return Promise.resolve(controllerRef.current);
+    if (!pendingRef.current) {
+      const pending = createController(sessionRef.current).finally(() => {
+        if (pendingRef.current === pending) pendingRef.current = null;
+      });
+      pendingRef.current = pending;
+    }
+    return pendingRef.current;
+  }, [createController]);
+
   const start = useCallback(async () => {
+    if (IS_SERVER || !mountedRef.current) return;
+    const session = sessionRef.current;
     setError(null);
-    const c = await ensureController();
-    if (!c) return;
-    await c.start();
+    try {
+      const c = await ensureController();
+      if (!c || session !== sessionRef.current) return;
+      await c.start();
+    } catch (err) {
+      // Stopped in the meantime: a late failure (such as a denied microphone)
+      // concerns nobody anymore.
+      if (session === sessionRef.current) throw err;
+    }
   }, [ensureController]);
 
   const stop = useCallback(async () => {
+    sessionRef.current += 1;
+    pendingRef.current = null;
     const c = controllerRef.current;
     if (!c) return;
     await c.stop();
   }, []);
 
   const dispose = useCallback(async () => {
+    sessionRef.current += 1;
+    pendingRef.current = null;
     const c = controllerRef.current;
     controllerRef.current = null;
     if (!c) return;

@@ -150,7 +150,7 @@ const results = await compressedRetriever.invoke('search query');
 | API keys | Removed | No `OPENAI_API_KEY`, `PINECONE_API_KEY` needed |
 | Monthly cost | $0 | All inference is local, unlimited usage |
 | Data privacy | Improved | Documents and embeddings never leave the device |
-| First-run time | Slower | One-time model download (33MB-2GB depending on models) |
+| First-run time | Slower | One-time model download (about 90MB to several GB depending on models) |
 | Model quality | Different | Smaller models — excellent for embeddings/reranking, adequate for simple generation |
 | Streaming | Supported | `ChatLocalMode` streams via `doStream()` when available |
 | Tool calling | Not supported | Local models don't support LangChain's tool/function calling |

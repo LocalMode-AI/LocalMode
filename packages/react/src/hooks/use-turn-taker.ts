@@ -97,6 +97,12 @@ export function useTurnTaker(options: UseTurnTakerOptions): UseTurnTakerReturn {
   const [error, setError] = useState<Error | null>(null);
 
   const orchestratorRef = useRef<TurnTaker | null>(null);
+  // The orchestrator under construction, shared by starts that follow each
+  // other; dispose and unmount drop it, which releases it on completion.
+  const pendingRef = useRef<Promise<TurnTaker | null> | null>(null);
+  // Raised by stop, dispose and unmount. A start that began under an older
+  // number must not listen.
+  const sessionRef = useRef(0);
   const optionsRef = useRef(options);
   optionsRef.current = options;
   const mountedRef = useRef(true);
@@ -105,6 +111,8 @@ export function useTurnTaker(options: UseTurnTakerOptions): UseTurnTakerReturn {
     mountedRef.current = true;
     return () => {
       mountedRef.current = false;
+      sessionRef.current += 1;
+      pendingRef.current = null;
       const t = orchestratorRef.current;
       orchestratorRef.current = null;
       if (t) {
@@ -113,16 +121,13 @@ export function useTurnTaker(options: UseTurnTakerOptions): UseTurnTakerReturn {
     };
   }, []);
 
-  const ensureOrchestrator = useCallback(async (): Promise<TurnTaker | null> => {
-    if (IS_SERVER) return null;
-    if (orchestratorRef.current) return orchestratorRef.current;
-
+  const createOrchestrator = useCallback(async (isCurrent: () => boolean): Promise<TurnTaker | null> => {
     const { createTurnTaker } = await import('@localmode/core');
     // Strip the hook-level onBargeIn callback — it is wired through the
     // orchestrator's listener below, not through the core options.
     const { onBargeIn, ...coreOptions } = optionsRef.current;
     const orchestrator = await createTurnTaker(coreOptions);
-    if (!mountedRef.current) {
+    if (!isCurrent()) {
       orchestrator.dispose().catch(() => {});
       return null;
     }
@@ -160,14 +165,36 @@ export function useTurnTaker(options: UseTurnTakerOptions): UseTurnTakerReturn {
     return orchestrator;
   }, []);
 
+  const ensureOrchestrator = useCallback((): Promise<TurnTaker | null> => {
+    if (orchestratorRef.current) return Promise.resolve(orchestratorRef.current);
+    if (!pendingRef.current) {
+      const pending: Promise<TurnTaker | null> = createOrchestrator(
+        () => pendingRef.current === pending
+      ).finally(() => {
+        if (pendingRef.current === pending) pendingRef.current = null;
+      });
+      pendingRef.current = pending;
+    }
+    return pendingRef.current;
+  }, [createOrchestrator]);
+
   const start = useCallback(async () => {
+    if (IS_SERVER || !mountedRef.current) return;
+    const session = sessionRef.current;
     setError(null);
-    const t = await ensureOrchestrator();
-    if (!t) return;
-    await t.start();
+    try {
+      const t = await ensureOrchestrator();
+      if (!t || session !== sessionRef.current) return;
+      await t.start();
+    } catch (err) {
+      // Stopped in the meantime: a late failure (such as a denied microphone)
+      // concerns nobody anymore.
+      if (session === sessionRef.current) throw err;
+    }
   }, [ensureOrchestrator]);
 
   const stop = useCallback(async () => {
+    sessionRef.current += 1;
     const t = orchestratorRef.current;
     if (!t) return;
     await t.stop();
@@ -178,6 +205,8 @@ export function useTurnTaker(options: UseTurnTakerOptions): UseTurnTakerReturn {
   }, []);
 
   const dispose = useCallback(async () => {
+    sessionRef.current += 1;
+    pendingRef.current = null;
     const t = orchestratorRef.current;
     orchestratorRef.current = null;
     if (!t) return;

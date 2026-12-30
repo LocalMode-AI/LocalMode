@@ -128,11 +128,11 @@ All features below are production-ready with implementations available.
 
 | Model                                          | Dimensions | Size   | Use Case              |
 | ---------------------------------------------- | ---------- | ------ | --------------------- |
-| `Snowflake/snowflake-arctic-embed-xs`           | 384        | ~23MB  | Tiny, high retrieval quality |
-| `Xenova/bge-small-en-v1.5`                     | 384        | ~33MB  | Best quality/size for RAG |
+| `Snowflake/snowflake-arctic-embed-xs`           | 384        | ~91MB  | Tiny, high retrieval quality |
+| `Xenova/bge-small-en-v1.5`                     | 384        | ~134MB  | Best quality/size for RAG |
 | `LocalMode-AI/multilingual-e5-small-compact`   | 384        | ~50MB  | [Search in 12 languages](/docs/transformers/embeddings#search-in-12-languages) |
-| `Xenova/paraphrase-multilingual-MiniLM-L12-v2` | 384        | ~117MB | 50+ languages         |
-| `Xenova/bge-base-en-v1.5`                      | 768        | ~110MB | Higher quality         |
+| `Xenova/paraphrase-multilingual-MiniLM-L12-v2` | 384        | ~487MB | 50+ languages         |
+| `Xenova/bge-base-en-v1.5`                      | 768        | ~437MB | Higher quality         |
 
 </Accordion>
 
@@ -140,8 +140,8 @@ All features below are production-ready with implementations available.
 
 | Model                            | Size   | Use Case                   |
 | -------------------------------- | ------ | -------------------------- |
-| `Xenova/ms-marco-MiniLM-L-6-v2` | ~23MB  | Document reranking for RAG (recommended) |
-| `Xenova/bge-reranker-base`       | ~279MB | Advanced reranking (large download) |
+| `Xenova/ms-marco-MiniLM-L-6-v2` | ~92MB  | Document reranking for RAG (recommended) |
+| `Xenova/bge-reranker-base`       | ~1.13GB | Advanced reranking (large download) |
 
 </Accordion>
 
@@ -149,8 +149,8 @@ All features below are production-ready with implementations available.
 
 | Model                                  | Size    | Use Case                        |
 | -------------------------------------- | ------- | ------------------------------- |
-| `onnx-community/moonshine-tiny-ONNX`  | ~50MB   | Fast, edge-optimized ASR        |
-| `onnx-community/moonshine-base-ONNX`  | ~237MB  | Best quality/size for browser   |
+| `onnx-community/moonshine-tiny-ONNX`  | ~113MB   | Fast, edge-optimized ASR        |
+| `onnx-community/moonshine-base-ONNX`  | ~251MB  | Best quality/size for browser   |
 
 </Accordion>
 
@@ -158,7 +158,7 @@ All features below are production-ready with implementations available.
 
 | Model                                   | Size   | Use Case                          |
 | ---------------------------------------- | ------ | --------------------------------- |
-| `onnx-community/Kokoro-82M-v1.0-ONNX`  | ~86MB  | 29 English voices (US & GB), phonemizer-backed synthesis, speed control   |
+| `onnx-community/Kokoro-82M-v1.0-ONNX`  | ~93MB  | 29 English voices (US & GB), phonemizer-backed synthesis, speed control   |
 
 Import `KOKORO_VOICES` from `@localmode/transformers` for the full voice catalog with language and style metadata.
 
@@ -168,12 +168,12 @@ Import `KOKORO_VOICES` from `@localmode/transformers` for the full voice catalog
 
 | Task                 | Model                                                | Size    |
 | -------------------- | ---------------------------------------------------- | ------- |
-| Sentiment            | `Xenova/distilbert-base-uncased-finetuned-sst-2-english` | ~67MB  |
-| Zero-Shot            | `Xenova/mobilebert-uncased-mnli`                     | ~21MB   |
-| NER                  | `Xenova/bert-base-NER`                               | ~110MB  |
-| Fill-Mask            | `onnx-community/ModernBERT-base-ONNX`               | ~150MB  |
-| Summarization        | `Xenova/distilbart-cnn-6-6`                          | ~200MB  |
-| Extractive QA        | `Xenova/distilbert-base-cased-distilled-squad`       | ~100MB  |
+| Sentiment            | `Xenova/distilbert-base-uncased-finetuned-sst-2-english` | ~269MB  |
+| Zero-Shot            | `Xenova/mobilebert-uncased-mnli`                     | ~100MB   |
+| NER                  | `Xenova/bert-base-NER`                               | ~432MB (~110MB with `quantized: true`) |
+| Fill-Mask            | `onnx-community/ModernBERT-base-ONNX`               | ~603MB  |
+| Summarization        | `Xenova/distilbart-cnn-6-6`                          | ~1.13GB  |
+| Extractive QA        | `Xenova/distilbert-base-cased-distilled-squad`       | ~262MB  |
 
 </Accordion>
 
@@ -181,15 +181,15 @@ Import `KOKORO_VOICES` from `@localmode/transformers` for the full voice catalog
 
 | Task                   | Model                                                  | Size    |
 | ---------------------- | ------------------------------------------------------ | ------- |
-| Image Captioning       | `onnx-community/Florence-2-base-ft`                   | ~223MB  |
-| Zero-Shot Image        | `Xenova/siglip-base-patch16-224`                       | ~400MB  |
-| Object Detection       | `onnx-community/dfine_n_coco-ONNX`                    | ~4.5MB  |
-| Background Removal     | `briaai/RMBG-1.4` (non-commercial license)             | ~170MB  |
+| Image Captioning       | `onnx-community/Florence-2-base-ft`                   | ~1.09GB  |
+| Zero-Shot Image        | `Xenova/siglip-base-patch16-224`                       | ~816MB  |
+| Object Detection       | `onnx-community/dfine_n_coco-ONNX`                    | ~15MB  |
+| Background Removal     | `briaai/RMBG-1.4` (non-commercial license)             | ~176MB  |
 | Image Features         | `onnx-community/dinov3-vits16-pretrain-lvd1689m-ONNX` | ~86MB   |
-| Document QA            | `onnx-community/Florence-2-base-ft`                   | ~223MB  |
-| OCR (line-level)       | `Xenova/trocr-small-printed`                           | ~120MB  |
-| OCR (document-level)   | `onnx-community/GLM-OCR-ONNX`                         | ~652MB  |
-| Super Resolution       | `Xenova/swin2SR-lightweight-x2-64`                     | ~6MB    |
+| Document QA            | `onnx-community/Florence-2-base-ft`                   | ~1.09GB  |
+| OCR (line-level)       | `Xenova/trocr-small-printed`                           | ~251MB  |
+| OCR (document-level)   | `onnx-community/GLM-OCR-ONNX`                         | ~1.31GB  |
+| Super Resolution       | `Xenova/swin2SR-lightweight-x2-64`                     | ~8MB    |
 
 </Accordion>
 
@@ -502,9 +502,9 @@ const result = await streamText({
 
 | Model | Size | Context | Notes |
 |-------|------|---------|-------|
-| Qwen3.5 0.8B | ~500MB | 32K | Best quality sub-1B multimodal |
-| Qwen3.5 2B | ~1.5GB | 32K | Higher quality, 4GB+ RAM |
-| Qwen3.5 4B | ~2.5GB | 32K | Best quality, 8GB+ RAM, WebGPU required |
+| Qwen3.5 0.8B | ~873MB | 32K | Best quality sub-1B multimodal |
+| Qwen3.5 2B | ~2.22GB | 32K | Higher quality, 4GB+ RAM |
+| Qwen3.5 4B | ~3.8GB | 32K | Best quality, 8GB+ RAM, WebGPU required |
 
 <Callout type="info">
   For full multimodal API reference including `ContentPart` types and utilities, see the [Core Generation](/docs/core/generation#vision-multimodal-input) guide.

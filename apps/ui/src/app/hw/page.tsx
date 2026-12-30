@@ -113,7 +113,7 @@ export default function CourseworkPage() {
             For students and instructors
           </span>
           <h1 className="max-w-3xl text-balance text-4xl font-bold tracking-tight sm:text-5xl">
-            Learn AI, security and networking on software that really runs
+            Learn AI, security and networking with real AI in your browser
           </h1>
           <p className="max-w-3xl text-pretty text-lg text-muted-foreground">
             {ITEMS.length} homeworks, labs, practice quizzes and projects. They all use LocalMode, an open-source

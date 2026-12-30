@@ -24,6 +24,7 @@ import {
   Zap,
 } from 'lucide-react';
 import {
+  clearSavedChats,
   downloadBlob,
   getTextContent,
   useAgent,
@@ -933,7 +934,7 @@ export function CustomModelPanel({
   /** The handoff auto-inspect runs at most once per mount (never a load). */
   const autoInspectedRef = useRef(false);
 
-  /** Inspect a GGUF URL: ~4KB header Range request + device compat check. */
+  /** Inspect a GGUF URL: Range requests for the file header + device compat check. */
   const runInspect = async (target: string) => {
     const trimmed = target.trim();
     if (!trimmed) return;
@@ -1013,8 +1014,8 @@ export function CustomModelPanel({
             Custom GGUF model
           </h2>
           <p className="text-xs text-muted-foreground">
-            Paste any GGUF file URL. Inspect fetches only a ~4KB header, no model download until
-            you click Load.
+            Paste any GGUF file URL. Inspect reads only the start of the file, in requests of
+            2 MB each. The model downloads when you click Load.
           </p>
         </div>
         <button
@@ -2190,10 +2191,14 @@ function ChatLab({
   const [agentHistory, setAgentHistory] = useState<AgentRunRecord[]>([]);
   const [currentAgentPrompt, setCurrentAgentPrompt] = useState<string | null>(null);
   const agentRunning = agentMode && agent.isRunning;
+  // Raised by every clear, so a run that ends afterwards leaves no trace.
+  const clearCountRef = useRef(0);
 
   const runAgentTurn = async (prompt: string) => {
+    const clearCount = clearCountRef.current;
     setCurrentAgentPrompt(prompt);
     const res = await agent.run(prompt);
+    if (clearCount !== clearCountRef.current) return;
     if (res) {
       setAgentHistory((prev) => [
         ...prev,
@@ -2346,13 +2351,36 @@ function ChatLab({
   const [draft, setDraft] = useState('');
   const paletteOpen = draft.startsWith('/');
 
-  const handleClear = () => {
+  // Clearing covers the saved chats of every model, so it asks first.
+  const [confirmingClear, setConfirmingClear] = useState(false);
+  const [clearError, setClearError] = useState<string | null>(null);
+  const clearButtonRef = useRef<HTMLButtonElement>(null);
+
+  const closeClearDialog = () => {
+    setConfirmingClear(false);
+    clearButtonRef.current?.focus();
+  };
+
+  const handleClear = async () => {
+    closeClearDialog();
+    setClearError(null);
+    clearCountRef.current++;
     clearMessages();
-    setAgentHistory([]);
+    agent.cancel();
     agent.reset();
+    setAgentHistory([]);
+    setCurrentAgentPrompt(null);
     setCacheHits({});
+    pendingHitRef.current = null;
     setThinkDurations({});
     thinkStartRef.current.clear();
+    try {
+      await Promise.all([clearSavedChats({ keyPrefix: PERSIST_PREFIX }), cacheBridge?.clear()]);
+    } catch (err) {
+      setClearError(
+        `Some saved chats may still be in this browser: ${err instanceof Error ? err.message : String(err)}. Try again, or clear this site's data in the browser settings.`
+      );
+    }
   };
 
   const handleExport = () => {
@@ -2386,7 +2414,7 @@ function ChatLab({
   };
 
   const slashCommands: SlashCommand[] = [
-    { id: 'clear', name: 'clear', description: 'Clear the conversation', icon: Trash2 },
+    { id: 'clear', name: 'clear', description: 'Delete all saved chats (asks first)', icon: Trash2 },
     { id: 'export', name: 'export', description: 'Export conversation as JSON', icon: FileJson },
     { id: 'system-prompt', name: 'system-prompt', description: 'Edit the system prompt', icon: PenLine },
     { id: 'model', name: 'model', description: 'Focus the model picker', icon: Boxes },
@@ -2403,7 +2431,7 @@ function ChatLab({
   const runSlashCommand = (cmd: SlashCommand) => {
     switch (cmd.id) {
       case 'clear':
-        handleClear();
+        setConfirmingClear(true);
         break;
       case 'export':
         handleExport();
@@ -2516,6 +2544,7 @@ function ChatLab({
     return hint && !text.includes(hint) ? `${text} - ${hint}` : text;
   };
   const errorText =
+    clearError ??
     withCause(loadError) ??
     withCause(chatError) ??
     withCause(agent.error) ??
@@ -2615,16 +2644,54 @@ function ChatLab({
             <FileJson className="size-4" />
           </button>
           <button
+            ref={clearButtonRef}
             type="button"
             aria-label="Clear conversation"
-            disabled={messages.length === 0 && agentHistory.length === 0 && currentAgentPrompt == null}
-            onClick={handleClear}
+            title="Clear conversation: deletes all saved chats in this browser"
+            aria-haspopup="dialog"
+            aria-expanded={confirmingClear}
+            onClick={() => setConfirmingClear(true)}
             className="rounded-md p-1.5 text-muted-foreground transition-colors hover:bg-destructive/10 hover:text-destructive focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-40"
           >
             <Trash2 className="size-4" />
           </button>
         </div>
       </div>
+
+      {confirmingClear && (
+        <div
+          role="alertdialog"
+          aria-label="Delete all saved chats"
+          aria-describedby="chat-clear-description"
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') closeClearDialog();
+          }}
+          className="flex flex-col gap-2 border-b border-destructive/40 bg-destructive/5 px-4 py-3"
+        >
+          <p id="chat-clear-description" className="text-sm text-foreground">
+            Delete all saved chats in this browser? This deletes the messages of every model, also of
+            models that are not loaded now, and the cached answers. Your system prompt and settings
+            stay: to remove the system prompt, empty its text box.
+          </p>
+          <div className="flex items-center gap-2">
+            <button
+              type="button"
+              onClick={() => void handleClear()}
+              className="inline-flex items-center gap-1.5 rounded-md bg-destructive px-3 py-1.5 text-sm font-medium text-destructive-foreground transition-colors hover:bg-destructive/90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-destructive focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              Delete all chats
+            </button>
+            <button
+              type="button"
+              autoFocus
+              onClick={closeClearDialog}
+              className="inline-flex items-center gap-1.5 rounded-md border border-border bg-background px-3 py-1.5 text-sm font-medium transition-colors hover:bg-accent focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+            >
+              Cancel
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* sr-only raw-state hooks for the E2E driver (no visible clutter). */}
       <span role="status" aria-label="Chat status" className="sr-only">

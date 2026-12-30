@@ -94,7 +94,11 @@ export interface UseKnowledgeBaseReturn {
   /** Raw documents currently in the corpus. */
   documents: RawDocument[];
   /** Add documents: assigns ids, ingests through the engine, appends to the store. */
-  addDocuments: (docs: Array<Omit<RawDocument, 'id' | 'addedAt'>>) => Promise<void>;
+  /**
+   * Ingest documents. Resolves to `true` when they joined the corpus and to
+   * `false` when nothing was added — `error` then says why, so keep the input.
+   */
+  addDocuments: (docs: Array<Omit<RawDocument, 'id' | 'addedAt'>>) => Promise<boolean>;
   removeDocument: (docId: string) => Promise<void>;
   clearAll: () => Promise<void>;
 
@@ -112,6 +116,8 @@ export interface UseKnowledgeBaseReturn {
   busy: boolean;
   /** Last ingest/engine/model error, or null. */
   error: string | null;
+  /** Dismiss the last error, a failed model load included. */
+  clearError: () => void;
   /** Corpus stats from the last successful ingest, or null. */
   stats: KnowledgeBaseStats | null;
 
@@ -128,7 +134,10 @@ export interface UseKnowledgeBaseReturn {
   modelProgressValue: ReturnType<typeof useModelLoad>['progressValue'];
   modelCached: boolean | undefined;
   modelReady: boolean;
-  /** Load (or join the in-flight load of) the active embedding model. */
+  /**
+   * Load (or join the in-flight load of) the active embedding model. After a
+   * failed engine or model switch it also finishes the interrupted re-ingest.
+   */
   loadModel: () => Promise<void>;
 }
 
@@ -199,6 +208,9 @@ export function useKnowledgeBase(options: UseKnowledgeBaseOptions): UseKnowledge
   const [reingestProgress, setReingest] = useState<KnowledgeBaseProgress | null>(null);
   const [ingestProgress, setIngestTick] = useState<KnowledgeBaseProgress | null>(null);
   const [switching, setSwitching] = useState(false);
+  // Bumped by `loadModel()` to run a failed engine/model switch again.
+  const [switchAttempt, setSwitchAttempt] = useState(0);
+  const switchFailedRef = useRef(false);
 
   // ── embedding-model load lifecycle (explicit-action gated) ──
   const createEmbeddingModelRef = useRef(createEmbeddingModel);
@@ -231,6 +243,7 @@ export function useKnowledgeBase(options: UseKnowledgeBaseOptions): UseKnowledge
     // A switch/toggle recreates the engine: hide the old one so consumers see
     // the "preparing" state, mirroring the shell's remount-per-pair behavior.
     setEngine(null);
+    switchFailedRef.current = false;
     void (async () => {
       try {
         const nextEngine = await createEngineRef.current(engineKind);
@@ -258,7 +271,10 @@ export function useKnowledgeBase(options: UseKnowledgeBaseOptions): UseKnowledge
         }
         if (alive) setEngine(nextEngine);
       } catch (err) {
-        if (alive) setError(toMessage(err));
+        if (alive) {
+          switchFailedRef.current = true;
+          setError(toMessage(err));
+        }
       } finally {
         if (alive) {
           setBusy(false);
@@ -270,15 +286,22 @@ export function useKnowledgeBase(options: UseKnowledgeBaseOptions): UseKnowledge
     return () => {
       alive = false;
     };
-    // Re-runs only on an engine-kind toggle or embedding-model switch; chunking
-    // config is read from refs so a chunk-size edit does not re-ingest.
+    // Re-runs only on an engine-kind toggle, an embedding-model switch, or a
+    // retry of a failed one; chunking config is read from refs so a chunk-size
+    // edit does not re-ingest.
      
-  }, [engineKind, embeddingModelId]);
+  }, [engineKind, embeddingModelId, switchAttempt]);
+
+  const loadModel = async () => {
+    setError(null);
+    await loadRef.current();
+    if (switchFailedRef.current) setSwitchAttempt((n) => n + 1);
+  };
 
   // ── session actions (persist documents + ingest via the engine) ──
 
   const addDocuments = async (incoming: Array<Omit<RawDocument, 'id' | 'addedAt'>>) => {
-    if (!engine || busy || incoming.length === 0) return;
+    if (!engine || busy || incoming.length === 0) return false;
     const docs: RawDocument[] = incoming.map((d) => ({
       ...d,
       id: crypto.randomUUID(),
@@ -293,8 +316,10 @@ export function useKnowledgeBase(options: UseKnowledgeBaseOptions): UseKnowledge
       await engine.ingest(docs, { chunking, chunkSize, onProgress: setIngestTick });
       setDocuments((prev) => [...prev, ...docs]);
       setStats(await engine.stats());
+      return true;
     } catch (err) {
       setError(toMessage(err));
+      return false;
     } finally {
       setBusy(false);
       setIngestTick(null);
@@ -363,6 +388,10 @@ export function useKnowledgeBase(options: UseKnowledgeBaseOptions): UseKnowledge
 
     busy,
     error: error ?? modelLoad.error?.message ?? null,
+    clearError: () => {
+      setError(null);
+      modelLoad.clearError();
+    },
     stats,
 
     ingestProgress,
@@ -374,6 +403,6 @@ export function useKnowledgeBase(options: UseKnowledgeBaseOptions): UseKnowledge
     modelProgressValue: modelLoad.progressValue,
     modelCached: modelLoad.cached,
     modelReady: modelLoad.status === 'ready',
-    loadModel: () => loadRef.current(),
+    loadModel,
   };
 }

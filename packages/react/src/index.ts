@@ -43,6 +43,7 @@ export { useEmbedManyImages } from './hooks/use-embed-many-images.js';
 
 // Domain hooks — Chat & Generation
 export { useChat } from './hooks/use-chat.js';
+export { clearSavedChats } from './core/chat-persistence.js';
 export { useGenerateText } from './hooks/use-generate-text.js';
 export type { UseGenerateTextOptions, GenerateTextExecuteOptions } from './hooks/use-generate-text.js';
 export { useGenerateObject } from './hooks/use-generate-object.js';

@@ -24,7 +24,7 @@ import { ErrorAlert } from '@/components/error-alert';
 
 /** Proven Kokoro TTS model (voice block / voice-studio parity). */
 const TTS_MODEL_ID = 'onnx-community/Kokoro-82M-v1.0-ONNX';
-const TTS_MODEL_SIZE = '~86MB';
+const TTS_MODEL_SIZE = '~93 MB';
 
 /** Per-voice preview sample text (voice-studio parity). */
 const PREVIEW_TEXT = 'Hello! This is a preview of this voice.';

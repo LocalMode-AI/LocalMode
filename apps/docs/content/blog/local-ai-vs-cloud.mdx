@@ -56,7 +56,7 @@ Every model runs in the browser via WebAssembly or WebGPU. No backend. No API ke
 
 ### Embeddings: 99% of OpenAI at Zero Cost
 
-This is the closest result in the entire benchmark. LocalMode's default embedding model (`bge-small-en-v1.5`, 384 dimensions, 33MB) scores **62.2 on the MTEB benchmark**. OpenAI's `text-embedding-3-small` scores 62.3.
+This is the closest result in the entire benchmark. LocalMode's default embedding model (`bge-small-en-v1.5`, 384 dimensions, 134MB) scores **62.2 on the MTEB benchmark**. OpenAI's `text-embedding-3-small` scores 62.3.
 
 That is a 0.1-point difference on the industry-standard embedding benchmark.
 
@@ -82,12 +82,12 @@ const { embedding } = await embed({
 
 ### Speech Recognition: Competitive Quality at a Fraction of the Size
 
-LocalMode's Moonshine-base model (~60MB quantized ONNX, 61.5M parameters) achieves a **3.23% Word Error Rate** on LibriSpeech clean - compared to Whisper large-v3's **2.01% WER**. That is a modest gap for a model that is orders of magnitude smaller and runs entirely in the browser.
+LocalMode's Moonshine-base model (~251MB, 61.5M parameters) achieves a **3.23% Word Error Rate** on LibriSpeech clean - compared to Whisper large-v3's **2.01% WER**. That is a modest gap for a model that is orders of magnitude smaller and runs entirely in the browser.
 
 | | Moonshine-base (local) | Whisper API (cloud) |
 |---|---|---|
 | LibriSpeech Clean WER | 3.23% | 2.01% |
-| Model Size | ~60MB (quantized ONNX) | N/A (cloud) |
+| Model Size | ~251MB | N/A (cloud) |
 | Cost per 1K minutes | **$0** | $6.00 |
 | Works Offline | Yes | No |
 
@@ -109,7 +109,7 @@ The difference: GPT-5 can reason over 272K tokens, synthesize answers not explic
 
 ### Translation: 85% of Google Translate
 
-LocalMode uses Helsinki-NLP Opus-MT models - one ~100MB model per language pair. On internal benchmarks, they achieve BLEU scores in the range of **22-40** depending on test set and language pair. Cloud translation services like Google Translate and DeepL consistently score higher on fluency and idiomatic expression.
+LocalMode uses Helsinki-NLP Opus-MT models - one ~430MB model per language pair. On internal benchmarks, they achieve BLEU scores in the range of **22-40** depending on test set and language pair. Cloud translation services like Google Translate and DeepL consistently score higher on fluency and idiomatic expression.
 
 The quality gap is noticeable in longer passages where cloud services produce more natural translations. For UI string translation, short messages, and basic document translation, the local models are solid. For publishing-quality translation, the cloud still wins.
 
@@ -142,7 +142,7 @@ For most users, **Qwen3.5-4B** (~2.4GB MLC download via WebLLM, or larger via ON
 
 ### Document QA and Image Captioning: Work in Progress
 
-These are the two categories where the gap is widest. Florence-2-base achieves approximately 35-50% of GPT-5's quality on document QA and 55-65% on image captioning. The reason is fundamental: GPT-5 brings world knowledge and multi-step reasoning to visual understanding tasks. Florence-2 is a 223MB vision-language model that handles captioning and detection well, but cannot reason about what it sees the way a frontier LLM can.
+These are the two categories where the gap is widest. Florence-2-base achieves approximately 35-50% of GPT-5's quality on document QA and 55-65% on image captioning. The reason is fundamental: GPT-5 brings world knowledge and multi-step reasoning to visual understanding tasks. Florence-2 is a 1.09GB vision-language model that handles captioning and detection well, but cannot reason about what it sees the way a frontier LLM can.
 
 For structured use cases (reading printed text, identifying objects, generating basic captions), Florence-2 is perfectly serviceable. For "understand this invoice and extract the line items" or "describe what's happening in this scene and why" - cloud APIs are still meaningfully ahead.
 
@@ -310,7 +310,7 @@ All benchmarks use published scores from model cards, academic papers, and offic
 - [sshleifer/distilbart-cnn-6-6 model card](https://huggingface.co/sshleifer/distilbart-cnn-6-6) - ROUGE-2 20.17
 - [Helsinki-NLP/opus-mt-en-fr model card](https://huggingface.co/Helsinki-NLP/opus-mt-en-fr) - BLEU scores
 - [Moonshine paper (arXiv:2410.15608)](https://arxiv.org/abs/2410.15608) - WER 3.23% (base, LibriSpeech clean); Moonshine-base 61.5M params, Moonshine-tiny 27M params
-- [UsefulSensors/moonshine-base model card](https://huggingface.co/UsefulSensors/moonshine-base) - 61M parameters, ~60MB quantized ONNX
+- [UsefulSensors/moonshine-base model card](https://huggingface.co/UsefulSensors/moonshine-base) - 61M parameters, ~251MB
 - [UsefulSensors/moonshine-tiny model card](https://huggingface.co/UsefulSensors/moonshine-tiny) - 27M parameters, ~27MB quantized ONNX
 - [Qwen3 Technical Report (arXiv:2505.09388)](https://arxiv.org/abs/2505.09388) - Qwen3 benchmark tables
 - [Qwen3-4B-Instruct-2507 model card](https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507) - MMLU-Redux 84.2%

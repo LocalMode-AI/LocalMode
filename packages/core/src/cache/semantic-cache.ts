@@ -44,6 +44,12 @@ interface CacheEntryMetadata {
 }
 
 /**
+ * How often each cache was cleared for a model. The middleware reads it to
+ * leave out a response whose generation began before the cache was cleared.
+ */
+const clearCounters = new WeakMap<SemanticCache, (modelId: string) => number>();
+
+/**
  * Normalize a prompt for consistent caching.
  *
  * Trims leading/trailing whitespace, collapses consecutive
@@ -147,6 +153,12 @@ export async function createSemanticCache(
   let hits = 0;
   let misses = 0;
   let destroyed = false;
+
+  // Clear counters: entries written by a store() that began before a clear()
+  // of the same model must not outlive it.
+  let fullClears = 0;
+  const modelClears = new Map<string, number>();
+  const countClears = (modelId: string): number => fullClears + (modelClears.get(modelId) ?? 0);
 
   /**
    * Check that the cache has not been destroyed.
@@ -384,6 +396,7 @@ export async function createSemanticCache(
       ensureNotDestroyed();
 
       const { prompt, response, modelId, context, abortSignal } = options;
+      const clearsAtStart = countClears(modelId);
 
       abortSignal?.throwIfAborted();
 
@@ -420,12 +433,20 @@ export async function createSemanticCache(
           accessedAt: now,
         };
 
+        // Cleared while embedding: the entry is already gone
+        if (countClears(modelId) !== clearsAtStart) return { entryId };
+
         // Store in VectorDB
         await db.add({
           id: entryId,
           vector: embedding,
           metadata: { modelId, contextKey, prompt: promptKey } as Record<string, unknown>,
         });
+
+        if (countClears(modelId) !== clearsAtStart) {
+          await db.delete(entryId);
+          return { entryId };
+        }
 
         // Store metadata in memory
         entryMetadataMap.set(entryId, metadata);
@@ -464,6 +485,8 @@ export async function createSemanticCache(
       let entriesRemoved = 0;
 
       if (modelIdFilter) {
+        modelClears.set(modelIdFilter, (modelClears.get(modelIdFilter) ?? 0) + 1);
+
         // Remove only entries matching the modelId
         const idsToRemove: string[] = [];
         for (const [id, metadata] of entryMetadataMap) {
@@ -487,6 +510,8 @@ export async function createSemanticCache(
           entriesRemoved++;
         }
       } else {
+        fullClears++;
+
         // Clear all entries
         entriesRemoved = entryMetadataMap.size;
         await db.clear();
@@ -537,6 +562,8 @@ export async function createSemanticCache(
       exactMatchMap.clear();
     },
   };
+
+  clearCounters.set(cache, countClears);
 
   return cache;
 }
@@ -592,6 +619,8 @@ function getModelSettings(model: LanguageModel): object | undefined {
  * every turn has its own history, so a question repeated later in the same
  * conversation is generated again.
  *
+ * A response whose generation began before `cache.clear()` is not stored.
+ *
  * Providers expose creation settings on a `settings` property. For a custom
  * model without one, give models that behave differently different `modelId`s.
  *
@@ -624,6 +653,8 @@ function getModelSettings(model: LanguageModel): object | undefined {
  * @see {@link wrapLanguageModel} - Apply middleware to a model
  */
 export function semanticCacheMiddleware(cache: SemanticCache): LanguageModelMiddleware {
+  const countClears = (modelId: string) => clearCounters.get(cache)?.(modelId);
+
   return {
     wrapGenerate: async (options: {
       doGenerate: () => Promise<DoGenerateResult>;
@@ -632,6 +663,7 @@ export function semanticCacheMiddleware(cache: SemanticCache): LanguageModelMidd
       params?: LanguageModelCallParams;
     }): Promise<DoGenerateResult> => {
       const { doGenerate, prompt, model, params } = options;
+      const clearsAtStart = countClears(model.modelId);
 
       // Without the call parameters, equal prompts cannot be told apart
       if (!params) return doGenerate();
@@ -661,6 +693,7 @@ export function semanticCacheMiddleware(cache: SemanticCache): LanguageModelMidd
 
       // Cache miss — call the model
       const result = await doGenerate();
+      if (countClears(model.modelId) !== clearsAtStart) return result;
 
       // Store the result in cache (fire-and-forget, don't block the response)
       cache.store({
@@ -689,6 +722,8 @@ export function semanticCacheMiddleware(cache: SemanticCache): LanguageModelMidd
       const context = getCallContext(model, params);
 
       async function* cachedStream(): AsyncIterable<StreamChunk> {
+        const clearsAtStart = countClears(model.modelId);
+
         // Lookup in cache
         const lookupResult = await cache.lookup({
           prompt,
@@ -719,6 +754,7 @@ export function semanticCacheMiddleware(cache: SemanticCache): LanguageModelMidd
         /** Store the complete response (fire-and-forget, at most once). */
         const storeCompletedResponse = (): void => {
           if (stored || accumulatedText.length === 0) return;
+          if (countClears(model.modelId) !== clearsAtStart) return;
           stored = true;
           cache.store({
             prompt,

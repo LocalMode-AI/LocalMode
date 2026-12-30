@@ -10,7 +10,7 @@ faq:
   - question: "How does the ingest() function work for building a local RAG pipeline?"
     answer: "ingest() runs three phases: it chunks documents using a chosen strategy (recursive, markdown, code, sentence, or paragraph), embeds chunks in batches via your embedder function, and stores vectors with metadata in the VectorDB. It supports adaptive batching, progress callbacks, and optional BM25 index building in a single call."
   - question: "What is the shortest path from a CSV file to working semantic search?"
-    answer: "Twelve lines of code: create a VectorDB with 384 dimensions, create a BGE-small embedding model (33 MB), load the CSV with CSVLoader specifying the text column, call ingest() with recursive chunking and the embedder function, then search with semanticSearch(). The entire pipeline runs in the browser with no server."
+    answer: "Twelve lines of code: create a VectorDB with 384 dimensions, create a BGE-small embedding model (134 MB), load the CSV with CSVLoader specifying the text column, call ingest() with recursive chunking and the embedder function, then search with semanticSearch(). The entire pipeline runs in the browser with no server."
 ---
 
 import { Callout } from 'fumadocs-ui/components/callout';
@@ -47,7 +47,7 @@ import { transformers } from '@localmode/transformers';
 // 1. Create a vector database (stored in IndexedDB)
 const db = await createVectorDB({ name: 'my-docs', dimensions: 384 });
 
-// 2. Create an embedding model (33MB, downloads once, cached forever)
+// 2. Create an embedding model (134MB, downloads once, cached forever)
 const model = transformers.embedding('Xenova/bge-small-en-v1.5');
 
 // 3. Build an embedder function for ingest()

@@ -8,7 +8,7 @@ faq:
   - question: "What tasks can Florence 2 perform in the browser?"
     answer: "Florence 2 handles both image captioning via captionImage() and document question answering via askDocument() from a single 223MB model. It generates descriptive captions and answers natural language questions about images of forms, receipts, charts, and reports."
   - question: "How large is the Florence 2 model download?"
-    answer: "Florence-2-base-ft is 223MB. Alternative captioning models include vit-gpt2-image-captioning at 250MB and donut-base-finetuned-docvqa at 218MB. All run via Transformers.js on WASM."
+    answer: "Florence-2-base-ft is 1.09GB. Alternative captioning models include vit-gpt2-image-captioning at 961MB and donut-base-finetuned-docvqa at 821MB. All run via Transformers.js on WASM."
   - question: "Does Florence 2 require WebGPU?"
     answer: "No. Florence 2 runs through Transformers.js on WASM, so it works in all modern browsers including Firefox and Safari without requiring WebGPU support."
   - question: "Is Florence 2 suitable for processing sensitive documents?"
@@ -41,9 +41,9 @@ The following table lists every Florence 2 Vision variant available through Loca
 
 | Model ID | Provider | Size | Speed | Quality | Context | Device |
 | --- | --- | --- | --- | --- | --- | --- |
-| [onnx-community/Florence-2-base-ft](https://huggingface.co/onnx-community/Florence-2-base-ft) | Transformers.js | 223MB | Medium | High | - | WASM |
-| [Xenova/vit-gpt2-image-captioning](https://huggingface.co/Xenova/vit-gpt2-image-captioning) | Transformers.js | 250MB | Medium | Good | - | WASM |
-| [Xenova/donut-base-finetuned-docvqa](https://huggingface.co/Xenova/donut-base-finetuned-docvqa) | Transformers.js | 218MB | Medium | Good | - | WASM |
+| [onnx-community/Florence-2-base-ft](https://huggingface.co/onnx-community/Florence-2-base-ft) | Transformers.js | 1.09GB | Medium | High | - | WASM |
+| [Xenova/vit-gpt2-image-captioning](https://huggingface.co/Xenova/vit-gpt2-image-captioning) | Transformers.js | 961MB | Medium | Good | - | WASM |
+| [Xenova/donut-base-finetuned-docvqa](https://huggingface.co/Xenova/donut-base-finetuned-docvqa) | Transformers.js | 821MB | Medium | Good | - | WASM |
 
 ### Size Distribution
 

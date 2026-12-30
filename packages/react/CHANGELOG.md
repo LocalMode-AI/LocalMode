@@ -1,5 +1,18 @@
 # @localmode/react
 
+## 2.6.0
+
+### Minor Changes
+
+- **`clearSavedChats({ keyPrefix })`** deletes every conversation that `useChat` saved under keys with this prefix, and empties the mounted chats in this tab and in other tabs.
+- **`clearError()` on `useModelLoad` and `useKnowledgeBase`** dismisses a failed model load. `useKnowledgeBase().addDocuments()` resolves to `false` when nothing was added.
+
+### Fixed
+
+- **The microphone could stay on.** `useVoiceRecorder`, `useLiveTranscribe` and `useTurnTaker` release a microphone that is granted after a stop or after the component is gone.
+- After a failed model load, `useModelLoad`, `useKnowledgeBase` and `usePhotoLibrary` can load again, and finish a model switch that the failure interrupted.
+- `useChat` saves no record for an empty conversation, and saved messages that finish loading after a clear stay cleared.
+
 ## 2.5.0
 
 ### Minor Changes

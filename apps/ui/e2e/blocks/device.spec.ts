@@ -19,7 +19,7 @@
  * - HuggingFace browse: the REAL anonymous HF API (search + `?blobs=true` file
  *   listing) via the PROMOTED `@localmode/wllama` discovery utils. No request
  *   interception, no fixtures.
- * - GGUF inspection: a REAL ~4KB HTTP Range read of the pinned file's header via
+ * - GGUF inspection: a REAL HTTP Range read of the pinned file's header via
  *   wllama's `checkGGUFBrowserCompatFromURL`. The spec witnesses the
  *   partial-read contract: every GET for a `.gguf` URL must carry a `Range`
  *   header (an un-ranged GET would be a full model download — a hard invariant
@@ -76,7 +76,7 @@ interface CollectedMessage {
 interface CollectedRequest {
   url: string;
   method: string;
-  /** The request's `Range` header, when sent (the ~4KB partial-read witness). */
+  /** The request's `Range` header, when sent (the partial-read witness). */
   rangeHeader: string | null;
 }
 
@@ -455,7 +455,7 @@ test('model-advisor custom registration surfaces in recommendations', async ({ p
 test('gguf-explorer searches HuggingFace, lists GGUF files, inspects the pinned model, and emits the chat handoff', async ({
   page,
 }) => {
-  // REAL network test: anonymous HF API search + file listing + a ~4KB GGUF
+  // REAL network test: anonymous HF API search + file listing + a GGUF
   // Range read. Guard budget: 60s search + 30s files + 60s inspect + slack.
   test.setTimeout(240_000);
 
@@ -494,7 +494,7 @@ test('gguf-explorer searches HuggingFace, lists GGUF files, inspects the pinned 
   await expect(fileRow).toBeVisible({ timeout: 30_000 });
   await fileRow.getByRole('button', { name: 'Select' }).click();
 
-  // Inspection runs: either the transient ~4KB Range-read status line is still
+  // Inspection runs: either the transient Range-read status line is still
   // visible, or (on a fast connection) the finished metadata card already is.
   await expect(
     page.getByRole('status').filter({ hasText: /Reading GGUF header/ }).or(page.getByRole('group', { name: 'Model metadata' })),
@@ -547,7 +547,7 @@ test('gguf-explorer searches HuggingFace, lists GGUF files, inspects the pinned 
 test('gguf-explorer custom shorthand input inspects via wllama resolveModelUrl', async ({
   page,
 }) => {
-  // REAL network test: two ~4KB GGUF Range reads (shorthand + one curated model).
+  // REAL network test: two GGUF header Range reads (shorthand + one curated model).
   test.setTimeout(180_000);
 
   await page.goto(EXPLORER_ROUTE);

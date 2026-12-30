@@ -262,7 +262,7 @@ It is distinct from quick-reply suggestion chips: this is a deliberate, paginate
 
 These nine components are not exotic. They are exactly the surfaces you would build by hand on day three of any AI utility app — and exactly the ones that drift out of sync across projects. Shipping them as copy-owned shadcn components solves both problems. You get a tested starting point, and you keep full control: when you need a snap-to-presets `ParameterSlider`, a multi-mask `MaskTokenInput`, or keyboard navigation in `OptionList`, you edit the TSX in your own repo. No upstream release to wait on, no abstraction to fight.
 
-The presentational components carry no model dependency at all. The hook-driven ones take whatever model you pass to the LocalMode hook, so the same `TextProcessingPanel` serves a 33 MB summarizer or a 600 MB LLM with no change to the UI.
+The presentational components carry no model dependency at all. The hook-driven ones take whatever model you pass to the LocalMode hook, so the same `TextProcessingPanel` serves a 1.1 GB summarizer or a 580 MB LLM with no change to the UI.
 
 ---
 

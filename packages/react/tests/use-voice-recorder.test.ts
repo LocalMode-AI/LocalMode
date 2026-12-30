@@ -431,3 +431,193 @@ describe('useVoiceRecorder stream + getVolume', () => {
     expect(result.current.getVolume()).toBe(0);
   });
 });
+
+// ── Permission answered late ──────────────────────────────────────────────
+//
+// BOUNDARY NOTE: getUserMedia is a promise the test settles by hand, which is
+// what a permission prompt is to the hook. Tracks model `readyState`, so the
+// assertions read what the browser's microphone indicator reflects.
+describe('useVoiceRecorder releases a microphone that arrives late', () => {
+  /** A microphone track with the state a browser reports. */
+  class FakeTrack {
+    readyState: 'live' | 'ended' = 'live';
+    stop() {
+      this.readyState = 'ended';
+    }
+  }
+
+  function createFakeStream() {
+    const track = new FakeTrack();
+    return { track, stream: { getTracks: () => [track] } as unknown as MediaStream };
+  }
+
+  /** Install a getUserMedia whose requests stay open until the test answers them. */
+  function installPendingMicrophone() {
+    const requests: Array<{ grant: (s: MediaStream) => void; deny: (e: unknown) => void }> = [];
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: {
+        getUserMedia: () =>
+          new Promise<MediaStream>((grant, deny) => {
+            requests.push({ grant, deny });
+          }),
+      },
+      configurable: true,
+    });
+    return requests;
+  }
+
+  it('stops the tracks when recording was stopped before the permission was granted', async () => {
+    const requests = installPendingMicrophone();
+    const { result } = renderHook(() => useVoiceRecorder());
+    const { track, stream } = createFakeStream();
+
+    let started!: Promise<void>;
+    act(() => {
+      started = result.current.startRecording();
+    });
+    let blob: Blob | null | undefined;
+    await act(async () => {
+      blob = await result.current.stopRecording();
+    });
+    expect(blob).toBeNull();
+
+    await act(async () => {
+      requests[0].grant(stream);
+      await started;
+    });
+
+    expect(track.readyState).toBe('ended');
+    expect(result.current.isRecording).toBe(false);
+    expect(result.current.stream).toBeNull();
+    expect(result.current.error).toBeNull();
+  });
+
+  it('stops the tracks when the component left before the permission was granted', async () => {
+    const requests = installPendingMicrophone();
+    const { result, unmount } = renderHook(() => useVoiceRecorder());
+    const { track, stream } = createFakeStream();
+
+    let started!: Promise<void>;
+    act(() => {
+      started = result.current.startRecording();
+    });
+    unmount();
+    await act(async () => {
+      requests[0].grant(stream);
+      await started;
+    });
+
+    expect(track.readyState).toBe('ended');
+  });
+
+  it('does not ask for the microphone when started after unmount', async () => {
+    const requests = installPendingMicrophone();
+    const { result, unmount } = renderHook(() => useVoiceRecorder());
+    unmount();
+
+    void result.current.startRecording();
+    await new Promise((resolve) => setTimeout(resolve, 0));
+
+    expect(requests).toHaveLength(0);
+  });
+
+  it('keeps a stop silent when the permission is denied afterwards', async () => {
+    const requests = installPendingMicrophone();
+    const { result } = renderHook(() => useVoiceRecorder());
+
+    let started!: Promise<void>;
+    act(() => {
+      started = result.current.startRecording();
+    });
+    await act(async () => {
+      await result.current.stopRecording();
+    });
+    await act(async () => {
+      requests[0].deny(new DOMException('denied', 'NotAllowedError'));
+      await started;
+    });
+
+    expect(result.current.error).toBeNull();
+    expect(result.current.isRecording).toBe(false);
+  });
+
+  it('records normally in the next session, whichever request is answered first', async () => {
+    const requests = installPendingMicrophone();
+    const { result } = renderHook(() => useVoiceRecorder());
+    const first = createFakeStream();
+    const second = createFakeStream();
+
+    let firstStart!: Promise<void>;
+    let secondStart!: Promise<void>;
+    act(() => {
+      firstStart = result.current.startRecording();
+    });
+    await act(async () => {
+      await result.current.stopRecording();
+    });
+    act(() => {
+      secondStart = result.current.startRecording();
+    });
+
+    await act(async () => {
+      requests[1].grant(second.stream);
+      await secondStart;
+      requests[0].grant(first.stream);
+      await firstStart;
+    });
+
+    expect(first.track.readyState).toBe('ended');
+    expect(second.track.readyState).toBe('live');
+    expect(result.current.isRecording).toBe(true);
+    expect(result.current.stream).toBe(second.stream);
+
+    await act(async () => {
+      await result.current.stopRecording();
+    });
+    expect(second.track.readyState).toBe('ended');
+    expect(result.current.isRecording).toBe(false);
+  });
+
+  it('two starts leave one live microphone, and stop releases it', async () => {
+    const requests = installPendingMicrophone();
+    const { result } = renderHook(() => useVoiceRecorder());
+    const first = createFakeStream();
+    const second = createFakeStream();
+
+    let starts!: Promise<void[]>;
+    act(() => {
+      starts = Promise.all([result.current.startRecording(), result.current.startRecording()]);
+    });
+    await act(async () => {
+      requests[0].grant(first.stream);
+      requests[1].grant(second.stream);
+      await starts;
+    });
+    expect([first, second].filter((s) => s.track.readyState === 'live')).toHaveLength(1);
+
+    await act(async () => {
+      await result.current.stopRecording();
+    });
+    expect(first.track.readyState).toBe('ended');
+    expect(second.track.readyState).toBe('ended');
+  });
+
+  it('a start while recording keeps the running recording', async () => {
+    const requests = installPendingMicrophone();
+    const { result } = renderHook(() => useVoiceRecorder());
+    const first = createFakeStream();
+
+    await act(async () => {
+      const started = result.current.startRecording();
+      requests[0].grant(first.stream);
+      await started;
+    });
+    await act(async () => {
+      await result.current.startRecording();
+    });
+
+    expect(requests).toHaveLength(1);
+    expect(result.current.stream).toBe(first.stream);
+    expect(first.track.readyState).toBe('live');
+  });
+});

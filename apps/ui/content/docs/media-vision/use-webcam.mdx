@@ -9,7 +9,7 @@ icon: Camera
 `useWebcam` is a React hook that owns a `getUserMedia` video stream. `start()`
 acquires the camera (or re-acquires after a denial — the retry path), `stop()`
 releases every track, and unmount cleanup guarantees the camera light goes off
-with the surface. A runtime permission denial surfaces as a recoverable `error`
+with the surface. A camera granted after `stop()` or unmount is released at once. A runtime permission denial surfaces as a recoverable `error`
 (`permission` / `hardware` / `unknown`) rather than a thrown exception, so you can
 render a retry action.
 

@@ -3,6 +3,10 @@
  *
  * Pre-defined model IDs for commonly used models.
  *
+ * Sizes are the files a default load downloads, tokenizer included: full
+ * precision (fp32) weights unless a line names another format. With
+ * `quantized: true` the 8-bit weights are about a quarter of that.
+ *
  * @packageDocumentation
  */
 
@@ -10,19 +14,19 @@
  * Popular embedding models.
  */
 export const EMBEDDING_MODELS = {
-  /** Small, fast, high-quality embeddings for RAG (384 dimensions, ~33MB) */
+  /** Small, fast, high-quality embeddings for RAG (384 dimensions, ~134MB) */
   BGE_SMALL_EN: 'Xenova/bge-small-en-v1.5',
 
-  /** Multilingual embeddings for 50+ languages (384 dimensions, ~120MB) */
+  /** Multilingual embeddings for 50+ languages (384 dimensions, ~487MB) */
   PARAPHRASE_MULTILINGUAL_MINILM: 'Xenova/paraphrase-multilingual-MiniLM-L12-v2',
 
-  /** Higher quality but larger (768 dimensions, ~420MB) */
+  /** Higher quality but larger (768 dimensions, ~437MB) */
   ALL_MPNET_BASE_V2: 'Xenova/all-mpnet-base-v2',
 
-  /** BGE base model - better quality (768 dimensions, ~110MB) */
+  /** BGE base model - better quality (768 dimensions, ~437MB) */
   BGE_BASE_EN: 'Xenova/bge-base-en-v1.5',
 
-  /** Tiny, high-quality retrieval embeddings (384 dimensions, ~23MB) */
+  /** Tiny, high-quality retrieval embeddings (384 dimensions, ~91MB) */
   ARCTIC_EMBED_XS: 'Snowflake/snowflake-arctic-embed-xs',
 
   /**
@@ -50,13 +54,13 @@ export const CLASSIFICATION_MODELS = {
  * Popular zero-shot classification models.
  */
 export const ZERO_SHOT_MODELS = {
-  /** Fast, mobile-friendly zero-shot model (~21MB q4f16, recommended for browser) */
+  /** Fast, mobile-friendly zero-shot model (~100MB, recommended for browser) */
   MOBILEBERT_MNLI: 'Xenova/mobilebert-uncased-mnli',
 
-  /** Mid-tier: DeBERTa-v3 xsmall — good accuracy, browser-friendly (~90MB int8) */
+  /** Mid-tier: DeBERTa-v3 xsmall — good accuracy, browser-friendly (~293MB) */
   NLI_DEBERTA_V3_XSMALL: 'Xenova/nli-deberta-v3-xsmall',
 
-  /** High accuracy but large download (~297MB q4f16). Consider MobileBERT or DeBERTa-v3-xsmall for browser use. */
+  /** High accuracy but large download (~1.6GB). Consider MobileBERT or DeBERTa-v3-xsmall for browser use. */
   MODERNBERT_LARGE_ZEROSHOT: 'onnx-community/ModernBERT-large-zeroshot-v2.0-ONNX',
 } as const;
 
@@ -75,10 +79,10 @@ export const NER_MODELS = {
  * Popular reranking models.
  */
 export const RERANKER_MODELS = {
-  /** Fast, small reranker (~23MB int8, recommended for browser) */
+  /** Fast, small reranker (~92MB, recommended for browser) */
   MS_MARCO_MINILM_L6: 'Xenova/ms-marco-MiniLM-L-6-v2',
 
-  /** Higher quality but large (~279MB int8). Prefer MiniLM-L-6-v2 for browser use. */
+  /** Higher quality but large (~1.1GB). Prefer MiniLM-L-6-v2 for browser use. */
   BGE_RERANKER_BASE: 'Xenova/bge-reranker-base',
 } as const;
 
@@ -88,7 +92,7 @@ export const RERANKER_MODELS = {
  * Used with `transformers.vad(modelId)` for `createLiveTranscriber({ vad })`.
  */
 export const VAD_MODELS = {
-  /** Silero VAD v5 - recommended browser VAD (~1.8MB, 512-sample frames at 16 kHz) */
+  /** Silero VAD v5 - recommended browser VAD (~0.6MB, 512-sample frames at 16 kHz) */
   SILERO_VAD: 'onnx-community/silero-vad',
 } as const;
 
@@ -96,16 +100,16 @@ export const VAD_MODELS = {
  * Popular speech-to-text models.
  */
 export const SPEECH_TO_TEXT_MODELS = {
-  /** Moonshine tiny - fast, low error rate, edge-optimized (~50MB) */
+  /** Moonshine tiny - fast, low error rate, edge-optimized (~113MB) */
   MOONSHINE_TINY: 'onnx-community/moonshine-tiny-ONNX',
 
-  /** Moonshine base - best quality/size ratio for browser (~237MB) */
+  /** Moonshine base - best quality/size ratio for browser (~251MB) */
   MOONSHINE_BASE: 'onnx-community/moonshine-base-ONNX',
 
-  /** Legacy: Smallest Whisper (~70MB) */
+  /** Legacy: Smallest Whisper (~154MB) */
   WHISPER_TINY: 'Xenova/whisper-tiny',
 
-  /** Legacy: Small Whisper (~240MB) */
+  /** Legacy: Small Whisper (~971MB) */
   WHISPER_SMALL: 'Xenova/whisper-small',
 } as const;
 
@@ -127,10 +131,10 @@ export const IMAGE_CLASSIFICATION_MODELS = {
  * Popular zero-shot image classification models.
  */
 export const ZERO_SHOT_IMAGE_MODELS = {
-  /** SigLIP - superior zero-shot image classification via sigmoid loss (768d, ~400MB) */
+  /** SigLIP - superior zero-shot image classification via sigmoid loss (768d, ~816MB) */
   SIGLIP_BASE_PATCH16: 'Xenova/siglip-base-patch16-224',
 
-  /** Legacy: CLIP ViT-Base (512d, ~340MB) */
+  /** Legacy: CLIP ViT-Base (512d, ~606MB) */
   CLIP_VIT_BASE_PATCH32: 'Xenova/clip-vit-base-patch32',
 
   /** Larger CLIP model with better accuracy */
@@ -141,10 +145,10 @@ export const ZERO_SHOT_IMAGE_MODELS = {
  * Popular image captioning models.
  */
 export const IMAGE_CAPTION_MODELS = {
-  /** Florence-2 - unified vision-language model for captioning, OCR, and detection (~223MB q4f16) */
+  /** Florence-2 - unified vision-language model for captioning, OCR, and detection (~1.1GB) */
   FLORENCE_2_BASE: 'onnx-community/Florence-2-base-ft',
 
-  /** Legacy: ViT-GPT2 captioning (~250MB) */
+  /** Legacy: ViT-GPT2 captioning (~961MB) */
   VIT_GPT2: 'Xenova/vit-gpt2-image-captioning',
 } as const;
 
@@ -152,7 +156,7 @@ export const IMAGE_CAPTION_MODELS = {
  * Popular text-to-speech models.
  */
 export const TEXT_TO_SPEECH_MODELS = {
-  /** Kokoro 82M — 29 English voices, phonemizer-backed, 24kHz, speed control (~86MB q8) */
+  /** Kokoro 82M — 29 English voices, phonemizer-backed, 24kHz, speed control (~93MB q8) */
   KOKORO_82M: 'onnx-community/Kokoro-82M-v1.0-ONNX',
 
   /** Legacy: SpeechT5 TTS, 16kHz, requires separate vocoder */
@@ -163,7 +167,7 @@ export const TEXT_TO_SPEECH_MODELS = {
  * Popular translation models (Helsinki-NLP Opus-MT).
  */
 export const TRANSLATION_MODELS = {
-  /** English to German (~100MB quantized per pair) */
+  /** English to German (~420MB; every pair is a separate download) */
   OPUS_MT_EN_DE: 'Xenova/opus-mt-en-de',
 
   /** English to French */
@@ -186,7 +190,7 @@ export const TRANSLATION_MODELS = {
  * Popular summarization models.
  */
 export const SUMMARIZATION_MODELS = {
-  /** DistilBART CNN 6-6 - best quality browser summarizer (~284MB quantized) */
+  /** DistilBART CNN 6-6 - best quality browser summarizer (~1.1GB) */
   DISTILBART_CNN_6_6: 'Xenova/distilbart-cnn-6-6',
 
   /** DistilBART CNN 12-6 - higher quality, larger */
@@ -197,10 +201,10 @@ export const SUMMARIZATION_MODELS = {
  * Popular fill-mask models.
  */
 export const FILL_MASK_MODELS = {
-  /** ModernBERT base - 8192 token context, fast (~140MB q4f16) */
+  /** ModernBERT base - 8192 token context, fast (~603MB) */
   MODERNBERT_BASE: 'onnx-community/ModernBERT-base-ONNX',
 
-  /** BERT base uncased - classic, lightweight (~45MB quantized) */
+  /** BERT base uncased - classic, lightweight (~439MB) */
   BERT_BASE_UNCASED: 'Xenova/bert-base-uncased',
 } as const;
 
@@ -208,7 +212,7 @@ export const FILL_MASK_MODELS = {
  * Popular question answering models (extractive QA).
  */
 export const QUESTION_ANSWERING_MODELS = {
-  /** DistilBERT SQuAD - fast extractive QA (~65MB quantized) */
+  /** DistilBERT SQuAD - fast extractive QA (~262MB) */
   DISTILBERT_SQUAD: 'Xenova/distilbert-base-cased-distilled-squad',
 } as const;
 
@@ -216,7 +220,7 @@ export const QUESTION_ANSWERING_MODELS = {
  * Popular object detection models.
  */
 export const OBJECT_DETECTION_MODELS = {
-  /** D-FINE nano - state-of-the-art, tiny (~4.5MB) */
+  /** D-FINE nano - state-of-the-art, tiny (~15MB) */
   DFINE_NANO_COCO: 'onnx-community/dfine_n_coco-ONNX',
 
   /** DETR ResNet-50 - classic transformer-based detection */
@@ -241,10 +245,10 @@ export const OCR_MODELS = {
   /** TrOCR small - handwritten text recognition */
   TROCR_SMALL_HANDWRITTEN: 'Xenova/trocr-small-handwritten',
 
-  /** GLM-OCR - document-level OCR with table/formula recognition (~652MB q4f16) */
+  /** GLM-OCR - document-level OCR with table/formula recognition (~1.3GB) */
   GLM_OCR: 'onnx-community/GLM-OCR-ONNX',
 
-  /** LightOnOCR-2 1B - fast end-to-end document OCR, 11 languages (~700MB q4) */
+  /** LightOnOCR-2 1B - fast end-to-end document OCR, 11 languages (~1.3GB q4) */
   LIGHTONOCR_2_1B: 'onnx-community/LightOnOCR-2-1B-ONNX',
 } as const;
 
@@ -252,10 +256,10 @@ export const OCR_MODELS = {
  * Popular document QA models.
  */
 export const DOCUMENT_QA_MODELS = {
-  /** Florence-2 - unified vision-language, handles DocVQA via text prompt (~223MB q4f16) */
+  /** Florence-2 - unified vision-language, handles DocVQA via text prompt (~1.1GB) */
   FLORENCE_2_BASE: 'onnx-community/Florence-2-base-ft',
 
-  /** Donut - OCR-free document understanding, fine-tuned on DocVQA (~218MB quantized) */
+  /** Donut - OCR-free document understanding, fine-tuned on DocVQA (~821MB) */
   DONUT_DOCVQA: 'Xenova/donut-base-finetuned-docvqa',
 } as const;
 
@@ -278,7 +282,7 @@ export const IMAGE_TO_IMAGE_MODELS = {
  * Meta research models. The "v3" variant is a community-converted DINOv2-based model.
  */
 export const IMAGE_FEATURE_MODELS = {
-  /** SigLIP - vision + text embeddings (768d, ~400MB) */
+  /** SigLIP - vision + text embeddings (768d, ~816MB) */
   SIGLIP_BASE_PATCH16: 'Xenova/siglip-base-patch16-224',
 
   /** DINOv2 base - self-supervised image features (official Meta model) */
@@ -318,6 +322,10 @@ export const MULTIMODAL_EMBEDDING_MODELS = {
  * Users can pass any valid HuggingFace ONNX model ID to
  * `transformers.languageModel()` — this catalog provides curated,
  * browser-tested models as a starting point.
+ *
+ * `size` and `sizeBytes` are the files the default `dtype` downloads, tokenizer
+ * included. For the vision models they are the WebGPU set; on WASM the vision
+ * and embedding parts load in full precision, which about doubles the download.
  */
 export const TRANSFORMERS_LLM_MODELS: Record<
   string,
@@ -331,7 +339,7 @@ export const TRANSFORMERS_LLM_MODELS: Record<
   }
 > = {
   // ---------------------------------------------------------------------------
-  // Tiny (<500MB)
+  // Compact (under 1GB)
   // ---------------------------------------------------------------------------
 
   /** Granite 4.0 350M — IBM's ultra-compact multilingual model, 12 languages (~580MB) */
@@ -345,15 +353,15 @@ export const TRANSFORMERS_LLM_MODELS: Record<
   },
 
   // ---------------------------------------------------------------------------
-  // Small (500MB–1GB)
+  // Small (0.9–2GB)
   // ---------------------------------------------------------------------------
 
   /** Qwen3.5 0.8B — best quality sub-1B ONNX model, 32K context, multimodal (WebGPU recommended) */
   'onnx-community/Qwen3.5-0.8B-ONNX': {
     name: 'Qwen3.5 0.8B (ONNX)',
     contextLength: 32768,
-    size: '~500MB',
-    sizeBytes: 500 * 1024 * 1024,
+    size: '~870MB',
+    sizeBytes: 873_400_000, // WebGPU file set: q4 text, fp16 vision
     description:
       'Best quality sub-1B multimodal ONNX model with 32K context. WebGPU recommended.',
     vision: true,
@@ -366,12 +374,12 @@ export const TRANSFORMERS_LLM_MODELS: Record<
     sizeBytes: 928_224_461, // q4 file set (verified on HF)
     description: 'Smallest Qwen3 text model. Fast, lightweight, WebGPU recommended.',
   },
-  /** Granite 4.0 1B — IBM's small multilingual model, 12 languages (~350MB) */
+  /** Granite 4.0 1B — IBM's small multilingual model, 12 languages (~1.8GB) */
   'onnx-community/granite-4.0-1b-ONNX-web': {
     name: 'Granite 4.0 1B (ONNX)',
     contextLength: 4096,
-    size: '~350MB',
-    sizeBytes: 350 * 1024 * 1024,
+    size: '~1.8GB',
+    sizeBytes: 1_785_700_000,
     description: 'IBM Granite 4.0 1B — 12 languages, 4K context. Good quality/size ratio.',
   },
   /** Llama 3.2 1B Instruct — Meta's small instruction-tuned model, 8K context */
@@ -386,38 +394,38 @@ export const TRANSFORMERS_LLM_MODELS: Record<
   'onnx-community/TinyLlama-1.1B-Chat-v1.0-ONNX': {
     name: 'TinyLlama 1.1B Chat (ONNX)',
     contextLength: 2048,
-    size: '~350MB',
-    sizeBytes: 350 * 1024 * 1024,
+    size: '~910MB',
+    sizeBytes: 911_600_000,
     description: 'Tiny but capable chat model, q4f16. Fast download, no login required.',
   },
   /** Qwen2.5 Coder 1.5B — code-specialized model, public, good for programming tasks */
   'onnx-community/Qwen2.5-Coder-1.5B-Instruct': {
     name: 'Qwen2.5 Coder 1.5B (ONNX)',
     contextLength: 4096,
-    size: '~450MB',
-    sizeBytes: 450 * 1024 * 1024,
+    size: '~1.9GB',
+    sizeBytes: 1_927_200_000,
     description: 'Code-specialized Qwen2.5, q4f16. Great for programming tasks, public.',
   },
   /** DeepSeek-R1-Distill-Qwen-1.5B — reasoning-focused distillation of DeepSeek-R1 */
   'onnx-community/DeepSeek-R1-Distill-Qwen-1.5B-ONNX': {
     name: 'DeepSeek-R1 Distill 1.5B (ONNX)',
     contextLength: 4096,
-    size: '~500MB',
-    sizeBytes: 500 * 1024 * 1024,
+    size: '~2.0GB',
+    sizeBytes: 1_975_600_000,
     description:
       'DeepSeek-R1 distilled into Qwen 1.5B, q4f16. Strong reasoning for its size.',
   },
 
   // ---------------------------------------------------------------------------
-  // Medium (1–2.5GB)
+  // Medium (2–3.5GB)
   // ---------------------------------------------------------------------------
 
   /** Qwen3.5 2B — high quality 2B multimodal ONNX model, needs 4GB+ RAM */
   'onnx-community/Qwen3.5-2B-ONNX': {
     name: 'Qwen3.5 2B (ONNX)',
     contextLength: 32768,
-    size: '~1.5GB',
-    sizeBytes: 1500 * 1024 * 1024,
+    size: '~2.2GB',
+    sizeBytes: 2_223_100_000, // WebGPU file set: q4 text, fp16 vision
     description:
       'High quality 2B multimodal model with 32K context. Needs 4GB+ RAM, WebGPU recommended.',
     vision: true,
@@ -426,16 +434,16 @@ export const TRANSFORMERS_LLM_MODELS: Record<
   'onnx-community/Llama-3.2-3B-Instruct-ONNX': {
     name: 'Llama 3.2 3B Instruct (ONNX)',
     contextLength: 8192,
-    size: '~900MB',
-    sizeBytes: 900 * 1024 * 1024,
+    size: '~3.4GB',
+    sizeBytes: 3_417_300_000,
     description: 'Meta Llama 3.2 3B instruction-tuned, q4f16. 8K context, strong quality.',
   },
   /** Phi-4 Mini Instruct — Microsoft Phi-4, strong reasoning and coding (web-optimized q4f16) */
   'onnx-community/Phi-4-mini-instruct-web-q4f16': {
     name: 'Phi-4 Mini (ONNX)',
     contextLength: 4096,
-    size: '~2.3GB',
-    sizeBytes: 2300 * 1024 * 1024,
+    size: '~3.4GB',
+    sizeBytes: 3_429_000_000,
     description:
       'Microsoft Phi-4 Mini, strong reasoning and coding. Web-optimized q4f16, WebGPU recommended.',
   },
@@ -443,8 +451,8 @@ export const TRANSFORMERS_LLM_MODELS: Record<
   'microsoft/Phi-3-mini-4k-instruct-onnx-web': {
     name: 'Phi-3 Mini 4K (ONNX)',
     contextLength: 4096,
-    size: '~1.2GB',
-    sizeBytes: 1200 * 1024 * 1024,
+    size: '~2.7GB',
+    sizeBytes: 2_723_100_000,
     description:
       'Strong reasoning from Microsoft, q4. Official ONNX web build, no login required.',
   },
@@ -452,22 +460,22 @@ export const TRANSFORMERS_LLM_MODELS: Record<
   'onnx-community/Qwen3-4B-ONNX': {
     name: 'Qwen3 4B (ONNX)',
     contextLength: 4096,
-    size: '~1.2GB',
-    sizeBytes: 1200 * 1024 * 1024,
+    size: '~2.8GB',
+    sizeBytes: 2_842_000_000,
     description:
       'High quality Qwen3 text model, q4f16. Needs 4GB+ RAM, WebGPU recommended.',
   },
 
   // ---------------------------------------------------------------------------
-  // Large (2.5GB+)
+  // Large (3.8GB+)
   // ---------------------------------------------------------------------------
 
   /** Qwen3.5 4B — largest browser-viable Qwen3.5 ONNX, needs 8GB+ RAM */
   'onnx-community/Qwen3.5-4B-ONNX': {
     name: 'Qwen3.5 4B (ONNX)',
     contextLength: 32768,
-    size: '~2.5GB',
-    sizeBytes: 2500 * 1024 * 1024,
+    size: '~3.8GB',
+    sizeBytes: 3_800_600_000, // WebGPU file set: q4 text, fp16 vision
     description:
       'Best quality Qwen3.5 ONNX for browser. 32K multimodal, needs 8GB+ RAM, WebGPU required.',
     vision: true,

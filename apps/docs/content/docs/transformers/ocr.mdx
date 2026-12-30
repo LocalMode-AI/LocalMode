@@ -22,13 +22,13 @@ Extract text from images using OCR models — from lightweight line-level TrOCR 
 
 | Model | Size | Type | Strength | Use Case |
 |-------|------|------|----------|----------|
-| `Xenova/trocr-small-printed` | ~120MB | Line-level | Printed text | Quick extraction, screenshots (recommended for getting started) |
-| `Xenova/trocr-small-handwritten` | ~120MB | Line-level | Handwritten text | Notes, forms, handwriting |
-| `onnx-community/GLM-OCR-ONNX` | ~652MB | Document-level | Tables, formulas, structured data | Complex documents, invoices, receipts |
-| `onnx-community/LightOnOCR-2-1B-ONNX` | ~700MB | Document-level | Speed, 11 languages | High-throughput document scanning |
+| `Xenova/trocr-small-printed` | ~251MB | Line-level | Printed text | Quick extraction, screenshots (recommended for getting started) |
+| `Xenova/trocr-small-handwritten` | ~251MB | Line-level | Handwritten text | Notes, forms, handwriting |
+| `onnx-community/GLM-OCR-ONNX` | ~1.31GB | Document-level | Tables, formulas, structured data | Complex documents, invoices, receipts |
+| `onnx-community/LightOnOCR-2-1B-ONNX` | ~1.32GB | Document-level | Speed, 11 languages | High-throughput document scanning |
 
 <Callout type="tip" title="Line-level vs Document-level">
-  **TrOCR** models process one line of text at a time (~120MB, fast). **GLM-OCR** and **LightOnOCR-2** are vision-language models that process full document images (~650-700MB, WebGPU recommended) with support for tables, formulas, and structured extraction via prompt-based modes.
+  **TrOCR** models process one line of text at a time (~251MB, fast). **GLM-OCR** and **LightOnOCR-2** are vision-language models that process full document images (~650-700MB, WebGPU recommended) with support for tables, formulas, and structured extraction via prompt-based modes.
 </Callout>
 
 ## Document Scanner Example

@@ -75,8 +75,8 @@ const ANSWER_MAX_TOKENS = 512;
 
 /** Display metadata for the embedding models the block recommends. */
 const EMBEDDING_MODEL_META: Record<string, { name: string; size: string }> = {
-  'Xenova/bge-small-en-v1.5': { name: 'BGE Small EN v1.5', size: '34 MB' },
-  'Xenova/all-MiniLM-L6-v2': { name: 'all-MiniLM-L6-v2', size: '23 MB' },
+  'Xenova/bge-small-en-v1.5': { name: 'BGE Small EN v1.5', size: '134 MB' },
+  'Xenova/all-MiniLM-L6-v2': { name: 'all-MiniLM-L6-v2', size: '91 MB' },
   'LocalMode-AI/multilingual-e5-small-compact': {
     name: 'Multilingual E5 Small Compact',
     size: '50 MB',
@@ -148,7 +148,7 @@ export interface SemanticSearchSession {
   engine: KnowledgeBaseEngine;
   engineKind: EngineKind;
   documents: RawDocument[];
-  addDocuments: (docs: Array<Omit<RawDocument, 'id' | 'addedAt'>>) => Promise<void>;
+  addDocuments: (docs: Array<Omit<RawDocument, 'id' | 'addedAt'>>) => Promise<boolean>;
   removeDocument: (docId: string) => Promise<void>;
   clearAll: () => Promise<void>;
   chunking: ChunkingMode;
@@ -195,21 +195,21 @@ const OCR_MODELS: OCRModelEntry[] = [
   {
     id: 'Xenova/trocr-small-printed',
     name: 'TrOCR Small',
-    size: '~120MB',
+    size: '~251 MB',
     generative: false,
     description: 'Fast line-level printed text recognition',
   },
   {
     id: 'onnx-community/GLM-OCR-ONNX',
     name: 'GLM-OCR',
-    size: '~652MB',
+    size: '~1.31 GB',
     generative: true,
     description: 'Generative - document-level OCR with table & formula support',
   },
   {
     id: 'onnx-community/LightOnOCR-2-1B-ONNX',
     name: 'LightOnOCR-2',
-    size: '~700MB',
+    size: '~1.32 GB',
     generative: true,
     description: 'Generative - fast end-to-end document OCR, 11 languages',
   },
@@ -437,10 +437,10 @@ export function IngestPanel({ session }: { session: SemanticSearchSession }) {
 
   const addDraft = async () => {
     if (!draftTrimmed || busy) return;
-    await session.addDocuments([
+    const added = await session.addDocuments([
       { title: deriveTitle(draftTrimmed), text: draftTrimmed, source: 'text' },
     ]);
-    setDraft('');
+    if (added) setDraft('');
   };
 
   const loadSamples = async () => {
@@ -556,7 +556,7 @@ export function IngestPanel({ session }: { session: SemanticSearchSession }) {
 
   const indexOcrText = async () => {
     if (!ocrImage || !extractedText.trim() || busy) return;
-    await session.addDocuments([
+    const added = await session.addDocuments([
       {
         title: ocrImage.fileName,
         text: extractedText.trim(),
@@ -565,7 +565,7 @@ export function IngestPanel({ session }: { session: SemanticSearchSession }) {
       },
     ]);
     // One-action flow: the lane resets once the text joins the corpus.
-    resetOcrLane();
+    if (added) resetOcrLane();
   };
 
   const resetOcrLane = () => {
@@ -1118,25 +1118,25 @@ const RERANKER_OPTIONS: RerankerOption[] = [
     id: 'Xenova/ms-marco-MiniLM-L-6-v2',
     provider: 'transformers',
     label: 'MS MARCO MiniLM L-6 (cross-encoder)',
-    size: '~23MB',
+    size: '~92 MB',
   },
   {
     id: 'Xenova/bge-reranker-base',
     provider: 'transformers',
     label: 'BGE Reranker Base (cross-encoder)',
-    size: '~112MB',
+    size: '~1.13 GB',
   },
   {
     id: 'jina-reranker-v2-base-multilingual-Q4_K_M',
     provider: 'wllama',
     label: 'Jina Reranker v2 (GGUF)',
-    size: '163MB',
+    size: '222 MB',
   },
   {
     id: 'bge-reranker-v2-m3-Q4_K_M',
     provider: 'wllama',
     label: 'BGE Reranker v2 M3 (GGUF)',
-    size: '218MB',
+    size: '438 MB',
   },
 ];
 
@@ -1846,10 +1846,13 @@ export function SemanticSearchBlock() {
       }
     : null;
 
+  // A failed engine or model switch leaves no engine; loadModel() finishes it.
+  const loadFailed = kb.modelStatus === 'error' || (!kb.engine && !kb.busy && kb.error !== null);
+
   // ── status line ──
   const errorText = kb.error;
   const progressTick = kb.reingestProgress ?? kb.ingestProgress;
-  const working = kb.busy || (!kb.engine && kb.documents.length > 0);
+  const working = kb.busy || (!kb.engine && kb.documents.length > 0 && !loadFailed);
   const statusText = working
     ? kb.modelStatus === 'loading'
       ? `loading embedding model… ${Math.round(kb.modelProgress * 100)}%`
@@ -1938,6 +1941,20 @@ export function SemanticSearchBlock() {
             {modelMeta.size ? ` (${modelMeta.size})` : ''} - not loaded. It downloads on the first
             ingest or an engine/model switch.
           </p>
+        ) : loadFailed ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs text-muted-foreground">
+              <span className="font-medium">{modelMeta.name}</span>{' '}
+              {modelMeta.size ? `(${modelMeta.size})` : ''} did not load.
+            </p>
+            <button
+              type="button"
+              onClick={() => void kb.loadModel().catch(() => {/* surfaced via kb.error */})}
+              className="inline-flex h-7 items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              Try again
+            </button>
+          </div>
         ) : (
           <ModelDownloader
             name={modelMeta.name}
@@ -2017,9 +2034,11 @@ export function SemanticSearchBlock() {
           </>
         ) : (
           <p className="p-4 text-sm text-muted-foreground">
-            {kb.switching || kb.documents.length > 0
-              ? 'Re-ingesting the corpus…'
-              : 'Preparing engine…'}
+            {loadFailed
+              ? 'The corpus returns once the embedding model has loaded.'
+              : kb.switching || kb.documents.length > 0
+                ? 'Re-ingesting the corpus…'
+                : 'Preparing engine…'}
           </p>
         )}
       </div>

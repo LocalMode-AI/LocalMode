@@ -6,15 +6,15 @@ date: "2026-04-28"
 dateModified: "2026-05-28"
 faq:
   - question: "What is the best model for LLM chat in the browser?"
-    answer: "Llama-3.2-1B-Instruct-q4f16_1-MLC (712MB, WebGPU) is a good starting point. For the smallest option, SmolLM2-135M (78MB) is available. For highest quality, Qwen3-4B scores 83.7% on MMLU-Redux in thinking mode, within 10% of GPT-5."
+    answer: "Llama-3.2-1B-Instruct-q4f16_1-MLC (712MB, WebGPU) is a good starting point. For the smallest option, SmolLM2-135M (106MB with wllama) is available. For highest quality, Qwen3-4B scores 83.7% on MMLU-Redux in thinking mode, within 10% of GPT-5."
   - question: "Does browser-based text generation work offline?"
-    answer: "Yes. After the initial model download (70MB to 5GB depending on model), text generation works completely offline with no server, no API key, and no data leaving the device."
+    answer: "Yes. After the initial model download (106MB to 5GB depending on model), text generation works completely offline with no server, no API key, and no data leaving the device."
   - question: "What browsers support LLM text generation?"
     answer: "WebLLM requires WebGPU (Chrome 113+, Edge 113+, Safari 26+). Wllama uses WASM and works in every modern browser including Firefox. Transformers.js supports both WebGPU and WASM. LiteRT requires WebGPU for Gemma 4 models."
   - question: "How does local LLM cost compare to cloud APIs?"
     answer: "OpenAI GPT-5 costs $1.25-10 per million tokens and Claude Sonnet costs $3-15 per million tokens. Local browser LLMs cost $0 per token. The quality gap has narrowed significantly for tasks like chat, summarization, and classification."
   - question: "How many LLM models are available for browser text generation?"
-    answer: "LocalMode offers models across four providers: WebLLM (WebGPU), wllama (WASM), Transformers.js (ONNX), and LiteRT. Models span multiple families including Qwen, Llama, Phi, SmolLM2, Gemma, Mistral, DeepSeek, and Granite, ranging from 70MB to 5GB."
+    answer: "LocalMode offers models across four providers: WebLLM (WebGPU), wllama (WASM), Transformers.js (ONNX), and LiteRT. Models span multiple families including Qwen, Llama, Phi, SmolLM2, Gemma, Mistral, DeepSeek, and Granite, ranging from 106MB to 5GB."
 ---
 
 # Text Generation (LLM Chat) in the Browser
@@ -23,7 +23,7 @@ Generate text, answer questions, and have conversations using local LLMs running
 
 ## What Is Text Generation (LLM Chat)?
 
-Text generation uses large language models (LLMs) to produce human-like text from prompts. In the browser, these models run via WebGPU shader compilation (WebLLM), llama.cpp WASM (wllama), ONNX Runtime (Transformers.js v4), or the LiteRT-LM engine from Google (litert). Models range from 70MB to 5GB, with quality scaling proportionally. The same LanguageModel interface works across every provider, so switching backends requires changing only the model ID.
+Text generation uses large language models (LLMs) to produce human-like text from prompts. In the browser, these models run via WebGPU shader compilation (WebLLM), llama.cpp WASM (wllama), ONNX Runtime (Transformers.js v4), or the LiteRT-LM engine from Google (litert). Models range from 106MB to 7GB, with quality scaling proportionally. The same LanguageModel interface works across every provider, so switching backends requires changing only the model ID.
 
 This capability is exposed through the `streamText()` function in `@localmode/core`. All processing runs entirely in the browser - no server, no API key, no data leaves the device. After the initial model download, text generation (llm chat) works completely offline.
 
@@ -87,75 +87,75 @@ The following models support text generation (llm chat) through LocalMode. Choos
 | Qwen3-0.6B-q4f16_1-MLC | WebLLM (WebGPU) | 350MB | Fast | Good |
 | Qwen2.5-1.5B-Instruct-q4f16_1-MLC | WebLLM (WebGPU) | 868MB | Medium | Good |
 | Qwen2.5-Coder-1.5B-Instruct-q4f16_1-MLC | WebLLM (WebGPU) | 868MB | Medium | Good |
-| Qwen3-1.7B-q4f16_1-MLC | WebLLM (WebGPU) | 1.1GB | Medium | Good |
+| Qwen3-1.7B-q4f16_1-MLC | WebLLM (WebGPU) | 980MB | Medium | Good |
 | Qwen2.5-3B-Instruct-q4f16_1-MLC | WebLLM (WebGPU) | 1.7GB | Medium | High |
 | Qwen2.5-Coder-3B-Instruct-q4f16_1-MLC | WebLLM (WebGPU) | 1.7GB | Medium | High |
-| Qwen3-4B-q4f16_1-MLC | WebLLM (WebGPU) | 2.2GB | Slow | High |
-| Qwen2.5-7B-Instruct-q4f16_1-MLC | WebLLM (WebGPU) | 4.0GB | Slow | High |
-| Qwen2.5-Coder-7B-Instruct-q4f16_1-MLC | WebLLM (WebGPU) | 4.0GB | Slow | High |
+| Qwen3-4B-q4f16_1-MLC | WebLLM (WebGPU) | 2.27GB | Slow | High |
+| Qwen2.5-7B-Instruct-q4f16_1-MLC | WebLLM (WebGPU) | 4.29GB | Slow | High |
+| Qwen2.5-Coder-7B-Instruct-q4f16_1-MLC | WebLLM (WebGPU) | 4.29GB | Slow | High |
 | Qwen3-8B-q4f16_1-MLC | WebLLM (WebGPU) | 4.5GB | Slow | High |
-| Qwen2.5-0.5B-Instruct-Q4_K_M | wllama (WASM) | 386MB | Fast | Good |
-| Qwen2.5-1.5B-Instruct-Q4_K_M | wllama (WASM) | 986MB | Medium | Good |
-| Qwen2.5-Coder-1.5B-Instruct-Q4_K_M | wllama (WASM) | 1.0GB | Medium | Good |
-| Qwen2.5-3B-Instruct-Q4_K_M | wllama (WASM) | 1.94GB | Medium | High |
-| Qwen2.5-Coder-7B-Instruct-Q4_K_M | wllama (WASM) | 4.5GB | Slow | High |
+| Qwen2.5-0.5B-Instruct-Q4_K_M | wllama (WASM) | 491MB | Fast | Good |
+| Qwen2.5-1.5B-Instruct-Q4_K_M | wllama (WASM) | 1.12GB | Medium | Good |
+| Qwen2.5-Coder-1.5B-Instruct-Q4_K_M | wllama (WASM) | 1.12GB | Medium | Good |
+| Qwen2.5-3B-Instruct-Q4_K_M | wllama (WASM) | 2.1GB | Medium | High |
+| Qwen2.5-Coder-7B-Instruct-Q4_K_M | wllama (WASM) | 4.68GB | Slow | High |
 | onnx-community/Qwen3-0.6B-ONNX | Transformers.js | 930MB | Medium | Good |
-| onnx-community/Qwen3.5-0.8B-ONNX | Transformers.js | 500MB | Fast | Good |
-| onnx-community/Qwen3.5-2B-ONNX | Transformers.js | 1.5GB | Medium | High |
-| onnx-community/Qwen3.5-4B-ONNX | Transformers.js | 2.5GB | Slow | High |
-| onnx-community/Qwen3-4B-ONNX | Transformers.js | 1.2GB | Medium | High |
-| onnx-community/Qwen2.5-Coder-1.5B-Instruct | Transformers.js | 450MB | Medium | Good |
-| TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC | WebLLM (WebGPU) | 400MB | Fast | Basic |
+| onnx-community/Qwen3.5-0.8B-ONNX | Transformers.js | 873MB | Fast | Good |
+| onnx-community/Qwen3.5-2B-ONNX | Transformers.js | 2.22GB | Medium | High |
+| onnx-community/Qwen3.5-4B-ONNX | Transformers.js | 3.8GB | Slow | High |
+| onnx-community/Qwen3-4B-ONNX | Transformers.js | 2.84GB | Medium | High |
+| onnx-community/Qwen2.5-Coder-1.5B-Instruct | Transformers.js | 1.93GB | Medium | Good |
+| TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC | WebLLM (WebGPU) | 621MB | Fast | Basic |
 | Llama-3.2-1B-Instruct-q4f16_1-MLC | WebLLM (WebGPU) | 712MB | Medium | Good |
-| Llama-3.2-3B-Instruct-q4f16_1-MLC | WebLLM (WebGPU) | 1.76GB | Slow | High |
+| Llama-3.2-3B-Instruct-q4f16_1-MLC | WebLLM (WebGPU) | 1.82GB | Slow | High |
 | Llama-3.1-8B-Instruct-q4f16_1-MLC | WebLLM (WebGPU) | 4.5GB | Slow | High |
 | TinyLlama-1.1B-Chat-Q4_K_M | wllama (WASM) | 670MB | Medium | Good |
-| Llama-3.2-1B-Instruct-Q4_K_M | wllama (WASM) | 750MB | Medium | Good |
-| Llama-3.2-3B-Instruct-Q4_K_M | wllama (WASM) | 1.93GB | Medium | High |
+| Llama-3.2-1B-Instruct-Q4_K_M | wllama (WASM) | 808MB | Medium | Good |
+| Llama-3.2-3B-Instruct-Q4_K_M | wllama (WASM) | 2.02GB | Medium | High |
 | Llama-3.1-8B-Instruct-Q4_K_M | wllama (WASM) | 4.92GB | Slow | High |
-| onnx-community/TinyLlama-1.1B-Chat-v1.0-ONNX | Transformers.js | 350MB | Medium | Basic |
+| onnx-community/TinyLlama-1.1B-Chat-v1.0-ONNX | Transformers.js | 912MB | Medium | Basic |
 | onnx-community/Llama-3.2-1B-Instruct-ONNX | Transformers.js | 1.7GB | Medium | Good |
-| onnx-community/Llama-3.2-3B-Instruct-ONNX | Transformers.js | 900MB | Medium | High |
+| onnx-community/Llama-3.2-3B-Instruct-ONNX | Transformers.js | 3.42GB | Medium | High |
 | Phi-3.5-mini-instruct-q4f16_1-MLC | WebLLM (WebGPU) | 2.1GB | Slow | High |
 | Phi-3-mini-4k-instruct-q4f16_1-MLC | WebLLM (WebGPU) | 2.2GB | Slow | High |
-| Phi-3.5-vision-instruct-q4f16_1-MLC | WebLLM (WebGPU) | 2.4GB | Slow | High |
-| Phi-3.5-mini-instruct-Q4_K_M | wllama (WASM) | 1.24GB | Medium | High |
-| Phi-4-mini-instruct-Q4_K_M | wllama (WASM) | 2.3GB | Medium | High |
-| onnx-community/Phi-4-mini-instruct-web-q4f16 | Transformers.js | 2.3GB | Slow | High |
-| microsoft/Phi-3-mini-4k-instruct-onnx-web | Transformers.js | 1.2GB | Medium | High |
+| Phi-3.5-vision-instruct-q4f16_1-MLC | WebLLM (WebGPU) | 2.77GB | Slow | High |
+| Phi-3.5-mini-instruct-Q4_K_M | wllama (WASM) | 2.39GB | Medium | High |
+| Phi-4-mini-instruct-Q4_K_M | wllama (WASM) | 2.49GB | Medium | High |
+| onnx-community/Phi-4-mini-instruct-web-q4f16 | Transformers.js | 3.43GB | Slow | High |
+| microsoft/Phi-3-mini-4k-instruct-onnx-web | Transformers.js | 2.72GB | Medium | High |
 | SmolLM2-135M-Instruct-q0f16-MLC | WebLLM (WebGPU) | 271MB | Fast | Basic |
 | SmolLM2-360M-Instruct-q4f16_1-MLC | WebLLM (WebGPU) | 210MB | Fast | Basic |
-| SmolLM2-1.7B-Instruct-q4f16_1-MLC | WebLLM (WebGPU) | 1.0GB | Medium | Good |
+| SmolLM2-1.7B-Instruct-q4f16_1-MLC | WebLLM (WebGPU) | 965MB | Medium | Good |
 | SmolLM2-135M-Instruct-Q4_K_M | wllama (WASM) | 105MB | Fast | Basic |
-| SmolLM2-360M-Instruct-Q4_K_M | wllama (WASM) | 234MB | Fast | Basic |
+| SmolLM2-360M-Instruct-Q4_K_M | wllama (WASM) | 271MB | Fast | Basic |
 | SmolLM2-1.7B-Instruct-Q4_K_M | wllama (WASM) | 1.06GB | Medium | Good |
-| gemma-2-2b-it-q4f16_1-MLC | WebLLM (WebGPU) | 1.44GB | Medium | Good |
-| gemma-2-9b-it-q4f16_1-MLC | WebLLM (WebGPU) | 5.0GB | Slow | High |
-| Gemma-2-2B-IT-Q4_K_M | wllama (WASM) | 1.3GB | Medium | Good |
-| Ministral-3-3B-Instruct-2512-BF16-q4f16_1-MLC | WebLLM (WebGPU) | 1.8GB | Medium | Good |
-| Ministral-3-3B-Reasoning-2512-q4f16_1-MLC | WebLLM (WebGPU) | 1.8GB | Medium | Good |
+| gemma-2-2b-it-q4f16_1-MLC | WebLLM (WebGPU) | 1.49GB | Medium | Good |
+| gemma-2-9b-it-q4f16_1-MLC | WebLLM (WebGPU) | 5.22GB | Slow | High |
+| Gemma-2-2B-IT-Q4_K_M | wllama (WASM) | 1.71GB | Medium | Good |
+| Ministral-3-3B-Instruct-2512-BF16-q4f16_1-MLC | WebLLM (WebGPU) | 1.95GB | Medium | Good |
+| Ministral-3-3B-Reasoning-2512-q4f16_1-MLC | WebLLM (WebGPU) | 1.95GB | Medium | Good |
 | Mistral-7B-Instruct-v0.3-q4f16_1-MLC | WebLLM (WebGPU) | 4.0GB | Slow | High |
 | Mistral-7B-Instruct-v0.3-Q4_K_M | wllama (WASM) | 4.37GB | Slow | High |
 | DeepSeek-R1-Distill-Qwen-7B-q4f16_1-MLC | WebLLM (WebGPU) | 4.18GB | Slow | High |
 | DeepSeek-R1-Distill-Llama-8B-q4f16_1-MLC | WebLLM (WebGPU) | 4.41GB | Slow | High |
-| onnx-community/DeepSeek-R1-Distill-Qwen-1.5B-ONNX | Transformers.js | 500MB | Medium | Good |
-| Hermes-3-Llama-3.2-3B-q4f16_1-MLC | WebLLM (WebGPU) | 1.76GB | Medium | High |
-| Hermes-3-Llama-3.1-8B-q4f16_1-MLC | WebLLM (WebGPU) | 4.9GB | Slow | High |
-| onnx-community/granite-4.0-350m-ONNX-web | Transformers.js | 120MB | Fast | Basic |
-| onnx-community/granite-4.0-1b-ONNX-web | Transformers.js | 350MB | Fast | Basic |
+| onnx-community/DeepSeek-R1-Distill-Qwen-1.5B-ONNX | Transformers.js | 1.98GB | Medium | Good |
+| Hermes-3-Llama-3.2-3B-q4f16_1-MLC | WebLLM (WebGPU) | 1.82GB | Medium | High |
+| Hermes-3-Llama-3.1-8B-q4f16_1-MLC | WebLLM (WebGPU) | 4.53GB | Slow | High |
+| onnx-community/granite-4.0-350m-ONNX-web | Transformers.js | 580MB | Fast | Basic |
+| onnx-community/granite-4.0-1b-ONNX-web | Transformers.js | 1.79GB | Fast | Basic |
 | Qwen3.5-4B-q4f16_1-MLC | WebLLM (WebGPU) | 2.39GB | Slow | High |
 | Qwen3.5-9B-q4f16_1-MLC | WebLLM (WebGPU) | 5.06GB | Slow | High |
-| Qwen3-0.6B-Q4_K_M | wllama (WASM) | 530MB | Fast | Good |
+| Qwen3-0.6B-Q4_K_M | wllama (WASM) | 397MB | Fast | Good |
 | Qwen3-1.7B-Q4_K_M | wllama (WASM) | 1.2GB | Medium | Good |
-| Qwen3-4B-Q4_K_M | wllama (WASM) | 2.7GB | Medium | High |
+| Qwen3-4B-Q4_K_M | wllama (WASM) | 2.5GB | Medium | High |
 | DeepSeek-R1-Distill-Qwen-1.5B-Q4_K_M | wllama (WASM) | 1.1GB | Medium | Good |
 | DeepSeek-R1-Distill-Qwen-7B-Q4_K_M | wllama (WASM) | 4.7GB | Slow | High |
 | Gemma-4-E2B-IT-Q4_K_M | wllama (WASM) | 3.46GB | Slow | High |
 | Gemma-4-E4B-IT-Q4_K_M | wllama (WASM) | 5.41GB | Slow | High |
-| Holo2-4B-Q4_K_M | wllama (WASM) | 2.8GB | Medium | High |
+| Holo2-4B-Q4_K_M | wllama (WASM) | 2.72GB | Medium | High |
 | Holo2-8B-Q4_K_M | wllama (WASM) | 5.1GB | Slow | High |
 | onnx-community/gemma-4-E2B-it-ONNX | Transformers.js | 5.2GB | Medium | High |
-| onnx-community/gemma-4-E4B-it-ONNX | Transformers.js | 3GB | Slow | High |
+| onnx-community/gemma-4-E4B-it-ONNX | Transformers.js | 7.16GB | Slow | High |
 | gemma-4-E2B | LiteRT | 2.0GB | Medium | High |
 | gemma-4-E4B | LiteRT | 3.0GB | Medium | High |
 | qwen3-0.6B | LiteRT | 614MB | Fast | Good |

@@ -46,6 +46,8 @@ function toWebcamError(err: unknown): WebcamError {
  * cleanup guarantees the camera light goes off with the surface. Runtime
  * permission denial surfaces as a recoverable `error` (permission / hardware /
  * unknown) rather than a thrown exception, so the consumer can render a retry.
+ * A camera granted after `stop()` or unmount is released at once, and that
+ * `start()` resolves to null.
  *
  * Imports only React and browser APIs — no external dependencies.
  *
@@ -59,17 +61,25 @@ export function useWebcam(options: UseWebcamOptions = {}) {
   const [stream, setStream] = useState<MediaStream | null>(null);
   const [error, setError] = useState<WebcamError | null>(null);
   const streamRef = useRef<MediaStream | null>(null);
+  const mountedRef = useRef(true);
+  // The start still waiting for the camera permission; stop and unmount drop it.
+  const pendingRef = useRef<Promise<MediaStream | null> | null>(null);
 
   // Release the camera when the owning surface unmounts (tab/sub-mode switch).
   useEffect(() => {
+    mountedRef.current = true;
     return () => {
+      mountedRef.current = false;
+      pendingRef.current = null;
       streamRef.current?.getTracks().forEach((t) => t.stop());
       streamRef.current = null;
     };
   }, []);
 
   const start = async (): Promise<MediaStream | null> => {
+    if (!mountedRef.current) return null;
     if (streamRef.current) return streamRef.current;
+    if (pendingRef.current) return pendingRef.current;
     setError(null);
     if (typeof navigator === 'undefined' || !navigator.mediaDevices?.getUserMedia) {
       setError({
@@ -78,21 +88,35 @@ export function useWebcam(options: UseWebcamOptions = {}) {
       });
       return null;
     }
-    try {
-      const mediaStream = await navigator.mediaDevices.getUserMedia({
+    const pending: Promise<MediaStream | null> = navigator.mediaDevices
+      .getUserMedia({
         video: { width: { ideal: width }, height: { ideal: height }, facingMode: 'user' },
         audio: false,
-      });
-      streamRef.current = mediaStream;
-      setStream(mediaStream);
-      return mediaStream;
-    } catch (err) {
-      setError(toWebcamError(err));
-      return null;
-    }
+      })
+      .then(
+        (mediaStream) => {
+          if (pendingRef.current !== pending) {
+            mediaStream.getTracks().forEach((t) => t.stop());
+            return null;
+          }
+          pendingRef.current = null;
+          streamRef.current = mediaStream;
+          setStream(mediaStream);
+          return mediaStream;
+        },
+        (err: unknown) => {
+          if (pendingRef.current !== pending) return null;
+          pendingRef.current = null;
+          setError(toWebcamError(err));
+          return null;
+        },
+      );
+    pendingRef.current = pending;
+    return pending;
   };
 
   const stop = () => {
+    pendingRef.current = null;
     streamRef.current?.getTracks().forEach((t) => t.stop());
     streamRef.current = null;
     setStream(null);

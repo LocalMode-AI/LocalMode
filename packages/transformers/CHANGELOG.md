@@ -1,5 +1,13 @@
 # @localmode/transformers
 
+## 4.2.3
+
+### Patch Changes
+
+- fix: a failed model download can be tried again without reloading the page. 22 models kept the failed load and answered every later call with the same error.
+- fix: `ner()` returns whole words with their exact positions, and reads texts of any length. It searched the text for pieces of words, so an entity could cover part of a name or the wrong word, and text after the token limit was ignored.
+- docs: model sizes are those of the files that load by default.
+
 ## 4.2.2
 
 ### Patch Changes

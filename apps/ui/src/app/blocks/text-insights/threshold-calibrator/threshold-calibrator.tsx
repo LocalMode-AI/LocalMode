@@ -45,13 +45,13 @@ const EMBEDDING_MODELS: ModelOption[] = [
     id: 'Xenova/bge-small-en-v1.5',
     name: 'BGE Small',
     description: 'Compact English embedding model, 384 dimensions',
-    size: '33 MB',
+    size: '134 MB',
   },
   {
     id: 'Xenova/all-MiniLM-L6-v2',
     name: 'MiniLM L6 v2',
     description: 'Fast general-purpose embeddings, 384 dimensions',
-    size: '23 MB',
+    size: '91 MB',
   },
 ];
 
@@ -127,7 +127,7 @@ interface RichOption {
   id: string;
   name: string;
   description: string;
-  /** Optional size / count badge (e.g. "67MB", "24 items"). */
+  /** Optional size / count badge (e.g. "134 MB", "24 items"). */
   meta?: string;
 }
 
@@ -340,6 +340,11 @@ function CalibrateSurface({
     ? { ...calibration, modelId: calibration.modelId.replace(/^transformers:/, '') }
     : null;
 
+  const dismissError = () => {
+    clearError();
+    load.clearError();
+  };
+
   const run = async () => {
     if (isCalibrating) return;
     setRan(true);
@@ -391,7 +396,7 @@ function CalibrateSurface({
 
       {appErr && (
         <span>
-          <ErrorAlert message={appErr.message} onRetry={() => void run()} onDismiss={clearError} />
+          <ErrorAlert message={appErr.message} onRetry={() => void run()} onDismiss={dismissError} />
         </span>
       )}
 

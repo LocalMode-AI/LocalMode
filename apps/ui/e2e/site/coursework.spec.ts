@@ -106,7 +106,7 @@ test.describe('coursework catalog (/hw)', () => {
       for (const path of item.uses.repoPaths) {
         await expect(page.getByRole('link', { name: path, exact: true }).first(), item.slug).toHaveAttribute(
           'href',
-          `https://github.com/LocalMode-AI/LocalMode/blob/${COURSEWORK_RELEASE}/${path}`,
+          `https://github.com/LocalMode-AI/LocalMode/blob/${item.liveSource ? 'main' : COURSEWORK_RELEASE}/${path}`,
         );
       }
       if (!item.pinned) continue;
@@ -114,6 +114,14 @@ test.describe('coursework catalog (/hw)', () => {
       if (fetchesTag >= 0) {
         await expect(box.getByRole('link', { name: `Task ${fetchesTag + 1}` })).toHaveAttribute('href', `#task-${fetchesTag + 1}`);
         await expect(box).not.toContainText('git clone');
+      } else if (item.fork) {
+        await expect(box.getByRole('link', { name: 'Fork LocalMode' })).toHaveAttribute(
+          'href',
+          'https://github.com/LocalMode-AI/LocalMode/fork',
+        );
+        await expect(box).toContainText('git clone https://github.com/<you>/LocalMode.git');
+        await expect(box).toContainText(`git switch -c coursework ${COURSEWORK_RELEASE}`);
+        await expect(box).toContainText('git push -u origin coursework');
       } else {
         await expect(box).toContainText(clone);
       }
@@ -123,6 +131,27 @@ test.describe('coursework catalog (/hw)', () => {
         await expect(page.locator(`aside a[href="http://localhost:3000${block}"]`), item.slug).toHaveCount(1);
       }
     }
+  });
+
+  test('every assignment ends with an optional star step whose tick is shared', async ({ page }) => {
+    const errors = collectConsoleErrors(page);
+    for (const item of ITEMS) {
+      await page.goto(`/hw/${item.slug}`);
+      const step = page.getByRole('region', { name: 'Give LocalMode a star on GitHub' });
+      await expect(step.getByText('Optional, not graded'), item.slug).toBeVisible();
+      await expect(step.getByRole('link', { name: 'Star on GitHub' }), item.slug).toHaveAttribute(
+        'href',
+        'https://github.com/LocalMode-AI/LocalMode',
+      );
+    }
+    const homework = ITEMS.find((i) => i.kind === 'homework')!;
+    const steps = homework.tasks.reduce((sum, t) => sum + (t.checklist?.length ?? 0), 0);
+    await page.goto(`/hw/${homework.slug}`);
+    await page.getByRole('checkbox', { name: 'I gave it a star' }).check();
+    await expect(page.getByText(`0 / ${steps} steps`)).toBeVisible();
+    await page.goto(`/hw/${ITEMS.find((i) => i.kind === 'quiz')!.slug}`);
+    await expect(page.getByRole('checkbox', { name: 'I gave it a star' })).toBeChecked();
+    expect(errors).toEqual([]);
   });
 
   test('checklist progress survives a reload', async ({ page }) => {

@@ -117,7 +117,11 @@ export interface UseChatReturn {
   send: (text: string, options?: { images?: ImageAttachment[]; providerOptions?: Record<string, Record<string, unknown>> }) => Promise<void>;
   /** Cancel the current streaming response */
   cancel: () => void;
-  /** Clear all messages (and persisted storage) */
+  /**
+   * Clear this conversation: stops a running reply, empties `messages` and
+   * deletes the record under this `persistKey`. Conversations saved under other
+   * keys stay; delete those with `clearSavedChats()`.
+   */
   clearMessages: () => void;
   /** Replace all messages; the new state is persisted when persistence is enabled */
   setMessages: (messages: ReactChatMessage[]) => void;

@@ -30,8 +30,8 @@ const mockGgufResult = {
     kv_count: BigInt(20),
   },
   tensorInfos: [
-    { name: 'token_embd.weight', n_dims: 2, shape: [BigInt(32000), BigInt(2048)], dtype: 15, offset: BigInt(0) },
-    { name: 'blk.0.attn_q.weight', n_dims: 2, shape: [BigInt(2048), BigInt(2048)], dtype: 15, offset: BigInt(1000) },
+    { name: 'token_embd.weight', n_dims: 2, shape: [BigInt(32000), BigInt(2048)], dtype: 12, offset: BigInt(0) },
+    { name: 'blk.0.attn_q.weight', n_dims: 2, shape: [BigInt(2048), BigInt(2048)], dtype: 12, offset: BigInt(1000) },
   ],
   tensorDataOffset: BigInt(4096),
   parameterCount: 1_236_000_000,
@@ -95,7 +95,7 @@ describe('GGUF Metadata Parser', () => {
       expect(mapQuantizationType(2)).toBe('Q4_0');
       expect(mapQuantizationType(3)).toBe('Q4_1');
       expect(mapQuantizationType(7)).toBe('Q8_0');
-      expect(mapQuantizationType(8)).toBe('Q8_1');
+      expect(mapQuantizationType(8)).toBe('Q5_0');
       expect(mapQuantizationType(10)).toBe('Q2_K');
       expect(mapQuantizationType(11)).toBe('Q3_K_S');
       expect(mapQuantizationType(12)).toBe('Q3_K_M');

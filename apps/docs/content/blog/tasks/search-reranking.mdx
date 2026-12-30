@@ -6,7 +6,7 @@ date: "2026-05-04"
 dateModified: "2026-05-25"
 faq:
   - question: "What is the best model for search reranking in the browser?"
-    answer: "Xenova/ms-marco-MiniLM-L-6-v2 (~23MB) is recommended for most applications. It is a 22.7M-parameter cross-encoder trained on MS MARCO with MRR@10 of 39.01. For higher quality and multilingual support, Xenova/bge-reranker-base (~279MB) is available."
+    answer: "Xenova/ms-marco-MiniLM-L-6-v2 (~92MB) is recommended for most applications. It is a 22.7M-parameter cross-encoder trained on MS MARCO with MRR@10 of 39.01. For higher quality and multilingual support, Xenova/bge-reranker-base (~1.13GB) is available."
   - question: "How does search reranking improve retrieval results?"
     answer: "A cross-encoder processes the query and document together in a single forward pass, capturing fine-grained relevance signals. It is typically used as a second stage: retrieve top-50 candidates with fast embedding search, then rerank to get the best top-5."
   - question: "Does browser-based search reranking work offline?"
@@ -78,8 +78,8 @@ The following models support search reranking through LocalMode. Choose based on
 
 | Model | Provider | Size | Speed | Quality |
 | --- | --- | --- | --- | --- |
-| Xenova/ms-marco-MiniLM-L-6-v2 | Transformers.js | ~23MB | Fast | Good |
-| Xenova/bge-reranker-base | Transformers.js | ~279MB | Medium | High |
+| Xenova/ms-marco-MiniLM-L-6-v2 | Transformers.js | ~92MB | Fast | Good |
+| Xenova/bge-reranker-base | Transformers.js | ~1.13GB | Medium | High |
 
 **Choosing a model:** For most applications, start with the recommended model (`Xenova/ms-marco-MiniLM-L-6-v2`) - a 22.7M-parameter MiniLM cross-encoder trained on MS MARCO (MRR@10: 39.01 on MS MARCO Dev). If quality is the priority (e.g., enterprise search, multilingual content), use `Xenova/bge-reranker-base`, a 278M-parameter XLM-RoBERTa-based cross-encoder with strong multilingual performance.
 
@@ -92,7 +92,7 @@ Running search reranking locally eliminates per-request API costs and keeps all 
 | Cohere Rerank 3.5 | $2.00 per 1,000 searches (up to 100 docs each) |
 | LocalMode (any model) | $0 - fully local, no per-request cost |
 
-Cohere Rerank 3.5 is priced at $2.00 per 1,000 searches, where a single search covers one query with up to 100 documents. Cloud reranking also adds latency from the network round trip. LocalMode reranking with MiniLM-L-6-v2 runs entirely in the browser (~23MB model) at zero per-request cost. The quality is comparable for common retrieval tasks.
+Cohere Rerank 3.5 is priced at $2.00 per 1,000 searches, where a single search covers one query with up to 100 documents. Cloud reranking also adds latency from the network round trip. LocalMode reranking with MiniLM-L-6-v2 runs entirely in the browser (~92MB model) at zero per-request cost. The quality is comparable for common retrieval tasks.
 
 The break-even point for most applications is low: if you process more than a few hundred requests per day, local inference costs less than any cloud API within the first week. For privacy-sensitive applications (medical records, legal documents, financial data), the cost comparison is secondary - the ability to process data without it ever leaving the device is the primary value.
 

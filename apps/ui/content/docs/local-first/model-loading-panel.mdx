@@ -6,7 +6,7 @@ icon: Cpu
 
 # Model Loading Panel
 
-The **Model Loading Panel** is the richer, blocking sibling of the Model Downloader: a full-height "waiting for model" splash that combines model metadata (size, context length, category, a cached-vs-downloading badge) with a progress bar and a two-path help message (first-download vs cache-load). It composes the lower-level `DownloadProgress` and binds to `useModelLoad` (`progressValue`, `cached`, `status`).
+The **Model Loading Panel** is the richer, blocking sibling of the Model Downloader: a full-height "waiting for model" splash that combines model metadata (size, context length, category, a badge that says whether the model is downloading, loading from cache, or starting) with a progress bar and a two-path help message (first-download vs cache-load). It composes the lower-level `DownloadProgress` and binds to `useModelLoad` (`progressValue`, `cached`, `status`).
 
 ## Preview
 
@@ -56,7 +56,7 @@ export function Gate({ children }) {
   });
 
   if (status !== 'ready') {
-    return <ModelLoadingPanel name="Llama 3.2 1B" size="1.2 GB" progress={progressValue} />;
+    return <ModelLoadingPanel name="Llama 3.2 1B" size="712 MB" progress={progressValue} />;
   }
   return children;
 }

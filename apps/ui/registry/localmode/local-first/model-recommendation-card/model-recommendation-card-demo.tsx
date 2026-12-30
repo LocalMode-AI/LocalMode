@@ -11,12 +11,12 @@ const REC: ModelRecommendation = {
   modelId: 'Xenova/bge-small-en-v1.5',
   name: 'BGE Small EN v1.5',
   provider: 'transformers',
-  size: '34 MB',
+  size: '134 MB',
   score: 88,
   recommendedDevice: 'webgpu',
   speedTier: 'fast',
   qualityTier: 'high',
-  description: 'Strong general-purpose embedding model, tiny download.',
+  description: 'Strong general-purpose embedding model, small download.',
   reasons: ['Fits device memory', 'WebGPU accelerated', 'High MTEB score'],
 };
 

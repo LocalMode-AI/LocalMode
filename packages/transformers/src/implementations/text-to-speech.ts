@@ -14,6 +14,7 @@ import type {
 } from '@localmode/core';
 import type { ModelSettings, TransformersDevice, ModelLoadProgress } from '../types.js';
 import { installResilientModelCache } from '../resilient-cache.js';
+import { retryableLoad } from '../retryable-load.js';
 import { isKokoroModel, kokoroSynthesize, getKokoroVoiceIds } from './kokoro-tts.js';
 import { KOKORO_DEFAULT_VOICE } from '../kokoro-voices.js';
 
@@ -66,7 +67,7 @@ export class TransformersTextToSpeechModel implements TextToSpeechModel {
       return this.loadPromise;
     }
 
-    this.loadPromise = (async () => {
+    this.loadPromise = retryableLoad(async () => {
       const { pipeline, AutoModel, env } = await import('@huggingface/transformers');
 
       env.backends.onnx.logLevel = 'error';
@@ -93,7 +94,9 @@ export class TransformersTextToSpeechModel implements TextToSpeechModel {
 
       this.pipeline = pipe;
       return pipe;
-    })();
+    }, () => {
+      this.loadPromise = null;
+    });
 
     return this.loadPromise;
   }

@@ -18,6 +18,7 @@ import type {
 type DocumentInput = DocInput;
 import type { ModelSettings, TransformersDevice, ModelLoadProgress } from '../types.js';
 import { installResilientModelCache } from '../resilient-cache.js';
+import { retryableLoad } from '../retryable-load.js';
 
 // Use generic callable type since we may use different pipeline tasks (Florence-2 vs Donut)
 type DocQAPipeline = (doc: unknown, question: unknown, ...args: unknown[]) => Promise<unknown>;
@@ -55,7 +56,7 @@ export class TransformersDocumentQAModel implements DocumentQAModel, TableQAMode
       return this.loadPromise;
     }
 
-    this.loadPromise = (async () => {
+    this.loadPromise = retryableLoad(async () => {
       const { pipeline, env } = await import('@huggingface/transformers');
 
       // Suppress ONNX runtime warnings about node execution providers
@@ -75,7 +76,9 @@ export class TransformersDocumentQAModel implements DocumentQAModel, TableQAMode
 
       this.pipeline = pipe;
       return pipe;
-    })();
+    }, () => {
+      this.loadPromise = null;
+    });
 
     return this.loadPromise;
   }

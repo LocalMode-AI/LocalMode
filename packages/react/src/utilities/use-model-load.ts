@@ -91,7 +91,8 @@ export interface UseModelLoadOptions<M> {
    * hook owns the callback and the factory wires it in, e.g.
    * `(onProgress) => wllama.languageModel(id, { onProgress })`.
    *
-   * Invoked AT MOST ONCE per key, and only on the client (never during SSR).
+   * Runs once per key, and only on the client (never during SSR); a factory
+   * that threw runs again on the next `load()`.
    */
   create: (onProgress: (progress: AnyLoadProgress) => void) => M;
 
@@ -152,6 +153,13 @@ export interface UseModelLoadReturn<M> {
    * AbortSignal, so an in-flight load cannot be cancelled.
    */
   load: () => Promise<void>;
+
+  /**
+   * Dismiss a failed load: status goes back from 'error' to 'idle' and `error`
+   * to null. Does nothing in any other status. Not needed before a retry —
+   * `load()` clears the error itself.
+   */
+  clearError: () => void;
 
   /** Pre-shaped progress for download-progress UI components */
   progressValue: ModelLoadProgressValue;
@@ -352,17 +360,17 @@ function publishedFraction(entry: RegistryEntry): number {
 }
 
 /**
- * Create the model instance exactly once per key, binding the registry's
- * progress handler. Client-only — providers touch browser APIs at
+ * Create the model instance once per key, binding the registry's progress
+ * handler. A factory that throws leaves the entry without a model, so the next
+ * load() calls it again. Client-only — providers touch browser APIs at
  * construction.
  */
 function ensureModel(entry: RegistryEntry, create: LoadDeps['create']): void {
   if (IS_SERVER || entry.modelCreated) return;
-  // Set the flag first so `create` runs at most once even if it throws.
-  entry.modelCreated = true;
   entry.model = create((progress) => {
     applyProgress(entry, progress);
   });
+  entry.modelCreated = true;
   notifyEntry(entry);
 }
 
@@ -450,6 +458,15 @@ function startLoad(key: string, deps: LoadDeps): Promise<void> {
   // callers awaiting load() still observe the rejection.
   promise.catch(() => {});
   return promise;
+}
+
+/** Put a failed entry back to 'idle'; entries in any other status stay as they are. */
+function clearLoadError(key: string): void {
+  const entry = getOrCreateEntry(key);
+  if (entry.status !== 'error') return;
+  entry.status = 'idle';
+  entry.error = null;
+  notifyEntry(entry);
 }
 
 /**
@@ -590,6 +607,8 @@ export function useModelLoad<M>(options: UseModelLoadOptions<M>): UseModelLoadRe
     await startLoad(key, optionsRef.current as unknown as LoadDeps);
   }, [key]);
 
+  const clearError = useCallback(() => clearLoadError(key), [key]);
+
   useEffect(() => {
     if (!autoLoad) return;
     load().catch(() => {
@@ -605,6 +624,7 @@ export function useModelLoad<M>(options: UseModelLoadOptions<M>): UseModelLoadRe
     error: snapshot.error,
     model: snapshot.model as M | null,
     load,
+    clearError,
     progressValue: snapshot.progressValue,
   };
 }

@@ -6,7 +6,7 @@ date: "2026-04-14"
 dateModified: "2026-05-29"
 faq:
   - question: "What is the smallest BERT NER or reranking model available in LocalMode?"
-    answer: "MiniLM-L-6-v2 for reranking is the smallest at just 23MB. It is a cross-encoder model that scores query-document pairs for relevance and is one of the smallest useful models in the entire LocalMode catalog."
+    answer: "MiniLM-L-6-v2 for reranking is the smallest at just 92MB. It is a cross-encoder model that scores query-document pairs for relevance and is one of the smallest useful models in the entire LocalMode catalog."
   - question: "Can I use BERT NER models for multilingual entity recognition?"
     answer: "Yes. The bert-base-multilingual-cased-ner-hrl variant (178MB) supports 10 languages and detects person, organization, and location entities. It uses the same NERModel interface as the English-only BERT-base-NER."
   - question: "What is the difference between NER and reranking models?"
@@ -21,17 +21,17 @@ Specialized BERT models for named entity recognition (NER) and search result rer
 
 ## Overview
 
-The BERT NER & Reranking family is available through Transformers.js in LocalMode, with model sizes ranging from 23MB–279MB. The primary task for these models is **ner**, and they can be used with any application built on the LocalMode SDK.
+The BERT NER & Reranking family is available through Transformers.js in LocalMode, with model sizes ranging from 92MB–1.13GB. The primary task for these models is **ner**, and they can be used with any application built on the LocalMode SDK.
 
 Running BERT NER & Reranking models locally in the browser eliminates API costs, removes network latency, and keeps all user data on-device. After the initial model download, inference is instant and works offline. Each model variant targets a different trade-off between size, speed, and quality - choose based on your users' device capabilities and your application's requirements.
 
 ## Architecture and History
 
-Named entity recognition and search reranking are two specialized NLP tasks that benefit enormously from browser-local inference. BERT-base-NER (110MB) detects persons, organizations, locations, and miscellaneous entities in text using BIO tagging. It powers LocalMode's extractEntities() function and is essential for applications like contract analysis, content tagging, and data extraction.
+Named entity recognition and search reranking are two specialized NLP tasks that benefit enormously from browser-local inference. BERT-base-NER (432MB) detects persons, organizations, locations, and miscellaneous entities in text using BIO tagging. It powers LocalMode's extractEntities() function and is essential for applications like contract analysis, content tagging, and data extraction.
 
-MiniLM-L-6-v2 for reranking (23MB) is a cross-encoder model that scores query-document pairs for relevance. Unlike embedding similarity (which computes vectors independently), cross-encoders attend to both query and document simultaneously, producing more accurate relevance scores. In a typical RAG pipeline, you'd use embeddings for initial retrieval (fast, approximate) then rerank the top results with MiniLM for precision (slower, exact).
+MiniLM-L-6-v2 for reranking (92MB) is a cross-encoder model that scores query-document pairs for relevance. Unlike embedding similarity (which computes vectors independently), cross-encoders attend to both query and document simultaneously, producing more accurate relevance scores. In a typical RAG pipeline, you'd use embeddings for initial retrieval (fast, approximate) then rerank the top results with MiniLM for precision (slower, exact).
 
-Both models are remarkably compact - MiniLM at 23MB is one of the smallest useful models in the entire catalog. Together they enable a complete information extraction and retrieval pipeline running entirely in the browser: extract entities from documents, embed and store them, search with semantic similarity, then rerank results for maximum precision.
+Both models are remarkably compact - MiniLM at 92MB is one of the smallest useful models in the entire catalog. Together they enable a complete information extraction and retrieval pipeline running entirely in the browser: extract entities from documents, embed and store them, search with semantic similarity, then rerank results for maximum precision.
 
 ## Variant Comparison
 
@@ -39,10 +39,10 @@ The following table lists every BERT NER & Reranking variant available through L
 
 | Model ID | Provider | Size | Speed | Quality | Context | Device |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Xenova/bert-base-NER](https://huggingface.co/dslim/bert-base-NER) | Transformers.js | 110MB | Medium | Good | - | WASM |
-| [Xenova/ms-marco-MiniLM-L-6-v2](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L-6-v2) | Transformers.js | 23MB | Fast | Good | - | WASM |
-| [Xenova/bert-base-multilingual-cased-ner-hrl](https://huggingface.co/Davlan/bert-base-multilingual-cased-ner-hrl) | Transformers.js | 178MB | Medium | Good | - | WASM |
-| [Xenova/bge-reranker-base](https://huggingface.co/BAAI/bge-reranker-base) | Transformers.js | 279MB | Medium | High | - | WASM |
+| [Xenova/bert-base-NER](https://huggingface.co/dslim/bert-base-NER) | Transformers.js | 432MB | Medium | Good | - | WASM |
+| [Xenova/ms-marco-MiniLM-L-6-v2](https://huggingface.co/cross-encoder/ms-marco-MiniLM-L-6-v2) | Transformers.js | 92MB | Fast | Good | - | WASM |
+| [Xenova/bert-base-multilingual-cased-ner-hrl](https://huggingface.co/Davlan/bert-base-multilingual-cased-ner-hrl) | Transformers.js | 712MB | Medium | Good | - | WASM |
+| [Xenova/bge-reranker-base](https://huggingface.co/BAAI/bge-reranker-base) | Transformers.js | 1.13GB | Medium | High | - | WASM |
 
 ### Size Distribution
 
@@ -88,7 +88,7 @@ BERT NER & Reranking models are a strong choice when:
 
 - **You need ner** - BERT NER & Reranking is optimized for ner tasks with models across multiple size tiers.
 - **Browser compatibility matters** - Available through 1 provider (transformers), ensuring coverage across Chrome, Firefox, Safari, and Edge.
-- **Size flexibility is important** - The 23MB–279MB range means you can target everything from mobile devices to high-end desktops with the same model family.
+- **Size flexibility is important** - The 92MB–1.13GB range means you can target everything from mobile devices to high-end desktops with the same model family.
 
 
 ## HuggingFace Model Cards

@@ -203,7 +203,7 @@ The environmental dimension is harder to dismiss than the industry would like. G
 
 ### What Changes When Compute Happens at the Edge
 
-After the initial model download (33MB-2GB depending on the task, cached by the browser with resumable chunked downloads), everything runs offline. Zero network round-trip. Zero data center contribution. The model runs on hardware the user already owns and is already powering.
+After the initial model download (134MB-2GB depending on the task, cached by the browser with resumable chunked downloads), everything runs offline. Zero network round-trip. Zero data center contribution. The model runs on hardware the user already owns and is already powering.
 
 | Concern | Cloud Architecture | Browser Architecture |
 |---------|-------------------|---------------------|
@@ -288,7 +288,7 @@ For most task-specific operations (embeddings, classification, NER, reranking, s
 
 ### First-Load Latency
 
-Models must be downloaded before they can run. An embedding model is 33MB. A language model is 1-2.5GB. On a fast connection, this takes seconds to minutes. On a slow connection, it can be painful.
+Models must be downloaded before they can run. An embedding model is 134MB. A language model is 1-2.5GB. On a fast connection, this takes seconds to minutes. On a slow connection, it can be painful.
 
 LocalMode mitigates this with 16MB chunked downloads, HTTP Range resume (interrupted downloads pick up where they left off), progress callbacks for UX, and LRU cache eviction for storage management. But the first-load cost is real and unavoidable. After that, models load from IndexedDB cache in milliseconds.
 

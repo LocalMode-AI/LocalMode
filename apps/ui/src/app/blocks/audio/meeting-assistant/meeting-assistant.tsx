@@ -46,9 +46,9 @@ interface SttModelEntry {
 
 /** The block's STT choices (voice-notes / meeting-assistant parity). */
 const STT_MODELS: readonly SttModelEntry[] = [
-  { id: 'Xenova/whisper-tiny.en', name: 'Whisper Tiny EN', size: '~40MB', timestamps: true },
-  { id: 'onnx-community/moonshine-tiny-ONNX', name: 'Moonshine Tiny', size: '~50MB', timestamps: false },
-  { id: 'onnx-community/moonshine-base-ONNX', name: 'Moonshine Base', size: '~237MB', timestamps: false },
+  { id: 'Xenova/whisper-tiny.en', name: 'Whisper Tiny EN', size: '~154 MB', timestamps: true },
+  { id: 'onnx-community/moonshine-tiny-ONNX', name: 'Moonshine Tiny', size: '~113 MB', timestamps: false },
+  { id: 'onnx-community/moonshine-base-ONNX', name: 'Moonshine Base', size: '~251 MB', timestamps: false },
 ];
 
 // Whisper Tiny EN stays the STT default (parity / segment-timestamp reasons) —
@@ -64,7 +64,7 @@ function sttSupportsTimestamps(modelId: string): boolean {
 
 /** Meeting summarization model (meeting-assistant parity). */
 const SUMMARIZER_MODEL_ID = 'Xenova/distilbart-cnn-6-6';
-const SUMMARIZER_MODEL_SIZE = '~200MB';
+const SUMMARIZER_MODEL_SIZE = '~1.13 GB';
 
 /** Meeting summary length bounds (meeting-assistant parity). */
 const SUMMARY_MAX_LENGTH = 200;
@@ -76,7 +76,7 @@ const SUMMARY_MIN_LENGTH = 60;
  * default).
  */
 const PLANNER_MODEL_ID = 'onnx-community/granite-4.0-350m-ONNX-web';
-const PLANNER_MODEL_SIZE = '~120MB';
+const PLANNER_MODEL_SIZE = '~580 MB';
 
 /** Fallback text when transcription finds no speech (voice-notes parity). */
 const NO_SPEECH_TEXT = '[No speech detected]';
@@ -498,6 +498,9 @@ function MeetingSurface({
 
   const running = activeStep !== null;
 
+  /** The input of the latest run, so a failed run can start again without a new upload. */
+  const [lastSource, setLastSource] = useState<{ file?: File; text?: string } | null>(null);
+
   const markDone = (step: MeetingStep) =>
     setDoneSteps((prev) => {
       const next = new Set(prev);
@@ -512,6 +515,7 @@ function MeetingSurface({
    */
   const runPipeline = async (source: { file?: File; text?: string }) => {
     const runId = ++runIdRef.current;
+    setLastSource(source);
     const cancelled = () => runIdRef.current !== runId;
 
     setActionError(null);
@@ -609,6 +613,7 @@ function MeetingSurface({
     setDoneSteps(new Set());
     setTranscribeSkipped(false);
     setActionError(null);
+    setLastSource(null);
   };
 
   const toggleActionItem = (id: string) => {
@@ -644,6 +649,7 @@ function MeetingSurface({
     transcriber.error?.message ??
     summarizer.error?.message ??
     extractor.error?.message ??
+    stt.error?.message ??
     null;
   const errorText = rawErrorText && rawErrorText !== dismissedError ? rawErrorText : null;
 
@@ -688,6 +694,7 @@ function MeetingSurface({
       {errorText && (
         <ErrorAlert
           message={errorText}
+          onRetry={lastSource ? () => void runPipeline(lastSource) : undefined}
           onDismiss={() => {
             setDismissedError(rawErrorText);
             setActionError(null);
@@ -714,7 +721,7 @@ function MeetingSurface({
             </div>
             {sttModelId !== 'onnx-community/moonshine-base-ONNX' && (
               <p className="text-xs text-muted-foreground">
-                Tip: Moonshine Base (~237MB) gives the best meeting transcription - pick it in the
+                Tip: Moonshine Base (~251 MB) gives the best meeting transcription - pick it in the
                 speech-to-text selector above.
               </p>
             )}

@@ -10,7 +10,7 @@ faq:
   - question: "What inference backends does LocalMode support?"
     answer: "Five backends are available: WebLLM (WebGPU-accelerated via MLC), Transformers.js (ONNX via WebGPU/WASM), wllama (GGUF models via llama.cpp WASM with access to 180,000+ models), LiteRT (Google's on-device engine), and Chrome AI (Chrome's built-in Gemini Nano, where your app ships no model files). The chat block surfaces 76 models across the four downloadable backends; Chrome AI backs three of the four Writing Tools blocks when the browser exposes Chrome's built-in AI, falling back to Transformers.js otherwise."
   - question: "What is the range of model sizes used in the LocalMode blocks?"
-    answer: "Downloads range from nothing at all (Device Report, Model Advisor, GGUF Explorer, and Encrypted Vault fetch no model) to roughly 5 GB for the largest 8B-parameter chat models. Most blocks sit between 15 MB and 350 MB. Every model downloads once from HuggingFace, caches in the browser, and loads from disk on subsequent visits."
+    answer: "Downloads range from nothing at all (Device Report, Model Advisor, GGUF Explorer, and Encrypted Vault fetch no model) to roughly 7 GB for the largest chat model. Most blocks start with a download between 90 MB and 1.2 GB. Every model downloads once from HuggingFace, caches in the browser, and loads from disk on subsequent visits."
   - question: "Can I run the LocalMode blocks gallery locally on my own machine?"
     answer: "Yes. Clone the open-source repo, run pnpm install, then pnpm --filter ui dev. The blocks gallery is available at localhost:3000/blocks, where the features are organized into 36 installable blocks across 12 categories. Each block is a self-contained reference implementation in its own directory under apps/ui/src/app/blocks/."
 ---
@@ -38,7 +38,7 @@ The flagship category, and the only one that stays a single flat block.
 
 A full chat interface with streaming responses, conversation persistence, a semantic response cache, reasoning display, and vision support (attach an image and ask about it). What makes it unusual is the model selector: it surfaces **76 curated models from four inference backends** — WebLLM (32 MLC models), Transformers.js v4 (16 ONNX models), wllama (25 GGUF models), and LiteRT (3 `.litertlm` models) — all behind the same `LanguageModel` interface. You can also paste a custom GGUF URL, and agent mode turns on tool calling. Nothing downloads until you pick a model.
 
-**Models:** 76 curated across four backends (Llama 3.2, Qwen 3, Phi 3.5, Mistral, DeepSeek R1, Gemma 4, and more), plus `Xenova/bge-small-en-v1.5` for the semantic cache | **Download:** ~120 MB -- 5 GB | [Try Chat](https://localmode.ai/blocks/chat)
+**Models:** 76 curated across four backends (Llama 3.2, Qwen 3, Phi 3.5, Mistral, DeepSeek R1, Gemma 4, and more), plus `Xenova/bge-small-en-v1.5` for the semantic cache | **Download:** ~210 MB -- 7.2 GB | [Try Chat](https://localmode.ai/blocks/chat)
 
 ---
 
@@ -50,25 +50,25 @@ Four blocks over one shared knowledge-base engine. Semantic Search and RAG Chat 
 
 Build a searchable knowledge base in the browser. Add content three ways — paste text, upload PDFs, or scan images with OCR — then search by meaning rather than exact keywords. A cross-encoder reranker re-scores the top candidates for precision, and thresholds can be calibrated against your own corpus instead of guessed.
 
-**Models:** `Xenova/bge-small-en-v1.5` or `Xenova/all-MiniLM-L6-v2` (embeddings); `Xenova/bge-reranker-base` or `Xenova/ms-marco-MiniLM-L-6-v2` (rerank); `Xenova/trocr-small-printed`, `onnx-community/GLM-OCR-ONNX`, `onnx-community/LightOnOCR-2-1B-ONNX` (OCR ingest) | **Download:** ~34 MB -- 700 MB | [Try Semantic Search](https://localmode.ai/blocks/knowledge/semantic-search)
+**Models:** `Xenova/bge-small-en-v1.5` or `Xenova/all-MiniLM-L6-v2` (embeddings); `Xenova/bge-reranker-base` or `Xenova/ms-marco-MiniLM-L-6-v2` (rerank); `Xenova/trocr-small-printed`, `onnx-community/GLM-OCR-ONNX`, `onnx-community/LightOnOCR-2-1B-ONNX` (OCR ingest) | **Download:** ~50 MB -- 1.32 GB | [Try Semantic Search](https://localmode.ai/blocks/knowledge/semantic-search)
 
 ### 2.2 Document QA
 
 Ask questions about your own documents and get direct answers pulled straight from the text, with a confidence tier attached. It also answers questions about an uploaded image — an invoice or a scanned page — using a document-visual-QA model rather than OCR plus search.
 
-**Models:** `Xenova/distilbert-base-cased-distilled-squad` (extractive QA), `Xenova/donut-base-finetuned-docvqa` (document/invoice QA), `Xenova/bge-small-en-v1.5` | **Download:** ~34 MB -- 800 MB | [Try Document QA](https://localmode.ai/blocks/knowledge/document-qa)
+**Models:** `Xenova/distilbert-base-cased-distilled-squad` (extractive QA), `Xenova/donut-base-finetuned-docvqa` (document/invoice QA), `Xenova/bge-small-en-v1.5` | **Download:** ~134 MB -- 821 MB | [Try Document QA](https://localmode.ai/blocks/knowledge/document-qa)
 
 ### 2.3 RAG Chat
 
 Chat with your own documents and get answers grounded in what you added. Paste text or drop in PDFs, ask a question, and watch the reply stream in. Each answer carries inline `[n]` citations that link back to the exact source and page, so you can check the facts.
 
-**Models:** `Xenova/bge-small-en-v1.5` (retrieval) + `onnx-community/granite-4.0-350m-ONNX-web` (generation) | **Download:** ~34 MB -- 250 MB | [Try RAG Chat](https://localmode.ai/blocks/knowledge/rag-chat)
+**Models:** `Xenova/bge-small-en-v1.5` (retrieval) + `onnx-community/granite-4.0-350m-ONNX-web` (generation) | **Download:** 134 MB + 580 MB | [Try RAG Chat](https://localmode.ai/blocks/knowledge/rag-chat)
 
 ### 2.4 Vector Data Manager
 
 Manage the data behind the knowledge base. Import vectors from Pinecone, ChromaDB, CSV, or JSONL, preview the parsed records, then export back out to JSON, CSV, or JSONL. Watch storage use, detect embedding drift when your model changes, and re-index.
 
-**Models:** `Xenova/bge-small-en-v1.5` or `Xenova/all-MiniLM-L6-v2` (re-embedding on import) | **Download:** ~34 MB | [Try Vector Data Manager](https://localmode.ai/blocks/knowledge/vector-data-manager)
+**Models:** `Xenova/bge-small-en-v1.5` or `Xenova/all-MiniLM-L6-v2` (re-embedding on import) | **Download:** ~91 MB -- 134 MB | [Try Vector Data Manager](https://localmode.ai/blocks/knowledge/vector-data-manager)
 
 ---
 
@@ -84,7 +84,7 @@ Find and label objects in a photo, drawing a colored box around each with its na
 
 Track your body in real time through the webcam across four modes: hand skeletons (21 points), full-body pose (33 points), a detailed face mesh (478 points, with expression blendshapes), and hand-gesture recognition (8 gestures). Landmarks are drawn on the video with a live frame rate, and switching modes disposes the previous tracker.
 
-**Models:** MediaPipe hand / pose / face landmarker + gesture recognizer task bundles | **Download:** ~4 MB -- 15 MB | [Try Live Tracker](https://localmode.ai/blocks/vision/live-tracker)
+**Models:** MediaPipe hand / pose / face landmarker + gesture recognizer task bundles | **Download:** ~4 MB -- 8 MB | [Try Live Tracker](https://localmode.ai/blocks/vision/live-tracker)
 
 ---
 
@@ -96,37 +96,37 @@ Six blocks, from recorded transcription through live streaming speech to text-to
 
 Record or upload audio and get a transcript back. Save transcripts as notes, replay them word by word in sync with the audio, and search your notes by meaning rather than keyword.
 
-**Models:** `Xenova/whisper-tiny.en` or `onnx-community/moonshine-tiny-ONNX` / `moonshine-base-ONNX` (STT) + `Xenova/bge-small-en-v1.5` (note search) | **Download:** ~34 MB -- 237 MB | [Try Voice Notes](https://localmode.ai/blocks/audio/voice-notes)
+**Models:** `Xenova/whisper-tiny.en` or `onnx-community/moonshine-tiny-ONNX` / `moonshine-base-ONNX` (STT) + `Xenova/bge-small-en-v1.5` (note search) | **Download:** ~113 MB -- 251 MB | [Try Voice Notes](https://localmode.ai/blocks/audio/voice-notes)
 
 ### 4.2 Live Transcription
 
 Turn on your microphone and watch speech become text in real time, gated by voice-activity detection so silence does not burn inference. It also ships a hands-free assistant that listens, thinks, and speaks back, with barge-in so you can interrupt mid-sentence. Stopping releases the microphone.
 
-**Models:** `Xenova/whisper-tiny.en` / `moonshine-*` (streaming STT), `onnx-community/silero-vad` (VAD), `onnx-community/granite-4.0-350m-ONNX-web` (assistant), `onnx-community/Kokoro-82M-v1.0-ONNX` (speech) | **Download:** ~2 MB -- 237 MB | [Try Live Transcription](https://localmode.ai/blocks/audio/live-transcription)
+**Models:** `Xenova/whisper-tiny.en` / `moonshine-*` (streaming STT), `onnx-community/silero-vad` (VAD), `onnx-community/granite-4.0-350m-ONNX-web` (assistant), `onnx-community/Kokoro-82M-v1.0-ONNX` (speech) | **Download:** ~0.6 MB -- 580 MB | [Try Live Transcription](https://localmode.ai/blocks/audio/live-transcription)
 
 ### 4.3 Meeting Assistant
 
 Upload meeting audio or paste a transcript, then get a short summary and a checklist of action items with priorities. Tick items off, track progress, and export everything to a text file. It is a three-step pipeline — transcribe, summarize, extract — and cancelling mid-summary preserves the completed transcript.
 
-**Models:** `Xenova/whisper-tiny.en` / `moonshine-*` (STT) → `Xenova/distilbart-cnn-6-6` (summary) → `onnx-community/granite-4.0-350m-ONNX-web` (action items) | **Download:** ~40 MB -- 237 MB | [Try Meeting Assistant](https://localmode.ai/blocks/audio/meeting-assistant)
+**Models:** `Xenova/whisper-tiny.en` / `moonshine-*` (STT) → `Xenova/distilbart-cnn-6-6` (summary) → `onnx-community/granite-4.0-350m-ONNX-web` (action items) | **Download:** ~113 MB -- 1.13 GB | [Try Meeting Assistant](https://localmode.ai/blocks/audio/meeting-assistant)
 
 ### 4.4 Voice Explorer
 
 Browse and preview 29 text-to-speech voices grouped by language. Type any text, hear each voice read it, and play two side by side to compare.
 
-**Model:** `onnx-community/Kokoro-82M-v1.0-ONNX` (29 English voices) | **Download:** ~86 MB | [Try Voice Explorer](https://localmode.ai/blocks/audio/voice-explorer)
+**Model:** `onnx-community/Kokoro-82M-v1.0-ONNX` (29 English voices) | **Download:** ~93 MB | [Try Voice Explorer](https://localmode.ai/blocks/audio/voice-explorer)
 
 ### 4.5 Audiobook Reader
 
 Paste long text and have it read aloud, with playback starting before synthesis finishes. Adjust reading speed, pause, resume, or stop anytime, and download the result as a WAV file.
 
-**Model:** `onnx-community/Kokoro-82M-v1.0-ONNX` (streaming TTS, up to 10,000 characters) | **Download:** ~86 MB | [Try Audiobook Reader](https://localmode.ai/blocks/audio/audiobook-reader)
+**Model:** `onnx-community/Kokoro-82M-v1.0-ONNX` (streaming TTS, up to 10,000 characters) | **Download:** ~93 MB | [Try Audiobook Reader](https://localmode.ai/blocks/audio/audiobook-reader)
 
 ### 4.6 Audio Classifier
 
 Record a sound or upload an audio file and see what it is, from music and speech to everyday noises. Results come back as a ranked list of the most likely sounds, top guess highlighted.
 
-**Model:** MediaPipe YAMNet (521 categories) | **Download:** ~15 MB | [Try Audio Classifier](https://localmode.ai/blocks/audio/audio-classifier)
+**Model:** MediaPipe YAMNet (521 categories) | **Download:** ~4 MB | [Try Audio Classifier](https://localmode.ai/blocks/audio/audio-classifier)
 
 ---
 
@@ -136,7 +136,7 @@ Record a sound or upload an audio file and see what it is, from music and speech
 
 Detect what language a text is written in as you type, showing the most likely candidates with a confidence for each. Paste two texts and see how close they are in meaning, scored by cosine similarity over on-device text embeddings.
 
-**Models:** MediaPipe language detector (110 languages) + MediaPipe text embedder (Universal Sentence Encoder) | **Download:** ~7 MB | [Try Language Detector](https://localmode.ai/blocks/text/language-detector)
+**Models:** MediaPipe language detector (110 languages) + MediaPipe text embedder (Universal Sentence Encoder) | **Download:** ~0.3 MB -- 6 MB | [Try Language Detector](https://localmode.ai/blocks/text/language-detector)
 
 ---
 
@@ -158,9 +158,9 @@ Find the best on-device model for a task on your hardware. Pick from 21 task cat
 
 ### 6.3 GGUF Explorer
 
-Search over 160,000 GGUF models on HuggingFace and peek inside any file to see its architecture, quantization, context length, and whether it will run in your browser. It reads roughly **4 KB** via an HTTP Range request rather than downloading the model. Found one you like? Send it straight to the chat block.
+Search over 160,000 GGUF models on HuggingFace and peek inside any file to see its architecture, quantization, context length, and whether it will run in your browser. It reads only the start of the file (**2 to 10 MB**) via HTTP Range requests rather than downloading the model. Found one you like? Send it straight to the chat block.
 
-**Models:** none — ~4 KB Range-read of GGUF metadata headers | **Download:** No download | [Try GGUF Explorer](https://localmode.ai/blocks/device/gguf-explorer)
+**Models:** none — only the GGUF file header is read | **Download:** 2 to 10 MB per inspected file | [Try GGUF Explorer](https://localmode.ai/blocks/device/gguf-explorer)
 
 ---
 
@@ -172,13 +172,13 @@ Both blocks run their own WebLLM model and require WebGPU. They share a default 
 
 An agent that answers a question by using tools step by step — searching a bundled corpus, taking notes, running calculations — with a ReAct loop rendered as an expandable step timeline. It pauses for your approval before each tool runs, and a denial is fed back into the loop as the step's observation, so you stay in control. Every decision leaves an immutable receipt.
 
-**Models:** WebLLM, default `Qwen3-1.7B-q4f16_1-MLC`, up to Llama 3.1 8B (WebGPU required) | **Download:** 1.1 GB -- 5 GB | [Try Research Agent](https://localmode.ai/blocks/agents/research-agent)
+**Models:** WebLLM, default `Qwen3-1.7B-q4f16_1-MLC`, up to Llama 3.1 8B (WebGPU required) | **Download:** 980 MB -- 4.6 GB | [Try Research Agent](https://localmode.ai/blocks/agents/research-agent)
 
 ### 7.2 Data Extractor
 
 Pull structured JSON out of free text using five ready-made Zod templates, with automatic retry and self-correction when the output does not validate. The result renders as a sortable table and a chart built from the numbers it actually found.
 
-**Models:** WebLLM, default `Qwen3-1.7B-q4f16_1-MLC`, up to Llama 3.1 8B (WebGPU required) | **Download:** 1.1 GB -- 5 GB | [Try Data Extractor](https://localmode.ai/blocks/agents/data-extractor)
+**Models:** WebLLM, default `Qwen3-1.7B-q4f16_1-MLC`, up to Llama 3.1 8B (WebGPU required) | **Download:** 980 MB -- 4.6 GB | [Try Data Extractor](https://localmode.ai/blocks/agents/data-extractor)
 
 ---
 
@@ -196,19 +196,19 @@ Rewrite or improve a draft with an AI edit you review as a before/after diff, th
 
 Translate between **24 directed language pairs** (12 languages, each paired bidirectionally with English), swap the direction with one click to carry the result back into the input, and copy or clear as you go. Fully offline once the pair's model is cached.
 
-**Models:** Chrome AI Translator API, falling back to `Xenova/opus-mt-{src}-{tgt}` | **Download:** Chrome AI or ~80 MB per pair | [Try Translate](https://localmode.ai/blocks/writing-tools/translate)
+**Models:** Chrome AI Translator API, falling back to `Xenova/opus-mt-{src}-{tgt}` | **Download:** Chrome AI or ~420 MB -- 520 MB per pair | [Try Translate](https://localmode.ai/blocks/writing-tools/translate)
 
 ### 8.3 Summarize
 
 Turn long text into a shorter summary, choosing a short, medium, or long length and either an extractive (pulled from the text) or abstractive (reworded) style. See the compression ratio and the reading time saved.
 
-**Models:** Chrome AI Summarizer API, falling back to `Xenova/distilbart-cnn-6-6` | **Download:** Chrome AI or ~120 MB | [Try Summarize](https://localmode.ai/blocks/writing-tools/summarize)
+**Models:** Chrome AI Summarizer API, falling back to `Xenova/distilbart-cnn-6-6` | **Download:** Chrome AI or ~1.13 GB | [Try Summarize](https://localmode.ai/blocks/writing-tools/summarize)
 
 ### 8.4 Complete
 
 Fill in a blank word in your sentence with the top five suggestions ranked by likelihood, then click one to apply it and keep going. This is the one Writing Tools block with **no** Chrome AI path — Chrome exposes no fill-mask API.
 
-**Model:** `onnx-community/ModernBERT-base-ONNX` (fill-mask) | **Download:** ~150 MB | [Try Complete](https://localmode.ai/blocks/writing-tools/complete)
+**Model:** `onnx-community/ModernBERT-base-ONNX` (fill-mask) | **Download:** ~603 MB | [Try Complete](https://localmode.ai/blocks/writing-tools/complete)
 
 ---
 
@@ -220,25 +220,25 @@ Four transformers-only blocks for classification and evaluation. Every model loa
 
 Score text as positive or negative, one message at a time or thousands at once. Watch live throughput and ETA, see running positive and negative totals, and browse results in a windowed list that stays responsive at scale.
 
-**Model:** `Xenova/distilbert-base-uncased-finetuned-sst-2-english` | **Download:** ~67 MB | [Try Sentiment Analyzer](https://localmode.ai/blocks/text-insights/sentiment-analyzer)
+**Model:** `Xenova/distilbert-base-uncased-finetuned-sst-2-english` | **Download:** ~269 MB | [Try Sentiment Analyzer](https://localmode.ai/blocks/text-insights/sentiment-analyzer)
 
 ### 9.2 Text Classifier
 
 Zero-shot classification with your own labels. Define categories — "billing inquiry," "technical support," "feature request," "spam" — and the model routes text into them with no fine-tuning. Add or remove labels on the fly and see how every label ranked.
 
-**Model:** `Xenova/mobilebert-uncased-mnli` (zero-shot) | **Download:** ~25 MB | [Try Text Classifier](https://localmode.ai/blocks/text-insights/text-classifier)
+**Model:** `Xenova/mobilebert-uncased-mnli` (zero-shot) | **Download:** ~100 MB | [Try Text Classifier](https://localmode.ai/blocks/text-insights/text-classifier)
 
 ### 9.3 Model Evaluator
 
 Measure how accurate a classifier is on a labeled set. Get accuracy plus macro precision, recall, and F1, a color-coded confusion matrix, the run duration, and one-click JSON export.
 
-**Models:** `Xenova/distilbert-base-uncased-finetuned-sst-2-english`, `Xenova/mobilebert-uncased-mnli` | **Download:** ~67 MB -- 400 MB | [Try Model Evaluator](https://localmode.ai/blocks/text-insights/model-evaluator)
+**Models:** `Xenova/distilbert-base-uncased-finetuned-sst-2-english`, `Xenova/mobilebert-uncased-mnli` | **Download:** ~100 MB -- 269 MB | [Try Model Evaluator](https://localmode.ai/blocks/text-insights/model-evaluator)
 
 ### 9.4 Threshold Calibrator
 
 Pick a similarity cutoff from your own examples instead of guessing. It shows the calibrated value beside the model's built-in preset, along with the distribution your scores actually formed.
 
-**Models:** `Xenova/all-MiniLM-L6-v2`, `Xenova/bge-small-en-v1.5` | **Download:** ~23 MB -- 33 MB | [Try Threshold Calibrator](https://localmode.ai/blocks/text-insights/threshold-calibrator)
+**Models:** `Xenova/all-MiniLM-L6-v2`, `Xenova/bge-small-en-v1.5` | **Download:** ~91 MB -- 134 MB | [Try Threshold Calibrator](https://localmode.ai/blocks/text-insights/threshold-calibrator)
 
 ---
 
@@ -250,25 +250,25 @@ Four blocks over CLIP-family models. In each one, a **single model powers both t
 
 Build a photo library in the browser that tags every image automatically as it loads, batching adaptively to your device. Browse as a grid or list with filename, category, confidence, and how many similar photos it found. Delete, clear, or cancel mid-ingest.
 
-**Models:** `Xenova/clip-vit-base-patch32` (default) or `Xenova/siglip-base-patch16-224` | **Download:** ~350 MB | [Try Smart Gallery](https://localmode.ai/blocks/photo/smart-gallery)
+**Models:** `Xenova/clip-vit-base-patch32` (default) or `Xenova/siglip-base-patch16-224` | **Download:** ~1.2 GB -- 1.6 GB | [Try Smart Gallery](https://localmode.ai/blocks/photo/smart-gallery)
 
 ### 10.2 Image Search
 
 Search a photo library by typing what you are looking for, **or** by dropping in a reference image. Both queries search the same vectors. Tune how many results to show and the minimum similarity a match must clear.
 
-**Models:** `Xenova/clip-vit-base-patch32` (default) or `Xenova/siglip-base-patch16-224` | **Download:** ~350 MB | [Try Image Search](https://localmode.ai/blocks/photo/image-search)
+**Models:** `Xenova/clip-vit-base-patch32` (default) or `Xenova/siglip-base-patch16-224` | **Download:** ~1.2 GB -- 1.6 GB | [Try Image Search](https://localmode.ai/blocks/photo/image-search)
 
 ### 10.3 Duplicate Finder
 
 Find and group near-duplicate images with a union-find pass over the cached embeddings. Tune how close a match must be with Strict / Balanced / Relaxed presets, review each group, and bulk-delete while keeping the first. Changing the threshold re-groups without re-embedding.
 
-**Models:** `Xenova/clip-vit-base-patch32` (default) or `Xenova/siglip-base-patch16-224` | **Download:** ~350 MB | [Try Duplicate Finder](https://localmode.ai/blocks/photo/duplicate-finder)
+**Models:** `Xenova/clip-vit-base-patch32` (default) or `Xenova/siglip-base-patch16-224` | **Download:** ~1.2 GB -- 1.6 GB | [Try Duplicate Finder](https://localmode.ai/blocks/photo/duplicate-finder)
 
 ### 10.4 Photo Categorizer
 
 Add photos to a library where each is sorted into a category as it loads. Edit the label set (Photo and Product presets ship built in), re-sort the whole library at once, and filter down to a single category.
 
-**Models:** `Xenova/clip-vit-base-patch32` (default) or `Xenova/siglip-base-patch16-224` | **Download:** ~350 MB | [Try Photo Categorizer](https://localmode.ai/blocks/photo/photo-categorizer)
+**Models:** `Xenova/clip-vit-base-patch32` (default) or `Xenova/siglip-base-patch16-224` | **Download:** ~1.2 GB -- 1.6 GB | [Try Photo Categorizer](https://localmode.ai/blocks/photo/photo-categorizer)
 
 ---
 
@@ -284,13 +284,13 @@ Remove the background from a photo and download a clean, transparent PNG. It seg
 
 Upscale and sharpen photos. Choose a fast 2x mode, a higher-quality 4x mode, or a restore mode tuned for real-world low-quality images, then compare before and after and download the result. Each mode lazily loads its own model and keeps its own result.
 
-**Models:** `Xenova/swin2SR-lightweight-x2-64` (2x), `Xenova/swin2SR-classical-sr-x4-64` (4x), `Xenova/swin2SR-realworld-sr-x4-64-bsrgan-psnr` (restore) | **Download:** ~45 MB per mode | [Try Image Enhancer](https://localmode.ai/blocks/image-studio/image-enhancer)
+**Models:** `Xenova/swin2SR-lightweight-x2-64` (2x), `Xenova/swin2SR-classical-sr-x4-64` (4x), `Xenova/swin2SR-realworld-sr-x4-64-bsrgan-psnr` (restore) | **Download:** ~8 MB -- 55 MB per mode | [Try Image Enhancer](https://localmode.ai/blocks/image-studio/image-enhancer)
 
 ### 11.3 Image Captioner
 
 Automatically write short alt-text for any image. Drop in JPEG, PNG, WebP, or GIF files up to 10 MB and captions accumulate in a gallery you can copy from, remove single items from, or clear all at once.
 
-**Model:** `Xenova/vit-gpt2-image-captioning` | **Download:** ~230 MB | [Try Image Captioner](https://localmode.ai/blocks/image-studio/image-captioner)
+**Model:** `Xenova/vit-gpt2-image-captioning` | **Download:** ~961 MB | [Try Image Captioner](https://localmode.ai/blocks/image-studio/image-captioner)
 
 ---
 
@@ -300,7 +300,7 @@ Automatically write short alt-text for any image. Drop in JPEG, PNG, WebP, or GI
 
 Find and hide personal details in text — names, emails, phone numbers, card numbers. On-device named-entity recognition finds them, a regex pass catches the structured formats, and each type can be toggled independently before you copy or export the cleaned text. A second panel demonstrates differential privacy: noise is added to embeddings under a tracked privacy budget, and a badge reports when it was actually applied.
 
-**Models:** `Xenova/bert-base-NER` (entity detection) + `Xenova/all-MiniLM-L6-v2` (differential-privacy demo) | **Download:** ~23 MB -- 110 MB | [Try PII Redactor](https://localmode.ai/blocks/privacy/pii-redactor)
+**Models:** `Xenova/bert-base-NER` (entity detection) + `Xenova/all-MiniLM-L6-v2` (differential-privacy demo) | **Download:** ~91 MB -- 432 MB | [Try PII Redactor](https://localmode.ai/blocks/privacy/pii-redactor)
 
 ### 12.2 Encrypted Vault
 

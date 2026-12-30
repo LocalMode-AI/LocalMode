@@ -1,5 +1,11 @@
 # @localmode/webllm
 
+## 2.2.2
+
+### Patch Changes
+
+- fix: model sizes in the catalog are those of the downloaded files.
+
 ## 2.2.1
 
 ### Patch Changes

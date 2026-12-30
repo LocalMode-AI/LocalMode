@@ -61,7 +61,7 @@ import { cn } from '@/lib/utils';
 
 // ─── Constants ──────────────────────────────────────────────────────
 
-/** Default embedding model for the re-embed lane (~34 MB). */
+/** Default embedding model for the re-embed lane (~134 MB). */
 const DEFAULT_EMBEDDING_MODEL_ID = 'Xenova/bge-small-en-v1.5';
 
 /**
@@ -71,8 +71,8 @@ const DEFAULT_EMBEDDING_MODEL_ID = 'Xenova/bge-small-en-v1.5';
  * the drift banner + reindex a real, exercisable capability.
  */
 const EMBEDDING_MODEL_META: Record<string, { name: string; size: string }> = {
-  'Xenova/bge-small-en-v1.5': { name: 'BGE Small EN v1.5', size: '34 MB' },
-  'Xenova/all-MiniLM-L6-v2': { name: 'all-MiniLM-L6-v2', size: '23 MB' },
+  'Xenova/bge-small-en-v1.5': { name: 'BGE Small EN v1.5', size: '134 MB' },
+  'Xenova/all-MiniLM-L6-v2': { name: 'all-MiniLM-L6-v2', size: '91 MB' },
 };
 const EMBEDDING_MODEL_IDS = Object.keys(EMBEDDING_MODEL_META);
 
@@ -154,7 +154,7 @@ interface Session {
   engine: KnowledgeBaseEngine;
   engineKind: 'core';
   documents: RawDocument[];
-  addDocuments: (docs: Array<Omit<RawDocument, 'id' | 'addedAt'>>) => Promise<void>;
+  addDocuments: (docs: Array<Omit<RawDocument, 'id' | 'addedAt'>>) => Promise<boolean>;
   removeDocument: (docId: string) => Promise<void>;
   clearAll: () => Promise<void>;
   chunking: ChunkingMode;
@@ -674,7 +674,10 @@ function DataManager({ session }: { session: Session }) {
           overallCompleted: imported,
           overallTotal: docs.length,
         });
-        await session.addDocuments(docs.slice(i, i + batchSize));
+        const added = await session.addDocuments(docs.slice(i, i + batchSize));
+        if (!added) {
+          throw new Error(`The import stopped after ${imported} of ${docs.length} documents.`);
+        }
         imported += Math.min(batchSize, docs.length - i);
         setImportProgress({
           phase: 'importing',
@@ -778,7 +781,9 @@ function DataManager({ session }: { session: Session }) {
       let completed = 0;
       for (let i = 0; i < snapshot.length; i += batchSize) {
         if (controller.signal.aborted) break;
-        await session.addDocuments(snapshot.slice(i, i + batchSize));
+        if (!(await session.addDocuments(snapshot.slice(i, i + batchSize)))) {
+          throw new Error(`Re-embedding stopped after ${completed} of ${snapshot.length} documents.`);
+        }
         completed += Math.min(batchSize, snapshot.length - i);
         setReindexProgress({
           completed,
@@ -1369,8 +1374,10 @@ export function VectorDataManagerBlock() {
   const addSeed = async () => {
     const text = seedText.trim();
     if (!text || !kb.engine || kb.busy) return;
-    await kb.addDocuments([{ title: firstLine(text) || 'Untitled note', text, source: 'text' }]);
-    setSeedText('');
+    const added = await kb.addDocuments([
+      { title: firstLine(text) || 'Untitled note', text, source: 'text' },
+    ]);
+    if (added) setSeedText('');
   };
 
   // Build the local session from the hook return (rendered only when ready).
@@ -1397,6 +1404,9 @@ export function VectorDataManagerBlock() {
     name: kb.embeddingModelId,
     size: '',
   };
+
+  // A failed model switch leaves no engine; loadModel() finishes it.
+  const loadFailed = kb.modelStatus === 'error' || (!kb.engine && !kb.busy && kb.error !== null);
 
   const statusText = kb.busy
     ? kb.modelStatus === 'loading'
@@ -1464,20 +1474,22 @@ export function VectorDataManagerBlock() {
           </div>
         </div>
 
-        {kb.modelStatus === 'idle' ? (
+        {kb.modelStatus === 'idle' || loadFailed ? (
           <div className="flex flex-wrap items-center gap-2">
             <p className="text-xs text-muted-foreground">
               <span className="font-medium">{modelMeta.name}</span>
-              {modelMeta.size ? ` (${modelMeta.size})` : ''} - not loaded. It downloads on Load, the
-              first import/seed, or a model switch.
+              {modelMeta.size ? ` (${modelMeta.size})` : ''}
+              {loadFailed
+                ? ' did not load.'
+                : ' - not loaded. It downloads on Load, the first import/seed, or a model switch.'}
             </p>
             <button
               type="button"
-              disabled={!kb.engine || kb.busy}
-              onClick={() => void kb.loadModel()}
+              disabled={kb.busy || (!kb.engine && !loadFailed)}
+              onClick={() => void kb.loadModel().catch(() => {/* surfaced via kb.error */})}
               className="inline-flex h-7 items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background disabled:opacity-50"
             >
-              Load embedding model
+              {loadFailed ? 'Try again' : 'Load embedding model'}
             </button>
           </div>
         ) : (
@@ -1534,7 +1546,9 @@ export function VectorDataManagerBlock() {
       {session ? (
         <DataManager session={session} />
       ) : (
-        <p className="p-4 text-sm text-muted-foreground">Preparing engine…</p>
+        <p className="p-4 text-sm text-muted-foreground">
+          {loadFailed ? 'The corpus returns once the embedding model has loaded.' : 'Preparing engine…'}
+        </p>
       )}
     </div>
   );

@@ -10,7 +10,7 @@ faq:
   - question: "How fast have open source models closed the gap with proprietary AI?"
     answer: "In July 2023, the best open source 7B model scored 45.3% on MMLU versus GPT-4's 86.4% (52% quality ratio). By 2026, a 4B parameter model scores 88.8% on MMLU-Redux versus GPT-5's 92.5% (~96% ratio). Epoch AI research confirms open-weight models now trail frontier models by about three months on average."
   - question: "Which open source models match cloud quality for embeddings?"
-    answer: "BGE-small-en-v1.5 (33MB, 384 dimensions) scores 62.17 on the MTEB benchmark, while OpenAI's text-embedding-3-small scores 62.3 -- a 0.1-point difference. This 99.8% quality match means local embeddings are functionally identical to the cloud API at zero cost."
+    answer: "BGE-small-en-v1.5 (134MB, 384 dimensions) scores 62.17 on the MTEB benchmark, while OpenAI's text-embedding-3-small scores 62.3 -- a 0.1-point difference. This 99.8% quality match means local embeddings are functionally identical to the cloud API at zero cost."
   - question: "Where do open source models still lag behind cloud APIs?"
     answer: "The widest gaps remain in document QA (35-50% of GPT-5), image captioning (55-65%), translation (85% of Google Translate), and competition-level math reasoning. GPT-5 scores 95.7% on AIME 2024 while local models score 66-76%. Frontier cloud models still lead on tasks requiring deep reasoning and world knowledge."
 ---
@@ -56,13 +56,13 @@ These categories have effectively reached parity. The quality difference is negl
 
 ### Embeddings: 99.8% of OpenAI
 
-The closest result in our entire benchmark suite. LocalMode's default embedding model (`bge-small-en-v1.5`, 384 dimensions, 33MB) scores **62.17 on the MTEB benchmark**. OpenAI's `text-embedding-3-small` scores **62.3**.
+The closest result in our entire benchmark suite. LocalMode's default embedding model (`bge-small-en-v1.5`, 384 dimensions, 134MB) scores **62.17 on the MTEB benchmark**. OpenAI's `text-embedding-3-small` scores **62.3**.
 
 | Metric | Local (bge-small-en-v1.5) | Cloud (OpenAI text-embedding-3-small) | Ratio |
 |--------|---------------------------|---------------------------------------|-------|
 | MTEB Average | 62.17 | 62.3 | **99.8%** |
 | Dimensions | 384 | 1536 | -- |
-| Model Size | 33MB | N/A (cloud) | -- |
+| Model Size | 134MB | N/A (cloud) | -- |
 | Cost per 1M tokens | $0 | $0.020 | -- |
 
 Sources: BAAI/bge-small-en-v1.5 model card (MTEB 62.17), OpenAI "New embedding models" announcement (MTEB 62.3).
@@ -139,7 +139,7 @@ The critical distinction: the local model is strictly extractive -- it finds ans
 | Metric | Local (MiniLM-L-6-v2) | Cloud (Cohere Rerank) | Ratio |
 |--------|----------------------|----------------------|-------|
 | MS MARCO MRR@10 | 39.01 | ~42-45 | **87-93%** |
-| Model Size | ~23MB | N/A (cloud) | -- |
+| Model Size | ~92MB | N/A (cloud) | -- |
 | Cost per 1K searches | $0 | $2.00 | -- |
 
 Source: cross-encoder/ms-marco-MiniLM-L-6-v2 model card (MRR@10 39.01, NDCG@10 74.30 on TREC DL 2019).
@@ -148,22 +148,22 @@ At $2 per 1,000 searches, reranking is one of the most expensive cloud API calls
 
 ### Speech Recognition: ~85% of Whisper API
 
-Moonshine-base (63MB quantized) achieves **3.23% WER on LibriSpeech test-clean**. OpenAI Whisper large-v3 achieves approximately **2.7% WER** on the same benchmark.
+Moonshine-base (251MB) achieves **3.23% WER on LibriSpeech test-clean**. OpenAI Whisper large-v3 achieves approximately **2.7% WER** on the same benchmark.
 
 | Metric | Local (Moonshine-base) | Cloud (Whisper API) | Ratio |
 |--------|----------------------|-------------------|-------|
 | LibriSpeech Clean WER | 3.23% | ~2.7% | **~84%** (lower is better) |
-| Model Size | 63MB | N/A (cloud) | -- |
+| Model Size | 251MB | N/A (cloud) | -- |
 | Cost per 1K minutes | $0 | $6.00 | -- |
 | Offline capable | Yes | No | -- |
 
 Source: Moonshine paper arXiv:2410.15608 (WER 3.23% base, LibriSpeech clean).
 
-The WER gap narrows further for clean microphone input -- the typical use case for browser-based voice features. Cloud APIs handle accented speech, background noise, and rare vocabulary better. But for voice commands, dictation in quiet environments, and real-time transcription, Moonshine delivers strong results. The Moonshine-tiny variant (28MB) processes audio 5x faster than Whisper-tiny with comparable accuracy, making it ideal for real-time voice commands.
+The WER gap narrows further for clean microphone input -- the typical use case for browser-based voice features. Cloud APIs handle accented speech, background noise, and rare vocabulary better. But for voice commands, dictation in quiet environments, and real-time transcription, Moonshine delivers strong results. The Moonshine-tiny variant (113MB) processes audio 5x faster than Whisper-tiny with comparable accuracy, making it ideal for real-time voice commands.
 
 ### Text-to-Speech: 88-92% of OpenAI TTS
 
-Kokoro-82M delivers natural-sounding speech with 29 English voices at 24kHz from an 86MB model. In the HuggingFace TTS Arena, Kokoro-82M achieved **first place** for single-speaker quality, beating models 5-15x its size in blind listener tests.
+Kokoro-82M delivers natural-sounding speech with 29 English voices at 24kHz from a 93MB model. In the HuggingFace TTS Arena, Kokoro-82M achieved **first place** for single-speaker quality, beating models 5-15x its size in blind listener tests.
 
 | Metric | Local (Kokoro-82M) | Cloud (OpenAI TTS / ElevenLabs) | Ratio |
 |--------|-------------------|-------------------------------|-------|
@@ -189,13 +189,13 @@ Helsinki-NLP Opus-MT models achieve BLEU scores in the **22-40 range** depending
 | Metric | Local (Opus-MT en-fr) | Cloud (Google Translate) | Ratio |
 |--------|----------------------|------------------------|-------|
 | BLEU (news) | ~33.8 | ~40-45 | **~80-85%** |
-| Model Size | ~100MB per pair | N/A (cloud) | -- |
+| Model Size | ~430MB per pair | N/A (cloud) | -- |
 | Languages | 1 pair per model | 249 in one API | -- |
 | Cost per 1M chars | $0 | $20 | -- |
 
 Sources: Helsinki-NLP/opus-mt-en-fr model card and OPUS-MT leaderboard (BLEU scores), Google Cloud Translation pricing ($20/1M characters).
 
-The structural limitation is coverage: Opus-MT requires a separate ~100MB model per language pair. Google Translate covers 243 languages with a single API call. For the top 10-20 language pairs, the quality gap is manageable. For long-tail languages, cloud is the only option.
+The structural limitation is coverage: Opus-MT requires a separate ~430MB model per language pair. Google Translate covers 243 languages with a single API call. For the top 10-20 language pairs, the quality gap is manageable. For long-tail languages, cloud is the only option.
 
 ### Summarization: ~80% of Cloud APIs
 
@@ -211,19 +211,19 @@ Source: sshleifer/distilbart-cnn-6-6 model card (ROUGE-2 20.17, ROUGE-L 29.70).
 
 ### Object Detection: 70-80% of Cloud Vision
 
-D-FINE-L achieves **54.0% AP on COCO val2017** -- state-of-the-art for real-time detectors. The nano variant that ships with LocalMode (~4.5MB) achieves lower AP but is remarkable for its size. Cloud vision APIs like Google Cloud Vision typically achieve 55-65% AP on equivalent COCO-category detection.
+D-FINE-L achieves **54.0% AP on COCO val2017** -- state-of-the-art for real-time detectors. The nano variant that ships with LocalMode (~15MB) achieves lower AP but is remarkable for its size. Cloud vision APIs like Google Cloud Vision typically achieve 55-65% AP on equivalent COCO-category detection.
 
 | Metric | Local (D-FINE-L) | Local (D-FINE-nano) | Cloud Vision APIs |
 |--------|-----------------|-------------------|-------------------|
 | COCO AP | 54.0% | ~35-42% | ~55-65% |
-| Model Size | ~31M params | ~4.5MB | Cloud |
+| Model Size | ~31M params | ~15MB | Cloud |
 | Latency | Real-time | Real-time | 200-2000ms |
 
 Source: D-FINE GitHub repository (AP 54.0% for L variant, ICLR 2025 Spotlight paper).
 
 ### Document QA and Image Captioning: 35-60% of GPT-5
 
-Florence-2-base (~223MB) handles captioning, OCR, and basic detection well, but cannot reason about visual content the way GPT-5 can. This is the widest gap in our benchmark suite.
+Florence-2-base (~1.09GB) handles captioning, OCR, and basic detection well, but cannot reason about visual content the way GPT-5 can. This is the widest gap in our benchmark suite.
 
 Source: Florence-2 paper (CVPR 2024), Microsoft Florence-2-base-ft model card.
 

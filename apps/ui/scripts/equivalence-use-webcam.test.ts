@@ -183,3 +183,113 @@ describe('use-webcam equivalence (task 10.2)', () => {
     });
   }
 });
+
+describe('use-webcam releases a camera that arrives late', () => {
+  /** A camera track with the state a browser reports. */
+  function createStream() {
+    const track = {
+      readyState: 'live' as 'live' | 'ended',
+      stop() {
+        this.readyState = 'ended';
+      },
+    };
+    return { track, stream: { getTracks: () => [track] } as unknown as MediaStream };
+  }
+
+  /** getUserMedia requests stay open until the test answers them, like a permission prompt. */
+  function pendingCamera() {
+    const requests: Array<{ grant: (s: MediaStream) => void; deny: (e: unknown) => void }> = [];
+    Object.defineProperty(navigator, 'mediaDevices', {
+      value: {
+        getUserMedia: () =>
+          new Promise<MediaStream>((grant, deny) => {
+            requests.push({ grant, deny });
+          }),
+      },
+      configurable: true,
+    });
+    return requests;
+  }
+
+  it('after stop(), and the next start works', async () => {
+    const requests = pendingCamera();
+    const { holder, m } = await mountHook(useWebcam);
+    const first = createStream();
+    const second = createStream();
+
+    let firstStart!: Promise<MediaStream | null>;
+    await act(async () => {
+      firstStart = holder.api.start();
+    });
+    await act(async () => {
+      holder.api.stop();
+    });
+    let secondStart!: Promise<MediaStream | null>;
+    await act(async () => {
+      secondStart = holder.api.start();
+    });
+    await act(async () => {
+      requests[1].grant(second.stream);
+      expect(await secondStart).toBe(second.stream);
+      requests[0].grant(first.stream);
+      expect(await firstStart).toBeNull();
+    });
+
+    expect(first.track.readyState).toBe('ended');
+    expect(second.track.readyState).toBe('live');
+    expect(holder.api.stream).toBe(second.stream);
+    await m.unmount();
+    expect(second.track.readyState).toBe('ended');
+  });
+
+  it('after unmount', async () => {
+    const requests = pendingCamera();
+    const { holder, m } = await mountHook(useWebcam);
+    const { track, stream } = createStream();
+
+    let started!: Promise<MediaStream | null>;
+    await act(async () => {
+      started = holder.api.start();
+    });
+    await m.unmount();
+    await act(async () => {
+      requests[0].grant(stream);
+      expect(await started).toBeNull();
+    });
+    expect(track.readyState).toBe('ended');
+  });
+
+  it('two starts in a row open one camera', async () => {
+    const requests = pendingCamera();
+    const { holder, m } = await mountHook(useWebcam);
+    const { track, stream } = createStream();
+
+    let starts!: Promise<Array<MediaStream | null>>;
+    await act(async () => {
+      starts = Promise.all([holder.api.start(), holder.api.start()]);
+    });
+    expect(requests).toHaveLength(1);
+    await act(async () => {
+      requests[0].grant(stream);
+      expect(await starts).toEqual([stream, stream]);
+    });
+    await m.unmount();
+    expect(track.readyState).toBe('ended');
+  });
+
+  it('a denial after stop() stays silent', async () => {
+    const requests = pendingCamera();
+    const { holder, m } = await mountHook(useWebcam);
+    let started!: Promise<MediaStream | null>;
+    await act(async () => {
+      started = holder.api.start();
+    });
+    await act(async () => {
+      holder.api.stop();
+      requests[0].deny(new DOMException('denied', 'NotAllowedError'));
+      expect(await started).toBeNull();
+    });
+    expect(holder.api.error).toBeNull();
+    await m.unmount();
+  });
+});

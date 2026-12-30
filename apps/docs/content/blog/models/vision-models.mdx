@@ -6,7 +6,7 @@ date: "2026-04-13"
 dateModified: "2026-05-26"
 faq:
   - question: "What is the smallest object detection model in LocalMode?"
-    answer: "D-FINE-N-COCO at approximately 4.5MB is the smallest model in the entire LocalMode catalog. It detects 80 COCO object categories with 42.8 AP using just 4M parameters, making it viable for real-time detection in video frames."
+    answer: "D-FINE-N-COCO at approximately 15MB is the smallest model in the entire LocalMode catalog. It detects 80 COCO object categories with 42.8 AP using just 4M parameters, making it viable for real-time detection in video frames."
   - question: "What tasks do these vision models cover?"
     answer: "This family covers three tasks: image classification (ViT, DeiT, ResNet for categorizing images into 1,000 ImageNet classes), object detection (D-FINE-N, DETR for locating objects with bounding boxes), and semantic segmentation (SegFormer for classifying every pixel)."
   - question: "Do these vision models require WebGPU?"
@@ -14,7 +14,7 @@ faq:
   - question: "How large is the SegFormer segmentation model?"
     answer: "SegFormer-B0 is just 14MB with 3.8M parameters, achieving 37.4 mIoU on ADE20K. It classifies every pixel into categories like road, building, sky, and person, enabling background removal and scene understanding entirely in the browser."
   - question: "Can I use these models for real-time video processing?"
-    answer: "Yes. The smallest models like D-FINE-N (5MB) and SegFormer-B0 (14MB) are compact and fast enough for processing video frames or camera feeds in real-time browser applications."
+    answer: "Yes. The smallest models like D-FINE-N (15MB) and SegFormer-B0 (14MB) are compact and fast enough for processing video frames or camera feeds in real-time browser applications."
 ---
 
 # Image Classification, Detection & Segmentation Models in the Browser
@@ -31,9 +31,9 @@ Running Image Classification, Detection & Segmentation models locally in the bro
 
 LocalMode includes three complementary computer vision models that together cover the core image understanding tasks. Each is optimized for browser deployment - small enough to load quickly, accurate enough for production use.
 
-ViT-Base-Patch16-224 (87MB) classifies images into 1,000 ImageNet categories. It's the vision equivalent of sentiment analysis - give it an image, get back ranked labels with confidence scores. Useful for auto-tagging photo libraries, content moderation, and image organization features.
+ViT-Base-Patch16-224 (347MB) classifies images into 1,000 ImageNet categories. It's the vision equivalent of sentiment analysis - give it an image, get back ranked labels with confidence scores. Useful for auto-tagging photo libraries, content moderation, and image organization features.
 
-D-FINE-N-COCO (quantized to ~4.5MB - the smallest model in the entire catalog) performs object detection, identifying and locating multiple objects within an image with bounding boxes. Trained on the COCO dataset (80 object categories including people, vehicles, animals, and household objects), it achieves 42.8 AP on COCO with just 4M parameters. The tiny model size makes it viable for real-time detection in video frames or camera feeds.
+D-FINE-N-COCO (~15MB - the smallest model in the entire catalog) performs object detection, identifying and locating multiple objects within an image with bounding boxes. Trained on the COCO dataset (80 object categories including people, vehicles, animals, and household objects), it achieves 42.8 AP on COCO with just 4M parameters. The tiny model size makes it viable for real-time detection in video frames or camera feeds.
 
 SegFormer-B0 (3.8M parameters, 37.4 mIoU on ADE20K) performs semantic segmentation - classifying every pixel in an image into categories like road, building, sky, person, and vegetation. This enables applications like background removal, scene understanding, and augmented reality overlays. All three models process images entirely client-side through Transformers.js.
 
@@ -43,12 +43,12 @@ The following table lists every Image Classification, Detection & Segmentation v
 
 | Model ID | Provider | Size | Speed | Quality | Context | Device |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Xenova/vit-base-patch16-224](https://huggingface.co/google/vit-base-patch16-224) | Transformers.js | 87MB | Medium | High | - | WASM |
+| [Xenova/vit-base-patch16-224](https://huggingface.co/google/vit-base-patch16-224) | Transformers.js | 347MB | Medium | High | - | WASM |
 | [Xenova/deit-small-distilled-patch16-224](https://huggingface.co/facebook/deit-small-distilled-patch16-224) | Transformers.js | 88MB | Fast | Good | - | WASM |
-| [Xenova/resnet-50](https://huggingface.co/microsoft/resnet-50) | Transformers.js | 98MB | Fast | Good | - | WASM |
-| [onnx-community/dfine_n_coco-ONNX](https://huggingface.co/onnx-community/dfine_n_coco-ONNX) | Transformers.js | 5MB | Fast | Good | - | WASM |
+| [Xenova/resnet-50](https://huggingface.co/microsoft/resnet-50) | Transformers.js | 102MB | Fast | Good | - | WASM |
+| [onnx-community/dfine_n_coco-ONNX](https://huggingface.co/onnx-community/dfine_n_coco-ONNX) | Transformers.js | 15MB | Fast | Good | - | WASM |
 | [Xenova/detr-resnet-50](https://huggingface.co/facebook/detr-resnet-50) | Transformers.js | 167MB | Medium | High | - | WASM |
-| [Xenova/segformer-b0-finetuned-ade-512-512](https://huggingface.co/nvidia/segformer-b0-finetuned-ade-512-512) | Transformers.js | 14MB | Fast | Good | - | WASM |
+| [Xenova/segformer-b0-finetuned-ade-512-512](https://huggingface.co/nvidia/segformer-b0-finetuned-ade-512-512) | Transformers.js | 15MB | Fast | Good | - | WASM |
 
 ### Size Distribution
 
@@ -102,7 +102,7 @@ Image Classification, Detection & Segmentation models are a strong choice when:
 
 - **You need browser-side computer vision** - This family covers image classification (ViT, DeiT, ResNet), object detection (D-FINE-N, DETR), and semantic segmentation (SegFormer), all via the same `@localmode/transformers` provider.
 - **Browser compatibility matters** - Available through 1 provider (transformers), ensuring coverage across Chrome, Firefox, Safari, and Edge.
-- **Size flexibility is important** - The 5MB–167MB range (quantized) means you can target everything from mobile devices to high-end desktops. D-FINE-N at ~4.5MB is viable even on low-end hardware; DETR at 167MB (or ~43MB quantized) delivers the highest detection accuracy.
+- **Size flexibility is important** - The 15MB–347MB range means you can target everything from mobile devices to high-end desktops. D-FINE-N at ~15MB is viable even on low-end hardware; DETR at 167MB (or ~43MB quantized) delivers the highest detection accuracy.
 
 
 ## HuggingFace Model Cards

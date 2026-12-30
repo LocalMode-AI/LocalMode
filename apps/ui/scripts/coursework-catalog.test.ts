@@ -61,6 +61,48 @@ describe('coursework catalog', () => {
     for (const ref of refs) expect(ref === COURSEWORK_RELEASE || /^[0-9a-f]{7,40}$/.test(ref), ref).toBe(true);
   });
 
+  it('never links from an assignment tied to one release to the live blocks', () => {
+    for (const item of ITEMS.filter((i) => i.pinned)) {
+      const links = strings({ ...item, uses: null }).flatMap((text) => text.match(/\]\(\/blocks[^)]*\)/g) ?? []);
+      expect(links, item.slug).toEqual([]);
+    }
+  });
+
+  it('shows current code only for assignments that test the live site', () => {
+    const live = ITEMS.filter((i) => i.liveSource);
+    expect(live.length).toBeGreaterThan(0);
+    for (const item of live) {
+      expect(item.pinned ?? false, item.slug).toBe(false);
+      expect(item.uses.blocks.length, item.slug).toBeGreaterThan(0);
+    }
+  });
+
+  it('uses a fork wherever students work in the repository, except where findings must stay private', () => {
+    const forks = ITEMS.filter((i) => i.fork);
+    expect(ITEMS.filter((i) => i.pinned && !i.fork).map((i) => i.slug)).toEqual(['local-ai-security-assessment']);
+    for (const item of forks) {
+      expect(item.kind, item.slug).not.toBe('quiz');
+      // The link to the fork is something the student hands in, or the item starts the fork others continue.
+      const handedIn = item.deliverables.some((d) => /\bfork\b/i.test(`${d.title} ${d.detail}`));
+      const inTasks = item.tasks.some((t) => /\bfork\b/i.test(t.body));
+      expect(handedIn || inTasks, item.slug).toBe(true);
+    }
+  });
+
+  it('has no comments in commands to paste: the default macOS shell passes them on as arguments', () => {
+    const snippets = ITEMS.flatMap((i) => i.tasks.flatMap((t) => (t.code ?? []).map((c) => ({ slug: i.slug, ...c }))));
+    const commands = snippets.filter((c) => c.lang === 'bash' && !c.content.startsWith('#!'));
+    expect(commands.length).toBeGreaterThan(0);
+    for (const { slug, content } of commands) expect(content, slug).not.toMatch(/(^|\s)#/m);
+  });
+
+  it('never makes a star part of the grade', () => {
+    for (const item of ITEMS) {
+      const graded = [...item.deliverables, ...item.rubric, ...item.tasks.flatMap((t) => t.checklist ?? [])];
+      expect(strings(graded).filter((text) => /\bstar(red)?\b.*github|github.*\bstar/i.test(text)), item.slug).toEqual([]);
+    }
+  });
+
   it('has five tracks, each with items', () => {
     expect(TRACKS.map((t) => t.id)).toEqual([
       'ai-engineering',

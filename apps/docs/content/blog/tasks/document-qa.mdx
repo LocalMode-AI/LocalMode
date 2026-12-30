@@ -6,9 +6,9 @@ date: "2026-05-15"
 dateModified: "2026-05-25"
 faq:
   - question: "What is the best model for document QA in the browser?"
-    answer: "The recommended model is onnx-community/Florence-2-base-ft (~223MB q4f16), which provides high quality visual document understanding. Xenova/donut-base-finetuned-docvqa (~218MB) is an alternative with good quality."
+    answer: "The recommended model is onnx-community/Florence-2-base-ft (~1.09GB), which provides high quality visual document understanding. Xenova/donut-base-finetuned-docvqa (~821MB) is an alternative with good quality."
   - question: "Does browser-based document QA work offline?"
-    answer: "Yes. After the initial model download (~223MB for Florence-2), document QA works completely offline with no server, no API key, and no data leaving the device."
+    answer: "Yes. After the initial model download (~1.09GB for Florence-2), document QA works completely offline with no server, no API key, and no data leaving the device."
   - question: "What types of documents can browser document QA handle?"
     answer: "It can process forms, receipts, charts, reports, and invoices. Florence-2 processes document images visually without OCR preprocessing, answering natural language questions about what it sees in the document."
   - question: "How does browser document QA cost compare to cloud services?"
@@ -73,7 +73,7 @@ The following models support document QA through LocalMode. Choose based on your
 
 | Model | Provider | Size | Speed | Quality |
 | --- | --- | --- | --- | --- |
-| onnx-community/Florence-2-base-ft | Transformers.js | ~223MB (q4f16) | Medium | High |
+| onnx-community/Florence-2-base-ft | Transformers.js | ~1.09GB | Medium | High |
 | Xenova/donut-base-finetuned-docvqa | Transformers.js | ~218MB (quantized) | Medium | Good |
 
 **Choosing a model:** For most applications, start with the recommended model (`onnx-community/Florence-2-base-ft`). If download size is the primary constraint (e.g., mobile PWA, browser extension), pick the smallest model that meets your quality bar. If quality is the priority (e.g., enterprise search, content analysis), use the largest model your target devices can handle.

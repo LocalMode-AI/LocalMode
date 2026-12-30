@@ -9,7 +9,7 @@
  */
 import * as React from 'react';
 import { flushSync } from 'react-dom';
-import { Check, CheckCircle2, Copy, Printer, RotateCcw, Shuffle, XCircle } from 'lucide-react';
+import { Check, CheckCircle2, Copy, ExternalLink, Printer, RotateCcw, Shuffle, Star, XCircle } from 'lucide-react';
 import { cn } from '@/lib/utils';
 import { moveTo } from './move-to';
 import type { CodeSnippet, QuizQuestion } from '@/lib/coursework/types';
@@ -126,6 +126,50 @@ export function TaskChecklist({ slug, taskIndex, items }: { slug: string; taskIn
 }
 
 /**
+ * The closing step of every assignment: an invitation to star the repository.
+ * It is optional and not part of the progress or the rubric. The tick is shared
+ * by all assignments, because a repository can be starred only once.
+ */
+export function StarStep({ repo }: { repo: string }) {
+  const { done, toggle } = useProgress('github-star');
+  return (
+    <section id="star" aria-labelledby="star-heading" className="flex scroll-mt-20 flex-col gap-3 rounded-xl border border-dashed border-border bg-card p-5">
+      <div className="flex flex-wrap items-center gap-3">
+        <span className="inline-flex size-7 shrink-0 items-center justify-center rounded-full bg-muted text-foreground">
+          <Star className="size-4" aria-hidden />
+        </span>
+        <h3 id="star-heading" className="text-lg font-semibold leading-snug text-foreground">Give LocalMode a star on GitHub</h3>
+        <span className="rounded-full border border-border px-2.5 py-0.5 text-xs text-muted-foreground">Optional, not graded</span>
+      </div>
+      <p className="text-muted-foreground">
+        LocalMode is free and open source. If this assignment helped you, please star the project so that others can find it.
+      </p>
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-3">
+        <a
+          href={repo}
+          target="_blank"
+          rel="noopener noreferrer"
+          className="inline-flex items-center gap-2 rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+        >
+          <Star className="size-4" aria-hidden />
+          Star on GitHub
+          <ExternalLink className="size-3.5" aria-hidden />
+        </a>
+        <label className="inline-flex cursor-pointer items-center gap-2.5 text-sm text-foreground print:hidden">
+          <input
+            type="checkbox"
+            checked={done.includes('starred')}
+            onChange={() => toggle('starred')}
+            className="size-4 shrink-0 accent-primary focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+          />
+          I gave it a star
+        </label>
+      </div>
+    </section>
+  );
+}
+
+/**
  * Progress across every checklist of an item. `steps` holds each task's
  * checklist length; saved ticks for steps that no longer exist do not count.
  */
@@ -194,7 +238,7 @@ export function CodeBlock({ snippet }: { snippet: CodeSnippet }) {
       <figcaption className="flex items-center justify-between gap-2 border-b border-border px-3 py-1.5 text-xs text-muted-foreground">
         <span>
           <span className="font-mono uppercase">{snippet.lang}</span>
-          {snippet.caption ? <span> · {snippet.caption}</span> : null}
+          {snippet.caption ? <span> · <RichInline text={snippet.caption} /></span> : null}
         </span>
         <button
           type="button"

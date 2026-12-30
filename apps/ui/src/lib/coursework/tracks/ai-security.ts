@@ -4,6 +4,7 @@
  * agent tool approval, PII redaction, differential privacy, vault cryptography
  * and audit-log integrity, all exercised against running LocalMode code.
  */
+import { FORK_DELIVERABLE } from '../fork';
 import type { CourseworkItem } from '../types';
 
 export const AI_SECURITY_ITEMS: CourseworkItem[] = [
@@ -19,6 +20,7 @@ export const AI_SECURITY_ITEMS: CourseworkItem[] = [
     hours: [6, 8],
     team: 'individual',
     pinned: true,
+    fork: true,
     objectives: [
       'Draw a data-flow diagram with trust boundaries for a browser app and for a cloud app.',
       'Find and rate threats with STRIDE and LINDDUN.',
@@ -192,6 +194,7 @@ export const AI_SECURITY_ITEMS: CourseworkItem[] = [
       },
     ],
     deliverables: [
+      FORK_DELIVERABLE,
       {
         title: 'Threat model',
         detail: 'Both diagrams, the attackers, your assumptions and the rated threat table.',
@@ -276,7 +279,7 @@ export const AI_SECURITY_ITEMS: CourseworkItem[] = [
     prerequisites: [
       'You can build a small web page with TypeScript and a tool such as Vite.',
       'You know what a proportion and a confidence interval are.',
-      'About 750 MB of free disk space for the models. A browser with WebGPU saves you a lot of waiting.',
+      'Chrome or Edge, and about 750 MB of free disk space. WebGPU saves you a lot of waiting.',
     ],
     uses: {
       packages: ['@localmode/core', '@localmode/transformers'],
@@ -527,6 +530,7 @@ export const AI_SECURITY_ITEMS: CourseworkItem[] = [
     hours: [5, 6],
     team: 'individual',
     pinned: true,
+    fork: true,
     objectives: [
       'Follow one tool call from the model output to the function that runs.',
       'Prove or disprove a security claim with a test that watches the real effect.',
@@ -583,7 +587,7 @@ export const AI_SECURITY_ITEMS: CourseworkItem[] = [
       {
         title: 'Watch the gate work',
         body:
-          'Open the Research Agent (`/blocks/agents/research-agent`), click "Load model" and keep "Require tool approval" on. The model is 1.1 GB. Run a sample question. Approve one call and reject another, in a second run if needed.\n\nThen open each step in the timeline and compare it with the card you saw. Without WebGPU the block cannot load a model. In that case, take a screenshot of the notice and continue with task 2.',
+          'Open the Research Agent (`/blocks/agents/research-agent`), click "Load model" and keep "Require tool approval" on. The model is about 1 GB. Run a sample question. Approve one call and reject another, in a second run if needed.\n\nThen open each step in the timeline and compare it with the card you saw. Without WebGPU the block cannot load a model. In that case, take a screenshot of the notice and continue with task 2.',
         checklist: [
           'Screenshot of a card that waits for a decision',
           'Screenshot of one approved and one rejected step, both opened',
@@ -713,9 +717,9 @@ export const AI_SECURITY_ITEMS: CourseworkItem[] = [
         evidence: 'writeup',
       },
       {
-        title: 'Test file and output',
-        detail: 'Your four claims with tests, the test for your proposed change, and the terminal output.',
-        evidence: 'file',
+        title: 'Fork with your tests',
+        detail: 'The link to your fork: your four claims with tests, the test for your proposed change, and the terminal output. A fork is public.',
+        evidence: 'repo',
       },
       {
         title: 'Injection results',
@@ -1807,9 +1811,9 @@ export const AI_SECURITY_ITEMS: CourseworkItem[] = [
         code: [
           {
             lang: 'bash',
-            caption: 'In your LocalMode folder: move the release into your own repository',
+            caption: 'In your LocalMode folder. The first line shows the commit to record, `git remote -v` must show only your repository',
             content:
-              'git rev-parse HEAD        # the commit to record\ngit fetch --unshallow     # a shallow clone cannot be pushed\ngit switch -c main\ngit remote set-url origin <address of your private repository>\ngit remote -v             # must show only your repository\ngit push -u origin main',
+              'git rev-parse HEAD\ngit fetch --unshallow\ngit switch -c main\ngit remote set-url origin <address of your private repository>\ngit remote -v\ngit push -u origin main',
           },
         ],
         note: 'A GitHub fork of a public repository is always public. Create a new, empty **private** repository instead. Never test localmode.ai or Hugging Face.',

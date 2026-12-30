@@ -12,6 +12,7 @@ import type {
 } from '@localmode/core';
 import type { TranslatorSettings, TransformersDevice, ModelLoadProgress } from '../types.js';
 import { installResilientModelCache } from '../resilient-cache.js';
+import { retryableLoad } from '../retryable-load.js';
 
 /**
  * Target-language tokens for the multi-target Opus-MT models the provider
@@ -109,7 +110,7 @@ export class TransformersTranslationModel implements TranslationModel {
       return this.loadPromise;
     }
 
-    this.loadPromise = (async () => {
+    this.loadPromise = retryableLoad(async () => {
       const { pipeline, env } = await import('@huggingface/transformers');
 
       // Suppress ONNX runtime warnings about node execution providers
@@ -125,7 +126,9 @@ export class TransformersTranslationModel implements TranslationModel {
 
       this.pipeline = pipe;
       return pipe;
-    })();
+    }, () => {
+      this.loadPromise = null;
+    });
 
     return this.loadPromise;
   }

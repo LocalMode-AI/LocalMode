@@ -134,7 +134,7 @@ off();
 | Strategy | Pros | Cons |
 | --- | --- | --- |
 | `'energy'` (built-in) | Zero downloads, ~150 lines, AudioWorklet-based | RMS thresholding can be fooled by background noise |
-| `transformers.vad(...)` (silero) | De-facto standard, works in noise | ~1.8 MB ONNX model download |
+| `transformers.vad(...)` (silero) | De-facto standard, works in noise | ~0.6 MB ONNX model download |
 
 The energy VAD is the default. For production-quality open-mic, prefer silero:
 
@@ -172,7 +172,9 @@ The end-to-end latency from VAD `speechStart` to `handle.stop()` is typically un
 
 ## AbortSignal
 
-`createLiveTranscriber({ abortSignal })` honors the signal at construction and during the session. Aborting cancels in-flight `doTranscribe()` calls, releases the `MediaStream`, and closes the `AudioContext`.
+`createLiveTranscriber({ abortSignal })` honors the signal at construction and during the session. Aborting cancels in-flight `doTranscribe()` calls, releases the `MediaStream`, and closes the `AudioContext`. A microphone granted after the abort is released at once.
+
+`stop()` ends listening but keeps the microphone open for the next `start()`; `dispose()` releases it.
 
 ```ts
 const ac = new AbortController();

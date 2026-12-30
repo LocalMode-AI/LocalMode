@@ -66,7 +66,7 @@ for await (const chunk of result.stream) {
 | `SmolLM2-360M-Instruct-q4f16_1-MLC`   | ~210MB | 2K      | Ultra-fast, minimal memory          |
 | `Qwen2.5-0.5B-Instruct-q4f16_1-MLC`   | ~278MB | 4K      | Tiny Qwen, great quality for size   |
 | `Qwen3-0.6B-q4f16_1-MLC`              | ~350MB | 4K      | Qwen 3 0.6B, latest tiny model     |
-| `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC`| ~400MB | 2K      | TinyLlama 1.1B, fast and capable    |
+| `TinyLlama-1.1B-Chat-v1.0-q4f16_1-MLC`| ~621MB | 2K      | TinyLlama 1.1B, fast and capable    |
 
 <Callout type="info">
   Tiny models load in seconds and work well for simple tasks, autocomplete, and prototyping. Great
@@ -94,15 +94,15 @@ for await (const chunk of result.stream) {
 
 | Model                                  | Size    | Context | Best For                                     |
 | -------------------------------------- | ------- | ------- | -------------------------------------------- |
-| `Qwen3-1.7B-q4f16_1-MLC`              | ~1.1GB  | 4K      | Latest multilingual (recommended)            |
-| `SmolLM2-1.7B-Instruct-q4f16_1-MLC`   | ~1GB    | 2K      | Best small model (requires `shader-f16`)     |
-| `gemma-2-2b-it-q4f16_1-MLC`           | ~1.44GB | 2K      | Google Gemma 2 (requires `shader-f16`)       |
+| `Qwen3-1.7B-q4f16_1-MLC`              | ~980MB  | 4K      | Latest multilingual (recommended)            |
+| `SmolLM2-1.7B-Instruct-q4f16_1-MLC`   | ~965MB    | 2K      | Best small model (requires `shader-f16`)     |
+| `gemma-2-2b-it-q4f16_1-MLC`           | ~1.49GB | 2K      | Google Gemma 2 (requires `shader-f16`)       |
 | `Qwen2.5-3B-Instruct-q4f16_1-MLC`     | ~1.7GB  | 4K      | High quality multilingual                    |
 | `Qwen2.5-Coder-3B-Instruct-q4f16_1-MLC` | ~1.7GB | 4K     | Mid-range code model                         |
-| `Llama-3.2-3B-Instruct-q4f16_1-MLC`   | ~1.76GB | 4K      | Excellent quality, general purpose           |
-| `Hermes-3-Llama-3.2-3B-q4f16_1-MLC`   | ~1.76GB | 4K      | Enhanced chat, Hermes fine-tune              |
-| `Ministral-3-3B-Instruct-2512-BF16-q4f16_1-MLC` | ~1.8GB | 4K | Mistral Ministral 3B, latest architecture |
-| `Ministral-3-3B-Reasoning-2512-q4f16_1-MLC` | ~1.8GB | 4K | Ministral 3B, reasoning-tuned               |
+| `Llama-3.2-3B-Instruct-q4f16_1-MLC`   | ~1.82GB | 4K      | Excellent quality, general purpose           |
+| `Hermes-3-Llama-3.2-3B-q4f16_1-MLC`   | ~1.82GB | 4K      | Enhanced chat, Hermes fine-tune              |
+| `Ministral-3-3B-Instruct-2512-BF16-q4f16_1-MLC` | ~1.95GB | 4K | Mistral Ministral 3B, latest architecture |
+| `Ministral-3-3B-Reasoning-2512-q4f16_1-MLC` | ~1.95GB | 4K | Ministral 3B, reasoning-tuned               |
 
 <Callout type="tip">
   Medium models offer the best balance of quality and resource usage. Llama 3.2 3B and Ministral 3B
@@ -117,17 +117,17 @@ for await (const chunk of result.stream) {
 | -------------------------------------------- | ------- | ------- | --------------------------------- |
 | `Phi-3.5-mini-instruct-q4f16_1-MLC`          | ~2.1GB  | 4K      | Excellent reasoning and coding     |
 | `Phi-3-mini-4k-instruct-q4f16_1-MLC`         | ~2.2GB  | 4K      | Phi-3, reasoning and coding        |
-| `Phi-3.5-vision-instruct-q4f16_1-MLC`       | ~2.4GB  | 1K      | Multimodal (text + images)         |
-| `Qwen3-4B-q4f16_1-MLC`                      | ~2.2GB  | 4K      | Best quality in medium param range |
+| `Phi-3.5-vision-instruct-q4f16_1-MLC`       | ~2.77GB  | 1K      | Multimodal (text + images)         |
+| `Qwen3-4B-q4f16_1-MLC`                      | ~2.27GB  | 4K      | Best quality in medium param range |
 | `Mistral-7B-Instruct-v0.3-q4f16_1-MLC`      | ~4GB    | 4K      | Strong general-purpose            |
-| `Qwen2.5-7B-Instruct-q4f16_1-MLC`           | ~4GB    | 4K      | Excellent multilingual            |
-| `Qwen2.5-Coder-7B-Instruct-q4f16_1-MLC`     | ~4GB    | 4K      | Best-in-class code model          |
+| `Qwen2.5-7B-Instruct-q4f16_1-MLC`           | ~4.29GB    | 4K      | Excellent multilingual            |
+| `Qwen2.5-Coder-7B-Instruct-q4f16_1-MLC`     | ~4.29GB    | 4K      | Best-in-class code model          |
 | `DeepSeek-R1-Distill-Qwen-7B-q4f16_1-MLC`   | ~4.18GB | 4K      | Advanced reasoning                |
 | `DeepSeek-R1-Distill-Llama-8B-q4f16_1-MLC`  | ~4.41GB | 4K      | Best reasoning                    |
-| `Hermes-3-Llama-3.1-8B-q4f16_1-MLC`         | ~4.9GB  | 4K      | Hermes 3 8B, DPO-optimized chat   |
+| `Hermes-3-Llama-3.1-8B-q4f16_1-MLC`         | ~4.53GB  | 4K      | Hermes 3 8B, DPO-optimized chat   |
 | `Llama-3.1-8B-Instruct-q4f16_1-MLC`         | ~4.5GB  | 4K      | Strong general-purpose            |
 | `Qwen3-8B-q4f16_1-MLC`                      | ~4.5GB  | 4K      | Highest quality multilingual      |
-| `gemma-2-9b-it-q4f16_1-MLC`                 | ~5GB    | 1K      | Google Gemma 2 9B, highest quality |
+| `gemma-2-9b-it-q4f16_1-MLC`                 | ~5.22GB    | 1K      | Google Gemma 2 9B, highest quality |
 | `Qwen3.5-4B-q4f16_1-MLC`                    | ~2.39GB | 32K     | Qwen 3.5 4B, latest multilingual, 32K context |
 | `Qwen3.5-9B-q4f16_1-MLC`                    | ~5.06GB | 32K     | Qwen 3.5 9B, highest-quality preset (8GB+ RAM) |
 
@@ -149,7 +149,7 @@ for await (const chunk of result.stream) {
   - **High-Quality 32K Context**: `Qwen3.5-4B` (~2.39GB) or `Qwen3.5-9B` (~5.06GB, 8GB+ RAM)
   - **Multimodal**: `Phi-3.5-vision` — text + image understanding
   - **General 7B+**: `Mistral-7B-v0.3`, `Llama-3.1-8B`, `Qwen2.5-7B`, or `gemma-2-9b` — desktop-class quality
-  - **Low Memory**: `SmolLM2-135M-Instruct` — ~78MB, instant loading
+  - **Low Memory**: `SmolLM2-135M-Instruct` — ~271MB, tiny and quick to load
 </Callout>
 
 ## Text Generation
@@ -277,7 +277,7 @@ const modelIds = Object.keys(WEBLLM_MODELS) as WebLLMModelId[];
 const llama = WEBLLM_MODELS['Llama-3.2-1B-Instruct-q4f16_1-MLC'];
 console.log(llama.name);          // 'Llama 3.2 1B Instruct'
 console.log(llama.contextLength); // 4096
-console.log(llama.size);          // '~700MB'
+console.log(llama.size);          // '712MB'
 console.log(llama.sizeBytes);     // 734003200
 console.log(llama.description);   // 'Fast, lightweight model...'
 ```
@@ -463,7 +463,7 @@ Answer:`,
 
 ## Vision (Image Input)
 
-WebLLM supports vision input via **Phi 3.5 Vision** (2.4GB). Send images as `ImagePart` content alongside text.
+WebLLM supports vision input via **Phi 3.5 Vision** (2.77GB). Send images as `ImagePart` content alongside text.
 
 ```typescript
 import { streamText } from '@localmode/core';

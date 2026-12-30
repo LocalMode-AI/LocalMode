@@ -202,6 +202,8 @@ export interface SemanticCache {
   /**
    * Clear cached entries, optionally filtered by modelId.
    *
+   * An entry whose `store()` is still running is removed as well.
+   *
    * @param filter - Optional filter to clear only entries for a specific model
    * @returns Number of entries removed
    */

@@ -6,7 +6,7 @@ date: 2026-02-04
 dateModified: "2026-07-04"
 faq:
   - question: "Can speech-to-text run entirely in the browser without a server?"
-    answer: "Yes. Moonshine is a speech recognition model designed for edge devices that runs in the browser via ONNX Runtime and Transformers.js. The model downloads once (27-237MB depending on variant (Moonshine Tiny ~27-50MB, Moonshine Base ~237MB)), caches itself, and works offline from that point forward."
+    answer: "Yes. Moonshine is a speech recognition model designed for edge devices that runs in the browser via ONNX Runtime and Transformers.js. The model downloads once (113-251MB depending on variant (Moonshine Tiny ~113MB, Moonshine Base ~251MB)), caches itself, and works offline from that point forward."
   - question: "How does Moonshine compare to Whisper for voice transcription?"
     answer: "Moonshine Tiny (27M params) achieves 4.52% word error rate on LibriSpeech clean, beating Whisper tiny.en's 5.66% with 28% fewer parameters. Moonshine Base (61.5M params) achieves 3.23% WER, close to the Whisper API's large-v3 at ~2.7%. Moonshine also uses 5x less compute than Whisper for a 10-second segment."
   - question: "How much does browser-based speech-to-text cost compared to cloud APIs?"
@@ -39,7 +39,7 @@ The result: Moonshine Tiny delivers a 5x reduction in compute compared to Whispe
 | Metric | Moonshine Tiny | Whisper tiny.en | Moonshine Base | Whisper base.en | Whisper API (large-v3) |
 |---|---|---|---|---|---|
 | **Parameters** | 27.1M | 37.8M | 61.5M | 72.6M | 1,550M |
-| **ONNX download** | ~27-50MB | ~70MB | ~237MB | ~240MB | N/A (cloud) |
+| **ONNX download** | ~113MB | ~154MB | ~251MB | ~971MB | N/A (cloud) |
 | **WER (LibriSpeech clean)** | 4.52% | 5.66% | 3.23% | 4.25% | ~2.7% |
 | **WER (LibriSpeech other)** | 11.71% | 15.45% | 8.18% | 10.35% | - |
 | **Cost per minute** | $0 | $0 (local) | $0 | $0 (local) | $0.006 |
@@ -227,7 +227,7 @@ function useTranscriber() {
 
 Each recording produces a note object with the transcribed text, a blob URL for audio playback, and a timestamp. Notes can be individually deleted or bulk-cleared.
 
-The [Meeting Assistant block](https://localmode.ai/blocks/audio/meeting-assistant) takes this further - it transcribes uploaded audio files with Moonshine Base (`onnx-community/moonshine-base-ONNX`, ~237MB) for higher accuracy, then pipes the transcript through a summarization model to extract action items and key decisions.
+The [Meeting Assistant block](https://localmode.ai/blocks/audio/meeting-assistant) takes this further - it transcribes uploaded audio files with Moonshine Base (`onnx-community/moonshine-base-ONNX`, ~251MB) for higher accuracy, then pipes the transcript through a summarization model to extract action items and key decisions.
 
 ---
 
@@ -235,7 +235,7 @@ The [Meeting Assistant block](https://localmode.ai/blocks/audio/meeting-assistan
 
 Once the Moonshine model downloads, it is cached in the browser via the Transformers.js cache (backed by the Cache API). From that point on, transcription works with zero network access.
 
-This makes voice notes a natural fit for Progressive Web Apps. Add a service worker to cache your app shell, and users can record and transcribe notes in airplane mode, underground, or anywhere else with no connectivity. The model is the only large download (~50MB for Moonshine Tiny), and it only happens once.
+This makes voice notes a natural fit for Progressive Web Apps. Add a service worker to cache your app shell, and users can record and transcribe notes in airplane mode, underground, or anywhere else with no connectivity. The model is the only large download (~113MB for Moonshine Tiny), and it only happens once.
 
 To verify the model is cached before going offline:
 
@@ -294,7 +294,7 @@ All accuracy numbers (WER) in this post come from the Moonshine paper:
 - **Moonshine model parameters**: 27.1M (Tiny), 61.5M (Base) - from arXiv:2410.15608, Section 2.
 - **Whisper WER and parameters**: OpenAI Whisper GitHub repository, [github.com/openai/whisper](https://github.com/openai/whisper). Whisper tiny.en: 37.8M params, 5.66% WER (test-clean). Whisper base.en: 72.6M params, 4.25% WER (test-clean). Whisper large-v3: ~2.7% WER (test-clean) from OpenAI benchmarks.
 - **Whisper API pricing**: [OpenAI API Pricing](https://openai.com/api/pricing/) - $0.006/minute for the Whisper model.
-- **ONNX model sizes**: [onnx-community/moonshine-tiny-ONNX](https://huggingface.co/onnx-community/moonshine-tiny-ONNX) (~50MB default) and [onnx-community/moonshine-base-ONNX](https://huggingface.co/onnx-community/moonshine-base-ONNX) (~237MB default) on Hugging Face.
+- **ONNX model sizes**: [onnx-community/moonshine-tiny-ONNX](https://huggingface.co/onnx-community/moonshine-tiny-ONNX) (~113MB default) and [onnx-community/moonshine-base-ONNX](https://huggingface.co/onnx-community/moonshine-base-ONNX) (~251MB default) on Hugging Face.
 - **Browser API support**: MediaRecorder API via [caniuse.com/mediarecorder](https://caniuse.com/mediarecorder); getUserMedia via [caniuse.com/stream](https://caniuse.com/stream).
 - **Code examples**: All API signatures verified against LocalMode source code - `packages/core/src/audio/transcribe.ts`, `packages/core/src/audio/live-transcribe.ts`, `packages/react/src/hooks/use-transcribe.ts`, and `packages/react/src/utilities/use-voice-recorder.ts`.
 

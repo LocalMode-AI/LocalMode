@@ -15,16 +15,16 @@ export const metadata: Metadata = {
   alternates: { canonical: '/blocks/text-insights/model-evaluator' },
   openGraph: {
     title: 'Model Evaluator',
-    description: 'Measure how accurate a text classifier is on a labeled set. Get accuracy along with precision, recall, and F1, a color-coded confusion matrix, and one-click JSON export of the results. The model loads only when you press Run.',
+    description: 'Measure how accurate a text classifier is on a labeled set. Get accuracy along with precision, recall, and F1, a color-coded confusion matrix, and one-click JSON export of the results. The model loads only when you press Evaluate.',
     url: '/blocks/text-insights/model-evaluator',
     type: 'website',
-    images: [ogImageUrl({ title: 'Model Evaluator', description: 'Measure how accurate a text classifier is on a labeled set. Get accuracy along with precision, recall, and F1, a color-coded confusion matrix, and one-click JSON export of the results. The model loads only when you press Run.', eyebrow: 'LocalMode Blocks' })],
+    images: [ogImageUrl({ title: 'Model Evaluator', description: 'Measure how accurate a text classifier is on a labeled set. Get accuracy along with precision, recall, and F1, a color-coded confusion matrix, and one-click JSON export of the results. The model loads only when you press Evaluate.', eyebrow: 'LocalMode Blocks' })],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Model Evaluator',
-    description: 'Measure how accurate a text classifier is on a labeled set. Get accuracy along with precision, recall, and F1, a color-coded confusion matrix, and one-click JSON export of the results. The model loads only when you press Run.',
-    images: [ogImageUrl({ title: 'Model Evaluator', description: 'Measure how accurate a text classifier is on a labeled set. Get accuracy along with precision, recall, and F1, a color-coded confusion matrix, and one-click JSON export of the results. The model loads only when you press Run.', eyebrow: 'LocalMode Blocks' })],
+    description: 'Measure how accurate a text classifier is on a labeled set. Get accuracy along with precision, recall, and F1, a color-coded confusion matrix, and one-click JSON export of the results. The model loads only when you press Evaluate.',
+    images: [ogImageUrl({ title: 'Model Evaluator', description: 'Measure how accurate a text classifier is on a labeled set. Get accuracy along with precision, recall, and F1, a color-coded confusion matrix, and one-click JSON export of the results. The model loads only when you press Evaluate.', eyebrow: 'LocalMode Blocks' })],
   },
 };
 
@@ -32,7 +32,7 @@ export default function ModelEvaluatorBlockPage() {
   return (
     <BlockShell
       title="Model Evaluator"
-      description="Measure how accurate a text classifier is on a labeled set. Get accuracy along with precision, recall, and F1, a color-coded confusion matrix, and one-click JSON export of the results. The model loads only when you press Run."
+      description="Measure how accurate a text classifier is on a labeled set. Get accuracy along with precision, recall, and F1, a color-coded confusion matrix, and one-click JSON export of the results. The model loads only when you press Evaluate."
       name="text-insights/model-evaluator"
       source={readBlockSource('text-insights/model-evaluator')}
     >

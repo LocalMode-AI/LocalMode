@@ -84,10 +84,20 @@ const EXPECTED_ENTITIES: { text: string; type: string }[] = [
 const EXPECTED_REDACTED =
   '[PER] met with Dr. [PER] at the [ORG] headquarters in [LOC], [LOC] on March 15th. ' +
   'They discussed the upcoming partnership with [ORG] and the [ORG] regulations. ' +
-  // The core redactPII phone regex redacts the identifying digits (555-0123);
-  // the bare "+1-" country-code prefix is not part of the match.
-  'Contact [PER] at [EMAIL_REDACTED] or call +1-[PHONE_REDACTED]. ' +
+  'Contact [PER] at [EMAIL_REDACTED] or call [PHONE_REDACTED]. ' +
   'His social security number is [SSN_REDACTED].';
+
+/**
+ * Names the tokenizer cuts into many pieces, addresses in which the model sees a
+ * name of its own, and a 15-digit card number. The placeholders must cover each
+ * of them completely and nothing else.
+ */
+const HARD_DOCUMENT =
+  'IVAN@EXAMPLE.COM wrote to joão@example.com. Our new pupil Oluwaseun Mirkovic sat with ' +
+  'Anne-Marie Lefèvre-Dubois. She paid with card 3782 822463 10005.';
+const HARD_REDACTED =
+  '[EMAIL_REDACTED] wrote to [EMAIL_REDACTED]. Our new pupil [PER] sat with ' +
+  '[PER]. She paid with card [CARD_REDACTED].';
 
 /** Original PII that must NEVER survive in the redacted output. */
 const ORIGINAL_PII = [
@@ -202,7 +212,7 @@ test.describe('privacy blocks', () => {
   });
 
   test('pii-redactor: real NER exact entities + exact redaction + DP behavior', async ({ page }) => {
-    test.setTimeout(15 * 60 * 1000); // cold NER (~110MB) + embedding (~23MB) download
+    test.setTimeout(15 * 60 * 1000); // cold NER (~432MB) + embedding (~91MB) download
 
     await page.goto(REDACTOR_ROUTE);
     // Scope block-content text queries to the live preview — the hidden Code tab
@@ -210,11 +220,8 @@ test.describe('privacy blocks', () => {
     const block = page.locator('[data-block-preview]');
 
     // Gated: nothing has downloaded yet.
-    // The block renders a non-breaking space before the unit (U+00A0); `\s`
-    // matches it, so the assertion does not depend on invisible whitespace.
-    await expect(
-      block.getByText(/^Model loads on Scan \(bert-base-NER ~110\sMB\)\.$/),
-    ).toBeVisible();
+    await expect(block.getByText('Model loads on Scan (bert-base-NER ~432 MB).')).toBeVisible();
+    await expect(block.getByText(/It can miss some, so check the result/)).toBeVisible();
     expect(modelRequests(), 'no model bytes before Scan').toEqual([]);
 
     // Load the sample document and scan (real NER download + inference).
@@ -269,6 +276,14 @@ test.describe('privacy blocks', () => {
     // Restore.
     await page.getByRole('button', { name: 'Location' }).click();
     await expect.poll(async () => (await redactedOutput.textContent())?.trim()).toBe(EXPECTED_REDACTED);
+
+    // Names in pieces, addresses that contain a name, and a 15-digit card number.
+    await page.getByLabel('Document to scan').fill(HARD_DOCUMENT);
+    await page.getByRole('button', { name: 'Scan for PII' }).click();
+    await expect(redactedOutput).toHaveText(HARD_REDACTED, { timeout: 2 * 60 * 1000 });
+    await page.getByRole('button', { name: 'Load sample' }).click();
+    await page.getByRole('button', { name: 'Scan for PII' }).click();
+    await expect(redactedOutput).toHaveText(EXPECTED_REDACTED, { timeout: 2 * 60 * 1000 });
 
     // ── Differential privacy ────────────────────────────────────────────────
     // Enable DP (default epsilon 1.0) and scan → noised embedding + budget. The

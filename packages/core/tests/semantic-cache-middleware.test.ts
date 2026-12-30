@@ -220,6 +220,31 @@ describe('semanticCacheMiddleware()', () => {
       await new Promise((resolve) => setTimeout(resolve, 50));
       expect(cache.stats().entries, 'a truncated response must not be cached').toBe(0);
     });
+
+    it('does not store a response whose generation began before clear()', async () => {
+      cache = await createSemanticCache({ embeddingModel: createMockEmbeddingModel() });
+      const languageModel = createMockLanguageModel({ mockResponse: 'one two three' });
+      const wrapped = wrapLanguageModel({
+        model: languageModel,
+        middleware: semanticCacheMiddleware(cache),
+      });
+
+      let cleared = false;
+      for await (const chunk of wrapped.doStream!({ prompt: 'secret question' })) {
+        void chunk;
+        if (!cleared) {
+          cleared = true;
+          await cache.clear();
+        }
+      }
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(cache.stats().entries).toBe(0);
+
+      // The next response is cached as usual.
+      for await (const chunk of wrapped.doStream!({ prompt: 'new question' })) void chunk;
+      await new Promise((resolve) => setTimeout(resolve, 50));
+      expect(cache.stats().entries).toBe(1);
+    });
   });
 
   describe('cache stats tracking', () => {

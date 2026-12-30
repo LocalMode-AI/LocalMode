@@ -6,6 +6,13 @@ const withMDX = createMDX();
 const config = {
   reactStrictMode: true,
   transpilePackages: ['fumadocs-ui', 'fumadocs-core', '@fumadocs/ui'],
+  async redirects() {
+    // The coursework pages live on the site that serves the live blocks.
+    return [
+      { source: '/hw', destination: 'https://localmode.ai/hw', permanent: false },
+      { source: '/hw/:slug', destination: 'https://localmode.ai/hw/:slug', permanent: false },
+    ];
+  },
   async headers() {
     return [
       {

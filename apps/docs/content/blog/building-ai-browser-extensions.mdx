@@ -107,7 +107,7 @@ The `wasm-unsafe-eval` directive is essential. Without it, any WebAssembly modul
 
 ### The Size Constraint
 
-The Chrome Web Store accepts extension packages up to 2GB, but that does not mean you should bundle models in your `.crx` file. A 33MB embedding model plus a 1.4GB LLM would make your extension unusably slow to install and update.
+The Chrome Web Store accepts extension packages up to 2GB, but that does not mean you should bundle models in your `.crx` file. A 134MB embedding model plus a 1.4GB LLM would make your extension unusably slow to install and update.
 
 Instead, download models on first use and cache them in the browser's Cache API. This is exactly how LocalMode works by default -- Transformers.js and WebLLM both cache downloaded models in the browser's storage.
 
@@ -118,7 +118,7 @@ import { transformers } from '@localmode/transformers';
 
 const embeddingModel = transformers.embedding('Xenova/bge-small-en-v1.5');
 
-// First call downloads the model (~33MB), subsequent calls use the cache
+// First call downloads the model (~134MB), subsequent calls use the cache
 const { embedding } = await embed({
   model: embeddingModel,
   value: 'Hello world',
@@ -295,7 +295,7 @@ summarizeBtn.addEventListener('click', async () => {
 });
 ```
 
-The side panel stays open as the user browses. They can click "Summarize" on any page and get a local, private summary in seconds. After the initial model download (~284MB for DistilBART CNN 6-6), everything works offline.
+The side panel stays open as the user browses. They can click "Summarize" on any page and get a local, private summary in seconds. After the initial model download (~1.13GB for DistilBART CNN 6-6), everything works offline.
 
 ---
 
@@ -402,7 +402,7 @@ The provider packages (`@localmode/transformers`, `@localmode/webllm`, `@localmo
 
 ## Production Considerations
 
-**Model size vs. capability.** For extensions, prefer smaller models. `bge-small-en-v1.5` (33MB) handles embeddings. `distilbart-cnn-6-6` (~284MB) handles summarization. `mobilebert-uncased-mnli` (~21MB) handles zero-shot classification. If you need LLM chat, `@localmode/wllama` can run quantized GGUF models (1-4GB) via WASM with universal browser support.
+**Model size vs. capability.** For extensions, prefer smaller models. `bge-small-en-v1.5` (134MB) handles embeddings. `distilbart-cnn-6-6` (~1.13GB) handles summarization. `mobilebert-uncased-mnli` (~100MB) handles zero-shot classification. If you need LLM chat, `@localmode/wllama` can run quantized GGUF models (1-4GB) via WASM with universal browser support.
 
 **First-run experience.** Show a progress bar during the initial model download. LocalMode's `onProgress` callback on all providers makes this straightforward. Consider downloading models proactively when the user installs the extension, rather than waiting for the first inference call.
 
@@ -446,7 +446,7 @@ All LocalMode API facts (function signatures, model IDs, model sizes, VectorDB `
 - [Migrate to Service Workers (Manifest V3)](https://developer.chrome.com/docs/extensions/develop/migrate/to-service-workers)
 - [Storage quotas and eviction criteria (MDN)](https://developer.mozilla.org/en-US/docs/Web/API/Storage_API/Storage_quotas_and_eviction_criteria) - Chrome: 60% per origin, 80% total; `navigator.storage.persist()` behavior
 - [Chrome Web Store Publishing Requirements](https://developer.chrome.com/docs/webstore/publish) - 2 GB maximum package size confirmed
-- [LocalMode model registry source](https://github.com/LocalMode-AI/LocalMode/tree/main/packages/core/src/capabilities/model-registry.ts) - model sizes: `bge-small-en-v1.5` 33 MB, `distilbart-cnn-6-6` 284 MB, `mobilebert-uncased-mnli` 21 MB
+- [LocalMode model registry source](https://github.com/LocalMode-AI/LocalMode/tree/main/packages/core/src/capabilities/model-registry.ts) - model sizes: `bge-small-en-v1.5` 134 MB, `distilbart-cnn-6-6` 1.13 GB, `mobilebert-uncased-mnli` 100 MB
 - [LocalMode VectorDB SearchOptions source](https://github.com/LocalMode-AI/LocalMode/tree/main/packages/core/src/types.ts) - `k` and `threshold` parameters (not `topK`/`minScore`)
 
 ---

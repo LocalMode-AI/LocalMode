@@ -105,7 +105,7 @@ const tokens = usage.tokens;  // token count
 |--------|------------------------|-------------------|-------|
 | MTEB Average | 62.3 | 62.2 | 99.8% |
 | Dimensions | 1536 | 384 | -- |
-| Model size | Cloud-hosted | 33 MB (browser) | -- |
+| Model size | Cloud-hosted | 134 MB (browser) | -- |
 | Cost per 1M tokens | $0.02 | $0 | -- |
 
 At 62.2 vs 62.3 on the MTEB benchmark, bge-small-en-v1.5 matches OpenAI's small embedding model almost exactly -- with 4x fewer dimensions (meaning 4x less storage) and zero ongoing cost.
@@ -383,7 +383,7 @@ If you are comfortable with the OpenAI SDK, most of your intuition carries over:
 |---------|-----------|-----------|
 | Authentication | API key in env or constructor | None required |
 | Network dependency | Every call hits OpenAI servers | No network after model download |
-| First-load cost | None (cloud-hosted) | Model download (33 MB for embeddings, 712 MB+ for LLMs) |
+| First-load cost | None (cloud-hosted) | Model download (134 MB for embeddings, 106 MB+ for LLMs) |
 | Model range | GPT-5, o1, DALL-E, Whisper, etc. | 60+ browser models across 18 categories |
 | Max model quality | State-of-the-art (GPT-5, o1) | Good for tasks, limited for complex reasoning |
 | Pricing model | Pay per token | Free after download |
@@ -401,7 +401,7 @@ For embeddings, yes -- bge-small-en-v1.5 scores 99.8% of OpenAI's text-embedding
 
 ### "What about the first-load download?"
 
-Embedding models are 33 MB. The smallest LLMs start at 78 MB (SmolLM2-135M). After the first download, models are cached by the browser and load instantly on subsequent visits. Use `preloadModel()` to download during onboarding or show a progress indicator.
+Embedding models are 134 MB. The smallest LLMs start at 106 MB (SmolLM2-135M). After the first download, models are cached by the browser and load instantly on subsequent visits. Use `preloadModel()` to download during onboarding or show a progress indicator.
 
 ### "Which browsers are supported?"
 

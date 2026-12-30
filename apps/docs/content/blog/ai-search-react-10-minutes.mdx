@@ -8,7 +8,7 @@ faq:
   - question: "How does semantic search differ from keyword search in a React app?"
     answer: "Keyword search requires exact string matches, so a query like 'how to fix a broken deployment' misses a document titled 'Troubleshooting CI/CD Pipeline Failures.' Semantic search converts text into 384-dimensional vectors using an AI model and finds results by meaning via nearest-neighbor search, scoring that same document at 0.847 similarity."
   - question: "What model is used for browser-based semantic search and how does it compare to OpenAI?"
-    answer: "The BGE-small-en-v1.5 model is a 33 MB, 384-dimension embedding model that scores 62.2 on the MTEB benchmark. OpenAI's text-embedding-3-small scores 62.3 -- a 0.1-point difference. The local model runs entirely in the browser at zero cost per query."
+    answer: "The BGE-small-en-v1.5 model is a 134 MB, 384-dimension embedding model that scores 62.2 on the MTEB benchmark. OpenAI's text-embedding-3-small scores 62.3 -- a 0.1-point difference. The local model runs entirely in the browser at zero cost per query."
   - question: "How long does it take to add semantic search to an existing React application?"
     answer: "About 10 minutes. Install two packages (@localmode/core and @localmode/transformers), create an embedding model and vector database, index your content with embedMany(), and search with semanticSearch(). The complete React component is roughly 80 lines of code."
 ---
@@ -25,7 +25,7 @@ Here is the complete walkthrough.
 
 ## What You Will Build
 
-A search component that converts text into 384-dimensional vectors using a 33MB AI model, stores them in an in-browser vector database, and finds results by meaning instead of exact string matches. The model downloads once, caches in the browser, and runs offline after that.
+A search component that converts text into 384-dimensional vectors using a 134MB AI model, stores them in an in-browser vector database, and finds results by meaning instead of exact string matches. The model downloads once, caches in the browser, and runs offline after that.
 
 <Callout type="info" title="Live demo">
   The full version of this - with model selection, vector quantization, chunking modes, import/export, and drift detection - is the **Search** tab of the [Knowledge Base block](https://localmode.ai/blocks/knowledge/semantic-search).
@@ -49,7 +49,7 @@ npm install @localmode/core @localmode/transformers
 import { createVectorDB } from '@localmode/core';
 import { transformers } from '@localmode/transformers';
 
-// Create an embedding model (33MB, downloads once, cached in browser)
+// Create an embedding model (134MB, downloads once, cached in browser)
 const model = transformers.embedding('Xenova/bge-small-en-v1.5');
 
 // Create an in-memory vector database
@@ -272,7 +272,7 @@ The example above covers the basics. The full LocalMode toolkit goes much furthe
 - **Model**: [BAAI/bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) - 33M parameters, 384 dimensions, MIT license
 - **MTEB benchmark**: Score of 62.2 per the [MTEB Leaderboard](https://huggingface.co/spaces/mteb/leaderboard). OpenAI `text-embedding-3-small` scores 62.3.
 - **Browser runtime**: [Transformers.js](https://huggingface.co/docs/transformers.js) by Hugging Face, running ONNX models via WebAssembly
-- **ONNX model variant**: [Xenova/bge-small-en-v1.5](https://huggingface.co/Xenova/bge-small-en-v1.5) - pre-converted for browser execution (~33MB download)
+- **ONNX model variant**: [Xenova/bge-small-en-v1.5](https://huggingface.co/Xenova/bge-small-en-v1.5) - pre-converted for browser execution (~134MB download)
 
 ---
 

@@ -6,7 +6,7 @@ date: "2026-04-14"
 dateModified: "2026-05-28"
 faq:
   - question: "What is the smallest LLM available in LocalMode?"
-    answer: "SmolLM2-135M at 70MB (wllama) or 78MB (WebLLM) is the smallest LLM. It loads in under 2 seconds and handles basic text completion, simple Q&A, and template-based generation."
+    answer: "SmolLM2-135M at 106MB (wllama) or 271MB (WebLLM) is the smallest LLM. It loads in under 2 seconds and handles basic text completion, simple Q&A, and template-based generation."
   - question: "Does SmolLM2 work on mobile browsers?"
     answer: "Yes. SmolLM2 is often the only LLM family that can run on low-memory phones and tablets with 2-4GB of RAM without crashing the browser tab. The 135M and 360M variants are particularly well-suited for mobile."
   - question: "How does SmolLM2 quality compare to larger models?"
@@ -21,13 +21,13 @@ HuggingFace's SmolLM2 family - ultra-compact models from 135M to 1.7B parameters
 
 ## Overview
 
-The SmolLM2 family is available through WebLLM (WebGPU), wllama (WASM) in LocalMode, with model sizes ranging from 70MB–1.06GB. The primary task for these models is **generation**, and they can be used with any application built on the LocalMode SDK.
+The SmolLM2 family is available through WebLLM (WebGPU), wllama (WASM) in LocalMode, with model sizes ranging from 106MB–1.06GB. The primary task for these models is **generation**, and they can be used with any application built on the LocalMode SDK.
 
 Running SmolLM2 models locally in the browser eliminates API costs, removes network latency, and keeps all user data on-device. After the initial model download, inference is instant and works offline. Each model variant targets a different trade-off between size, speed, and quality - choose based on your users' device capabilities and your application's requirements.
 
 ## Architecture and History
 
-SmolLM2 is HuggingFace's answer to a simple question: how small can a useful language model be? The 135M variant at just 70-78MB loads almost instantly - faster than most web pages - and can handle basic text completion, simple Q&A, and template-based generation. The 360M and 1.7B variants scale up quality while remaining remarkably compact.
+SmolLM2 is HuggingFace's answer to a simple question: how small can a useful language model be? The 135M variant at 106MB (wllama) loads almost instantly - faster than most web pages - and can handle basic text completion, simple Q&A, and template-based generation. The 360M and 1.7B variants scale up quality while remaining remarkably compact.
 
 These models are purpose-built for the use cases where speed and availability matter more than peak quality. A customer support widget that needs to generate canned response variations. A writing assistant that offers quick autocomplete suggestions. A form helper that validates and reformats user input. In these scenarios, waiting 30 seconds for a 4GB model to load is unacceptable - SmolLM2-135M loads in under 2 seconds.
 
@@ -41,9 +41,9 @@ The following table lists every SmolLM2 variant available through LocalMode, acr
 | --- | --- | --- | --- | --- | --- | --- |
 | [SmolLM2-135M-Instruct-q0f16-MLC](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct) | WebLLM (WebGPU) | 271MB | Fast | Basic | 2,048 tokens | WEBGPU |
 | [SmolLM2-360M-Instruct-q4f16_1-MLC](https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct) | WebLLM (WebGPU) | 210MB | Fast | Basic | 2,048 tokens | WEBGPU |
-| [SmolLM2-1.7B-Instruct-q4f16_1-MLC](https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct) | WebLLM (WebGPU) | 1.0GB | Medium | Good | 2,048 tokens | WEBGPU |
-| [SmolLM2-135M-Instruct-Q4_K_M](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct) | wllama (WASM) | 70MB | Fast | Basic | 8,192 tokens | WASM |
-| [SmolLM2-360M-Instruct-Q4_K_M](https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct) | wllama (WASM) | 234MB | Fast | Basic | 8,192 tokens | WASM |
+| [SmolLM2-1.7B-Instruct-q4f16_1-MLC](https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct) | WebLLM (WebGPU) | 965MB | Medium | Good | 2,048 tokens | WEBGPU |
+| [SmolLM2-135M-Instruct-Q4_K_M](https://huggingface.co/HuggingFaceTB/SmolLM2-135M-Instruct) | wllama (WASM) | 106MB | Fast | Basic | 8,192 tokens | WASM |
+| [SmolLM2-360M-Instruct-Q4_K_M](https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct) | wllama (WASM) | 271MB | Fast | Basic | 8,192 tokens | WASM |
 | [SmolLM2-1.7B-Instruct-Q4_K_M](https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct) | wllama (WASM) | 1.06GB | Medium | Good | 8,192 tokens | WASM |
 
 ### Size Distribution
@@ -127,7 +127,7 @@ SmolLM2 models are a strong choice when:
 
 - **You need text generation** - SmolLM2 is optimized for generation tasks with models across multiple size tiers.
 - **Browser compatibility matters** - Available through 2 providers (webllm, wllama), ensuring coverage across Chrome, Firefox, Safari, and Edge.
-- **Size flexibility is important** - The 70MB–1.06GB range means you can target everything from mobile devices to high-end desktops with the same model family.
+- **Size flexibility is important** - The 106MB–1.06GB range means you can target everything from mobile devices to high-end desktops with the same model family.
 - **Offline functionality is required** - All variants work offline after the initial download, cached by the browser via LocalMode's model caching system.
 
 ## HuggingFace Model Cards
@@ -157,8 +157,8 @@ The model data on this page - sizes, context lengths, quantization formats, and 
 - [SmolLM2-360M-Instruct - HuggingFace model card](https://huggingface.co/HuggingFaceTB/SmolLM2-360M-Instruct) - 4T training tokens, Apache 2.0
 - [SmolLM2-1.7B-Instruct - HuggingFace model card](https://huggingface.co/HuggingFaceTB/SmolLM2-1.7B-Instruct) - 11T training tokens, Apache 2.0; config.json confirms max_position_embeddings=8192
 - [SmolLM2 paper - arXiv 2502.02737](https://arxiv.org/abs/2502.02737) - training tokens per size, architecture details, context length
-- [bartowski/SmolLM2-135M-Instruct-GGUF](https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF) - source of wllama GGUF weights (Q4_K_M, 70MB)
-- [bartowski/SmolLM2-360M-Instruct-GGUF](https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF) - source of wllama GGUF weights (Q4_K_M, 234MB)
+- [bartowski/SmolLM2-135M-Instruct-GGUF](https://huggingface.co/bartowski/SmolLM2-135M-Instruct-GGUF) - source of wllama GGUF weights (Q4_K_M, 106MB)
+- [bartowski/SmolLM2-360M-Instruct-GGUF](https://huggingface.co/bartowski/SmolLM2-360M-Instruct-GGUF) - source of wllama GGUF weights (Q4_K_M, 271MB)
 - [bartowski/SmolLM2-1.7B-Instruct-GGUF](https://huggingface.co/bartowski/SmolLM2-1.7B-Instruct-GGUF) - source of wllama GGUF weights (Q4_K_M, 1.06GB)
 - [LocalMode WebLLM catalog](https://github.com/LocalMode-AI/LocalMode/blob/main/packages/webllm/src/models.ts) - sizes, context lengths, and model IDs for WebGPU variants
 - [LocalMode wllama catalog](https://github.com/LocalMode-AI/LocalMode/blob/main/packages/wllama/src/models.ts) - sizes, context lengths, and model IDs for WASM variants

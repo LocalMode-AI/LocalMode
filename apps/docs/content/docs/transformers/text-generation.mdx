@@ -66,39 +66,36 @@ const model = isPromptAPISupported()
 
 ## Recommended ONNX Models
 
-### Tiny (&lt;500MB download)
+The sizes are the 4-bit files that load by default. For the vision models they are the WebGPU download; on WASM those models load larger files (Qwen3.5: 1.9GB, 4.6GB and 6.6GB; Gemma 4: 13.9GB and 18.4GB).
+
+### Small (under 1GB)
 
 | Model | Size | Context | Use Case |
 |-------|------|---------|----------|
-| `onnx-community/granite-4.0-350m-ONNX-web` | ~120MB | 4K | IBM Granite 4.0 350M, 12 languages, fastest download |
-
-### Small (500MB–1GB)
-
-| Model | Size | Context | Use Case |
-|-------|------|---------|----------|
-| `onnx-community/Qwen3.5-0.8B-ONNX` | ~500MB | 32K | **Vision** — best sub-1B multimodal, WebGPU recommended |
+| `onnx-community/granite-4.0-350m-ONNX-web` | ~580MB | 4K | IBM Granite 4.0 350M, 12 languages, fastest download |
+| `onnx-community/Qwen3.5-0.8B-ONNX` | ~873MB | 32K | **Vision** — best sub-1B multimodal, WebGPU recommended |
+| `onnx-community/TinyLlama-1.1B-Chat-v1.0-ONNX` | ~912MB | 2K | Small, fast, no login required |
 | `onnx-community/Qwen3-0.6B-ONNX` | ~930MB | 4K | Smallest Qwen3 text model, fast |
-| `onnx-community/granite-4.0-1b-ONNX-web` | ~350MB | 4K | IBM Granite 4.0 1B, 12 languages |
-| `onnx-community/TinyLlama-1.1B-Chat-v1.0-ONNX` | ~350MB | 2K | Small, fast, q4f16, no login required |
-| `onnx-community/Qwen2.5-Coder-1.5B-Instruct` | ~450MB | 4K | Code-specialized Qwen2.5, q4f16, great for programming |
-| `onnx-community/DeepSeek-R1-Distill-Qwen-1.5B-ONNX` | ~500MB | 4K | DeepSeek-R1 distilled, q4f16, strong reasoning |
 
 ### Medium (1–2.5GB)
 
 | Model | Size | Context | Use Case |
 |-------|------|---------|----------|
-| `onnx-community/Qwen3.5-2B-ONNX` | ~1.5GB | 32K | **Vision** — high quality 2B multimodal, needs 4GB+ RAM |
-| `onnx-community/Llama-3.2-1B-Instruct-ONNX` | ~1.7GB | 8K | Meta Llama 3.2 1B, q4, good general quality |
-| `onnx-community/Llama-3.2-3B-Instruct-ONNX` | ~900MB | 8K | Meta Llama 3.2 3B, q4f16, strong quality |
-| `onnx-community/Phi-4-mini-instruct-web-q4f16` | ~2.3GB | 4K | Microsoft Phi-4 Mini, strong reasoning/coding, WebGPU recommended |
-| `microsoft/Phi-3-mini-4k-instruct-onnx-web` | ~1.2GB | 4K | Microsoft Phi-3, q4, strong reasoning |
-| `onnx-community/Qwen3-4B-ONNX` | ~1.2GB | 4K | Qwen3 4B text, q4f16, needs 4GB+ RAM |
+| `onnx-community/Llama-3.2-1B-Instruct-ONNX` | ~1.7GB | 8K | Meta Llama 3.2 1B, good general quality |
+| `onnx-community/granite-4.0-1b-ONNX-web` | ~1.79GB | 4K | IBM Granite 4.0 1B, 12 languages |
+| `onnx-community/Qwen2.5-Coder-1.5B-Instruct` | ~1.93GB | 4K | Code-specialized Qwen2.5, great for programming |
+| `onnx-community/DeepSeek-R1-Distill-Qwen-1.5B-ONNX` | ~1.98GB | 4K | DeepSeek-R1 distilled, strong reasoning |
+| `onnx-community/Qwen3.5-2B-ONNX` | ~2.22GB | 32K | **Vision** — high quality 2B multimodal, needs 4GB+ RAM |
 
 ### Large (2.5GB+)
 
 | Model | Size | Context | Use Case |
 |-------|------|---------|----------|
-| `onnx-community/Qwen3.5-4B-ONNX` | ~2.5GB | 32K | **Vision** — best Qwen3.5 for browser, multimodal, needs 8GB+ RAM |
+| `microsoft/Phi-3-mini-4k-instruct-onnx-web` | ~2.72GB | 4K | Microsoft Phi-3, strong reasoning |
+| `onnx-community/Qwen3-4B-ONNX` | ~2.84GB | 4K | Qwen3 4B text, needs 8GB+ RAM |
+| `onnx-community/Llama-3.2-3B-Instruct-ONNX` | ~3.42GB | 8K | Meta Llama 3.2 3B, strong quality |
+| `onnx-community/Phi-4-mini-instruct-web-q4f16` | ~3.43GB | 4K | Microsoft Phi-4 Mini, strong reasoning/coding, WebGPU recommended |
+| `onnx-community/Qwen3.5-4B-ONNX` | ~3.8GB | 32K | **Vision** — best Qwen3.5 for browser, multimodal, needs 8GB+ RAM |
 | `onnx-community/gemma-4-E2B-it-ONNX` | ~5.2GB | 128K | **Vision** — Google Gemma 4 E2B multimodal, 128K context, needs 6GB+ VRAM |
 | `onnx-community/gemma-4-E4B-it-ONNX` | ~7.2GB | 128K | **Vision** — Google Gemma 4 E4B multimodal, 128K context, needs 8GB+ VRAM |
 

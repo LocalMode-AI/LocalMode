@@ -21,6 +21,7 @@
 import type { RerankerModel, RankedDocument, RerankUsage } from '@localmode/core';
 import type { ModelSettings, TransformersDevice, ModelLoadProgress } from '../types.js';
 import { installResilientModelCache } from '../resilient-cache.js';
+import { retryableLoad } from '../retryable-load.js';
 
 /** Minimal structural type for the tokenizer's encoded batch output. */
 type EncodedBatch = Record<string, unknown>;
@@ -79,7 +80,7 @@ export class TransformersRerankerModel implements RerankerModel {
       return this.loadPromise;
     }
 
-    this.loadPromise = (async () => {
+    this.loadPromise = retryableLoad(async () => {
       const { AutoTokenizer, AutoModelForSequenceClassification, env } = await import(
         '@huggingface/transformers'
       );
@@ -103,7 +104,9 @@ export class TransformersRerankerModel implements RerankerModel {
 
       this.tokenizer = tokenizer as unknown as RerankTokenizer;
       this.model = model as unknown as RerankModel;
-    })();
+    }, () => {
+      this.loadPromise = null;
+    });
 
     return this.loadPromise;
   }

@@ -59,7 +59,7 @@ const { embeddings } = await embedMany({ model: embeddingModel, values: ['Hello'
 
 **Recommended Models:**
 
-- `Xenova/all-MiniLM-L6-v2` - Fast, general-purpose (~22MB)
+- `Xenova/all-MiniLM-L6-v2` - Fast, general-purpose (~91MB)
 - `Xenova/paraphrase-multilingual-MiniLM-L12-v2` - 50+ languages
 
 ### Multimodal Embeddings (CLIP/SigLIP) — [Docs](https://localmode.dev/docs/transformers/multimodal-embeddings)
@@ -195,7 +195,7 @@ const transcriber = await createLiveTranscriber({
 
 | Model | Description |
 | ----- | ----------- |
-| `onnx-community/silero-vad` | Silero VAD v5 — recommended browser VAD (~1.8MB, 512-sample frames at 16 kHz) |
+| `onnx-community/silero-vad` | Silero VAD v5 — recommended browser VAD (~0.6MB, 512-sample frames at 16 kHz) |
 
 **Options:** `threshold` (speech probability, default `0.5`), `silenceTimeoutMs` (end-of-utterance timeout, default `700`).
 
@@ -262,21 +262,21 @@ for await (const chunk of result.stream) {
 
 | Model | Size | Context | Vision |
 | ----- | ---- | ------- | ------ |
-| `onnx-community/granite-4.0-350m-ONNX-web` | ~120MB | 4K | No |
+| `onnx-community/granite-4.0-350m-ONNX-web` | ~580MB | 4K | No |
 | `onnx-community/Qwen3-0.6B-ONNX` | ~930MB | 4K | No |
-| `onnx-community/Qwen3.5-0.8B-ONNX` | ~500MB | 32K | Yes |
-| `onnx-community/granite-4.0-1b-ONNX-web` | ~350MB | 4K | No |
+| `onnx-community/Qwen3.5-0.8B-ONNX` | ~870MB | 32K | Yes |
+| `onnx-community/granite-4.0-1b-ONNX-web` | ~1.8GB | 4K | No |
 | `onnx-community/Llama-3.2-1B-Instruct-ONNX` | ~1.7GB | 8K | No |
-| `onnx-community/TinyLlama-1.1B-Chat-v1.0-ONNX` | ~350MB | 2K | No |
-| `onnx-community/Qwen2.5-Coder-1.5B-Instruct` | ~450MB | 4K | No |
-| `onnx-community/DeepSeek-R1-Distill-Qwen-1.5B-ONNX` | ~500MB | 4K | No |
-| `onnx-community/Llama-3.2-3B-Instruct-ONNX` | ~900MB | 8K | No |
-| `onnx-community/Qwen3-4B-ONNX` | ~1.2GB | 4K | No |
-| `microsoft/Phi-3-mini-4k-instruct-onnx-web` | ~1.2GB | 4K | No |
-| `onnx-community/Qwen3.5-2B-ONNX` | ~1.5GB | 32K | Yes |
+| `onnx-community/TinyLlama-1.1B-Chat-v1.0-ONNX` | ~910MB | 2K | No |
+| `onnx-community/Qwen2.5-Coder-1.5B-Instruct` | ~1.9GB | 4K | No |
+| `onnx-community/DeepSeek-R1-Distill-Qwen-1.5B-ONNX` | ~2.0GB | 4K | No |
+| `onnx-community/Llama-3.2-3B-Instruct-ONNX` | ~3.4GB | 8K | No |
+| `onnx-community/Qwen3-4B-ONNX` | ~2.8GB | 4K | No |
+| `microsoft/Phi-3-mini-4k-instruct-onnx-web` | ~2.7GB | 4K | No |
+| `onnx-community/Qwen3.5-2B-ONNX` | ~2.2GB | 32K | Yes |
 | `onnx-community/gemma-4-E2B-it-ONNX` | ~5.2GB | 128K | Yes |
-| `onnx-community/Phi-4-mini-instruct-web-q4f16` | ~2.3GB | 4K | No |
-| `onnx-community/Qwen3.5-4B-ONNX` | ~2.5GB | 32K | Yes |
+| `onnx-community/Phi-4-mini-instruct-web-q4f16` | ~3.4GB | 4K | No |
+| `onnx-community/Qwen3.5-4B-ONNX` | ~3.8GB | 32K | Yes |
 | `onnx-community/gemma-4-E4B-it-ONNX` | ~7.2GB | 128K | Yes |
 
 **Vision support**: Qwen3.5, Qwen2.5-VL, Qwen3-VL, and Gemma 4 models support image input via their built-in vision encoder. Check `model.supportsVision` for feature detection. See [Vision docs](https://localmode.dev/docs/transformers#vision-image-input) for usage.
@@ -326,17 +326,17 @@ import {
 
 | Model | Description |
 | ----- | ----------- |
-| `Xenova/bge-small-en-v1.5` | Fast, general-purpose (~22MB, 384d) |
-| `Xenova/paraphrase-multilingual-MiniLM-L12-v2` | 50+ languages (~120MB, 384d) |
-| `Xenova/all-mpnet-base-v2` | Higher quality (~420MB, 768d) |
-| `Snowflake/snowflake-arctic-embed-xs` | Tiny retrieval embeddings (~23MB, 384d) |
+| `Xenova/bge-small-en-v1.5` | Fast, general-purpose (~134MB, 384d) |
+| `Xenova/paraphrase-multilingual-MiniLM-L12-v2` | 50+ languages (~487MB, 384d) |
+| `Xenova/all-mpnet-base-v2` | Higher quality (~437MB, 768d) |
+| `Snowflake/snowflake-arctic-embed-xs` | Tiny retrieval embeddings (~91MB, 384d) |
 | `LocalMode-AI/multilingual-e5-small-compact` | Search in 12 languages (~50MB with `quantized: true`, 384d) |
 
 ### Reranking
 
 | Model | Description |
 | ----- | ----------- |
-| `Xenova/ms-marco-MiniLM-L-6-v2` | Fast, small (~23MB, recommended) |
+| `Xenova/ms-marco-MiniLM-L-6-v2` | Fast, small (~92MB, recommended) |
 
 ### Text Classification
 
@@ -349,8 +349,8 @@ import {
 
 | Model | Description |
 | ----- | ----------- |
-| `Xenova/mobilebert-uncased-mnli` | Fast, mobile-friendly (~21MB) |
-| `Xenova/nli-deberta-v3-xsmall` | Mid-tier accuracy (~90MB) |
+| `Xenova/mobilebert-uncased-mnli` | Fast, mobile-friendly (~100MB) |
+| `Xenova/nli-deberta-v3-xsmall` | Mid-tier accuracy (~293MB) |
 
 ### Named Entity Recognition
 
@@ -370,7 +370,7 @@ import {
 
 | Model | Description |
 | ----- | ----------- |
-| `Xenova/distilbart-cnn-6-6` | Best quality browser summarizer (~284MB) |
+| `Xenova/distilbart-cnn-6-6` | Best quality browser summarizer (~1.1GB) |
 
 ### Fill-Mask
 
@@ -382,33 +382,33 @@ import {
 
 | Model | Description |
 | ----- | ----------- |
-| `Xenova/distilbert-base-cased-distilled-squad` | SQuAD trained (~65MB) |
+| `Xenova/distilbert-base-cased-distilled-squad` | SQuAD trained (~262MB) |
 
 ### Speech-to-Text
 
 | Model | Description |
 | ----- | ----------- |
-| `onnx-community/moonshine-tiny-ONNX` | Fast, edge-optimized (~50MB) |
-| `onnx-community/moonshine-base-ONNX` | Best quality/size ratio (~237MB) |
+| `onnx-community/moonshine-tiny-ONNX` | Fast, edge-optimized (~113MB) |
+| `onnx-community/moonshine-base-ONNX` | Best quality/size ratio (~251MB) |
 
 ### Text-to-Speech
 
 | Model | Description |
 | ----- | ----------- |
-| `onnx-community/Kokoro-82M-v1.0-ONNX` | Natural speech, 29 English voices (~86MB) |
+| `onnx-community/Kokoro-82M-v1.0-ONNX` | Natural speech, 29 English voices (~93MB) |
 
 ### Image Classification
 
 | Model | Description |
 | ----- | ----------- |
 | `Xenova/vit-base-patch16-224` | General image classification |
-| `Xenova/siglip-base-patch16-224` | Zero-shot image classification (~400MB) |
+| `Xenova/siglip-base-patch16-224` | Zero-shot image classification (~816MB) |
 
 ### Image Captioning
 
 | Model | Description |
 | ----- | ----------- |
-| `onnx-community/Florence-2-base-ft` | High-quality captions (~223MB) |
+| `onnx-community/Florence-2-base-ft` | High-quality captions (~1.1GB) |
 
 ### Image Segmentation
 
@@ -420,7 +420,7 @@ import {
 
 | Model | Description |
 | ----- | ----------- |
-| `onnx-community/dfine_n_coco-ONNX` | State-of-the-art, tiny (~4.5MB) |
+| `onnx-community/dfine_n_coco-ONNX` | State-of-the-art, tiny (~15MB) |
 | `Xenova/detr-resnet-50` | Classic transformer-based detection |
 
 ### Image Features
@@ -441,17 +441,17 @@ import {
 
 | Model | Description |
 | ----- | ----------- |
-| `Xenova/trocr-small-printed` | Printed text, line-level (~120MB) |
-| `Xenova/trocr-small-handwritten` | Handwritten text, line-level (~120MB) |
-| `onnx-community/GLM-OCR-ONNX` | Document-level OCR with table/formula recognition (~652MB) |
-| `onnx-community/LightOnOCR-2-1B-ONNX` | Fast document OCR, 11 languages (~700MB) |
+| `Xenova/trocr-small-printed` | Printed text, line-level (~251MB) |
+| `Xenova/trocr-small-handwritten` | Handwritten text, line-level (~251MB) |
+| `onnx-community/GLM-OCR-ONNX` | Document-level OCR with table/formula recognition (~1.3GB) |
+| `onnx-community/LightOnOCR-2-1B-ONNX` | Fast document OCR, 11 languages (~1.3GB) |
 
 ### Document QA
 
 | Model | Description |
 | ----- | ----------- |
-| `onnx-community/Florence-2-base-ft` | Document QA (~223MB) |
-| `Xenova/donut-base-finetuned-docvqa` | Donut (~218MB) |
+| `onnx-community/Florence-2-base-ft` | Document QA (~1.1GB) |
+| `Xenova/donut-base-finetuned-docvqa` | Donut (~821MB) |
 
 ---
 

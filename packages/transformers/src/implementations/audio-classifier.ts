@@ -17,6 +17,7 @@ import type {
 } from '@localmode/core';
 import type { ModelSettings, TransformersDevice, ModelLoadProgress } from '../types.js';
 import { installResilientModelCache } from '../resilient-cache.js';
+import { retryableLoad } from '../retryable-load.js';
 
 // Dynamic import types
 type AudioClassificationPipeline = Awaited<
@@ -58,7 +59,7 @@ export class TransformersAudioClassificationModel implements AudioClassification
       return this.loadPromise;
     }
 
-    this.loadPromise = (async () => {
+    this.loadPromise = retryableLoad(async () => {
       const { pipeline, env } = await import('@huggingface/transformers');
 
       env.backends.onnx.logLevel = 'error';
@@ -73,7 +74,9 @@ export class TransformersAudioClassificationModel implements AudioClassification
 
       this.pipeline = pipe;
       return pipe;
-    })();
+    }, () => {
+      this.loadPromise = null;
+    });
 
     return this.loadPromise;
   }
@@ -172,7 +175,7 @@ export class TransformersZeroShotAudioClassificationModel
       return this.loadPromise;
     }
 
-    this.loadPromise = (async () => {
+    this.loadPromise = retryableLoad(async () => {
       const { pipeline, env } = await import('@huggingface/transformers');
 
       env.backends.onnx.logLevel = 'error';
@@ -187,7 +190,9 @@ export class TransformersZeroShotAudioClassificationModel
 
       this.pipeline = pipe;
       return pipe;
-    })();
+    }, () => {
+      this.loadPromise = null;
+    });
 
     return this.loadPromise;
   }

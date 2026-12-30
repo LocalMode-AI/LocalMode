@@ -6,13 +6,13 @@ date: "2026-03-31"
 dateModified: "2026-05-27"
 faq:
   - question: "What is the smallest text classification model in LocalMode?"
-    answer: "MobileBERT-MNLI at 21MB is the smallest classification model. It supports zero-shot classification where you define your own categories at runtime, without requiring any fine-tuning or labeled training data."
+    answer: "MobileBERT-MNLI at 100MB is the smallest classification model. It supports zero-shot classification where you define your own categories at runtime, without requiring any fine-tuning or labeled training data."
   - question: "What is the difference between supervised and zero-shot classification?"
     answer: "Supervised models like DistilBERT-SST2 are trained on specific tasks (e.g., sentiment). Zero-shot models like MobileBERT-MNLI and DeBERTa accept any candidate labels at runtime, enabling flexible content moderation, topic categorization, and intent detection without fine-tuning."
   - question: "How does classification model speed compare to using an LLM for classification?"
     answer: "Classification models process text in a single encoder forward pass, which is substantially faster than an LLM's autoregressive token-by-token generation. They also return calibrated probability scores that can be thresholded for automated decisions."
   - question: "Can I run sentiment analysis in the browser offline?"
-    answer: "Yes. After the initial model download (67MB for DistilBERT-SST2 or 125MB for Twitter-RoBERTa), all classification models work entirely offline with no API costs or network latency."
+    answer: "Yes. After the initial model download (269MB for DistilBERT-SST2 or 501MB for Twitter-RoBERTa), all classification models work entirely offline with no API costs or network latency."
 ---
 
 # Text Classification & Sentiment Models in the Browser
@@ -21,7 +21,7 @@ DistilBERT and RoBERTa models for sentiment analysis, text classification, and z
 
 ## Overview
 
-The Text Classification & Sentiment family is available through Transformers.js in LocalMode, with model sizes ranging from 21MB–297MB. The primary task for these models is **classification**, and they can be used with any application built on the LocalMode SDK.
+The Text Classification & Sentiment family is available through Transformers.js in LocalMode, with model sizes ranging from 100MB–1.59GB. The primary task for these models is **classification**, and they can be used with any application built on the LocalMode SDK.
 
 Running Text Classification & Sentiment models locally in the browser eliminates API costs, removes network latency, and keeps all user data on-device. After the initial model download, inference is instant and works offline. Each model variant targets a different trade-off between size, speed, and quality - choose based on your users' device capabilities and your application's requirements.
 
@@ -29,9 +29,9 @@ Running Text Classification & Sentiment models locally in the browser eliminates
 
 Text classification is the most practical entry point for browser AI - lightweight models that load in seconds and deliver immediate value. LocalMode's classification models cover two approaches: supervised classification (DistilBERT and RoBERTa fine-tuned on specific tasks) and zero-shot classification (MobileBERT and DeBERTa trained on natural language inference).
 
-For sentiment analysis, DistilBERT-SST2 (67MB) delivers fast binary positive/negative classification, while Twitter-RoBERTa (125MB) provides more nuanced three-class sentiment (positive/negative/neutral) trained on social media text. Both use the classify() function and return confidence scores.
+For sentiment analysis, DistilBERT-SST2 (269MB) delivers fast binary positive/negative classification, while Twitter-RoBERTa (501MB) provides more nuanced three-class sentiment (positive/negative/neutral) trained on social media text. Both use the classify() function and return confidence scores.
 
-Zero-shot classification is more flexible: you define your own categories at runtime. MobileBERT-MNLI (21MB) is the fastest option - just 21MB, loading almost instantly - while DeBERTa-v3-xsmall (90MB) provides higher accuracy. Both take an array of candidate labels and return probability scores for each, without requiring any fine-tuning or labeled training data. This makes them perfect for content moderation, topic categorization, and intent detection.
+Zero-shot classification is more flexible: you define your own categories at runtime. MobileBERT-MNLI (100MB) is the fastest option - just 100MB, loading almost instantly - while DeBERTa-v3-xsmall (293MB) provides higher accuracy. Both take an array of candidate labels and return probability scores for each, without requiring any fine-tuning or labeled training data. This makes them perfect for content moderation, topic categorization, and intent detection.
 
 The practical advantage of dedicated classification models over LLM-based classification is significant. A classification model processes text in a single encoder forward pass - substantially faster than the autoregressive token-by-token generation an LLM requires for the same task. Classification models also return calibrated probability scores that can be thresholded for automated decisions - a critical requirement for content moderation and spam filtering pipelines. Combined with LocalMode's classification middleware for embedding models, you can build multi-stage classification systems where the first stage uses zero-shot for broad categorization and the second stage uses a fine-tuned model for precision.
 
@@ -41,12 +41,12 @@ The following table lists every Text Classification & Sentiment variant availabl
 
 | Model ID | Provider | Size | Speed | Quality | Context | Device |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Xenova/distilbert-base-uncased-finetuned-sst-2-english](https://huggingface.co/distilbert-base-uncased-finetuned-sst-2-english) | Transformers.js | 67MB | Fast | Good | - | WASM |
-| [Xenova/twitter-roberta-base-sentiment-latest](https://huggingface.co/cardiffnlp/twitter-roberta-base-sentiment-latest) | Transformers.js | 125MB | Medium | High | - | WASM |
-| [Xenova/mobilebert-uncased-mnli](https://huggingface.co/typeform/mobilebert-uncased-mnli) | Transformers.js | 21MB | Fast | Basic | - | WASM |
-| [Xenova/nli-deberta-v3-xsmall](https://huggingface.co/cross-encoder/nli-deberta-v3-xsmall) | Transformers.js | 90MB | Medium | Good | - | WASM |
-| [Xenova/toxic-bert](https://huggingface.co/unitary/toxic-bert) | Transformers.js | 110MB | Medium | Good | - | WASM |
-| [onnx-community/ModernBERT-large-zeroshot-v2.0-ONNX](https://huggingface.co/onnx-community/ModernBERT-large-zeroshot-v2.0-ONNX) | Transformers.js | 297MB | Slow | High | - | WASM |
+| [Xenova/distilbert-base-uncased-finetuned-sst-2-english](https://huggingface.co/distilbert-base-uncased-finetuned-sst-2-english) | Transformers.js | 269MB | Fast | Good | - | WASM |
+| [Xenova/twitter-roberta-base-sentiment-latest](https://huggingface.co/cardiffnlp/twitter-roberta-base-sentiment-latest) | Transformers.js | 501MB | Medium | High | - | WASM |
+| [Xenova/mobilebert-uncased-mnli](https://huggingface.co/typeform/mobilebert-uncased-mnli) | Transformers.js | 100MB | Fast | Basic | - | WASM |
+| [Xenova/nli-deberta-v3-xsmall](https://huggingface.co/cross-encoder/nli-deberta-v3-xsmall) | Transformers.js | 293MB | Medium | Good | - | WASM |
+| [Xenova/toxic-bert](https://huggingface.co/unitary/toxic-bert) | Transformers.js | 439MB | Medium | Good | - | WASM |
+| [onnx-community/ModernBERT-large-zeroshot-v2.0-ONNX](https://huggingface.co/onnx-community/ModernBERT-large-zeroshot-v2.0-ONNX) | Transformers.js | 1.59GB | Slow | High | - | WASM |
 
 ### Size Distribution
 
@@ -100,7 +100,7 @@ Text Classification & Sentiment models are a strong choice when:
 
 - **You need classification** - Text Classification & Sentiment is optimized for classification tasks with models across multiple size tiers.
 - **Browser compatibility matters** - Available through 1 provider (transformers), ensuring coverage across Chrome, Firefox, Safari, and Edge.
-- **Size flexibility is important** - The 21MB–297MB range means you can target everything from mobile devices to high-end desktops with the same model family.
+- **Size flexibility is important** - The 100MB–1.59GB range means you can target everything from mobile devices to high-end desktops with the same model family.
 
 
 ## HuggingFace Model Cards

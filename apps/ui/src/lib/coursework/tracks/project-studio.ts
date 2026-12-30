@@ -16,6 +16,7 @@ export const PROJECT_STUDIO_ITEMS: CourseworkItem[] = [
       'Get a large open-source project running on your machine. Then follow one button click through the code with a debugger, down to the line that does the real work.',
     hours: [5, 8],
     team: 'individual',
+    fork: true,
     objectives: [
       'Build and test a large project from a clean clone.',
       'Explain how its packages depend on each other.',
@@ -155,6 +156,7 @@ export const PROJECT_STUDIO_ITEMS: CourseworkItem[] = [
       'Propose one feature for LocalMode in two to four pages. Support it with something you measured, get it reviewed by two classmates, and improve it.',
     hours: [6, 8],
     team: 'individual',
+    fork: true,
     objectives: [
       'Design a feature that fits the code that already exists.',
       'Test early whether an idea can work, with one measurement.',
@@ -312,6 +314,7 @@ export const PROJECT_STUDIO_ITEMS: CourseworkItem[] = [
     hours: [5, 6],
     team: 'pairs',
     pinned: true,
+    fork: true,
     objectives: [
       'Test an app with a keyboard and a screen reader while it loads, works and fails.',
       'Measure contrast and compare it with the WCAG limits.',
@@ -336,7 +339,7 @@ export const PROJECT_STUDIO_ITEMS: CourseworkItem[] = [
       ],
     },
     scenario:
-      'A public library wants AI tools on its computers. Some visitors cannot use a mouse. Some cannot see the screen. In many countries the law says the tools must work for them too.\n\n`CONTRIBUTING.md` asks for a role and a name on every control in a block. Is that enough for these visitors? Your pair finds out on one block: [Text Classifier](/blocks/text-insights/text-classifier) or [Duplicate Finder](/blocks/photo/duplicate-finder).',
+      'A public library wants AI tools on its computers. Some visitors cannot use a mouse. Some cannot see the screen. In many countries the law says the tools must work for them too.\n\n`CONTRIBUTING.md` asks for a role and a name on every control in a block. Is that enough for these visitors? Your pair finds out on one block: Text Classifier or Duplicate Finder.',
     terms: [
       { term: 'WCAG 2.2 AA', meaning: 'The accessibility standard that most laws refer to.' },
       { term: 'Focus ring', meaning: 'The outline that shows which control the keyboard is on.' },
@@ -703,6 +706,7 @@ export const PROJECT_STUDIO_ITEMS: CourseworkItem[] = [
       'As a team, add a small AI app to the block gallery in your fork. It runs a real model in the browser, passes a real test, and installs in another app.',
     hours: [30, 40],
     team: 'teams',
+    fork: true,
     objectives: [
       'Turn an approved design into working software through small, reviewed changes.',
       'Build a UI around a slow, large download that a user can start, watch and stop.',
@@ -785,9 +789,9 @@ export const PROJECT_STUDIO_ITEMS: CourseworkItem[] = [
         code: [
           {
             lang: 'bash',
-            caption: 'Install it in a new app, outside the repository, while your dev server runs',
+            caption: 'In a new app, outside the repository, while your dev server runs. The app uses port 3001 when 3000 is busy',
             content:
-              'npx create-next-app@latest try-block --ts --tailwind --app --src-dir --yes\ncd try-block\nnpx shadcn@latest init -d\nnpx shadcn@latest add http://localhost:3000/r/ui/blocks/<category>/<block>.json --overwrite\nnpm run dev    # uses port 3001 when 3000 is busy',
+              'npx create-next-app@latest try-block --ts --tailwind --app --src-dir --yes\ncd try-block\nnpx shadcn@latest init -d\nnpx shadcn@latest add http://localhost:3000/r/ui/blocks/<category>/<block>.json --overwrite\nnpm run dev',
           },
         ],
         checklist: [
@@ -803,9 +807,13 @@ export const PROJECT_STUDIO_ITEMS: CourseworkItem[] = [
         code: [
           {
             lang: 'bash',
-            caption: 'Run your test against your local server',
-            content:
-              'pnpm --filter ui exec playwright install chromium    # once\npnpm --filter ui dev    # terminal 1\nE2E_REUSE_SERVER=1 pnpm --filter ui exec playwright test e2e/blocks/<name>.spec.ts    # terminal 2',
+            caption: 'Terminal 1: install the test browser once, then start your server',
+            content: 'pnpm --filter ui exec playwright install chromium\npnpm --filter ui dev',
+          },
+          {
+            lang: 'bash',
+            caption: 'Terminal 2: run your test against that server',
+            content: 'E2E_REUSE_SERVER=1 pnpm --filter ui exec playwright test e2e/blocks/<name>.spec.ts',
           },
         ],
         note: "Playwright's default browser has no WebGPU. If your block needs WebGPU, test the \"WebGPU required\" message there, and record the real run in Chrome.",
@@ -893,6 +901,7 @@ export const PROJECT_STUDIO_ITEMS: CourseworkItem[] = [
       'LocalMode describes some AI tasks that it cannot do yet. Pick one, make it work with a real model, and find out how good it is on data you labeled yourselves.',
     hours: [35, 40],
     team: 'pairs',
+    fork: true,
     objectives: [
       'Implement an interface that somebody else designed.',
       'Wrap a machine learning library so that it loads once, reports progress and can be stopped.',
@@ -1219,6 +1228,7 @@ export const PROJECT_STUDIO_ITEMS: CourseworkItem[] = [
     hours: [30, 40],
     team: 'teams',
     pinned: true,
+    fork: true,
     objectives: [
       'Set up automatic checks that stop a broken change.',
       'Measure how much a test suite really protects.',
@@ -1262,11 +1272,11 @@ export const PROJECT_STUDIO_ITEMS: CourseworkItem[] = [
         code: [
           {
             lang: 'bash',
-            caption: 'In a clone of your fork, before you protect main',
+            caption: 'In a clone of your fork, before you protect main. The push replaces main in your fork',
             content: [
               'git fetch https://github.com/LocalMode-AI/LocalMode.git tag coursework-2026',
               'git switch -C main coursework-2026',
-              'git push --force origin main      # replaces main in your fork',
+              'git push --force origin main',
               'pnpm install && pnpm --filter "./packages/**" build',
             ].join('\n'),
           },
@@ -1292,12 +1302,12 @@ export const PROJECT_STUDIO_ITEMS: CourseworkItem[] = [
         code: [
           {
             lang: 'bash',
-            caption: 'Coverage needs one extra package, in the same version as Vitest',
+            caption: 'Coverage, then the tests of the module, then, if the mutant survived, all core tests',
             content: [
               'pnpm add -Dw @vitest/coverage-v8@4.1.11',
               'pnpm test:coverage packages/core',
-              'pnpm vitest run packages/core/tests/filter.test.ts    # first: the tests of the module',
-              'pnpm vitest run packages/core                         # then, if it survived: all core tests',
+              'pnpm vitest run packages/core/tests/filter.test.ts',
+              'pnpm vitest run packages/core',
             ].join('\n'),
           },
         ],

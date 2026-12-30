@@ -349,7 +349,7 @@ export type TaskCategory =
  *   provider: 'transformers',
  *   task: 'embedding',
  *   name: 'BGE Small EN v1.5',
- *   sizeMB: 33,
+ *   sizeMB: 134,
  *   dimensions: 384,
  *   recommendedDevice: 'wasm',
  *   speedTier: 'fast',

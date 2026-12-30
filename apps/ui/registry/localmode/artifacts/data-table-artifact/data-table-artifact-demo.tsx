@@ -17,11 +17,11 @@ interface ModelRow extends Record<string, unknown> {
 }
 
 const ROWS: ModelRow[] = [
-  { model: 'SmolLM2 135M', params: '135M', sizeMB: 92, contextK: 8 },
-  { model: 'SmolLM2 360M', params: '360M', sizeMB: 230, contextK: 8 },
-  { model: 'Qwen2.5 0.5B', params: '500M', sizeMB: 398, contextK: 32 },
+  { model: 'SmolLM2 135M', params: '135M', sizeMB: 105, contextK: 8 },
+  { model: 'SmolLM2 360M', params: '360M', sizeMB: 271, contextK: 8 },
+  { model: 'Qwen2.5 0.5B', params: '500M', sizeMB: 491, contextK: 32 },
   { model: 'Llama 3.2 1B', params: '1B', sizeMB: 808, contextK: 128 },
-  { model: 'Gemma 2 2B', params: '2B', sizeMB: 1640, contextK: 8 },
+  { model: 'Gemma 2 2B', params: '2B', sizeMB: 1709, contextK: 8 },
 ];
 
 export default function DataTableArtifactDemo() {

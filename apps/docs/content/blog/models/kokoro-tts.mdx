@@ -8,7 +8,7 @@ faq:
   - question: "How many voices does Kokoro TTS support?"
     answer: "Kokoro offers 29 English voices (American and British English) from a single 86MB model. Each voice has distinct pitch, cadence, and style characteristics. The phonemizer npm package only ships English eSpeak-NG dictionary data, so only English voices are available."
   - question: "How large is the Kokoro TTS model download?"
-    answer: "The default q8 quantized Kokoro model is 86MB. The full fp32 version is 326MB. At 82M parameters, it is compact enough to cache in the browser's Cache API for instant offline use after the first download."
+    answer: "The default q8 quantized Kokoro model is 93MB. The full fp32 version is 326MB. At 82M parameters, it is compact enough to cache in the browser's Cache API for instant offline use after the first download."
   - question: "Can I control the speech speed with Kokoro?"
     answer: "Yes. Kokoro supports speed control from 0.5x to 2.0x at synthesis time, without post-processing artifacts. This is useful for slow narration for accessibility or fast playback for productivity tools."
   - question: "Does Kokoro TTS require WebGPU?"
@@ -29,9 +29,9 @@ Running Kokoro Text-to-Speech models locally in the browser eliminates API costs
 
 ## Architecture and History
 
-Kokoro 82M is a breakthrough in compact text-to-speech - at just 86MB, it generates remarkably natural-sounding speech that competes with cloud TTS services costing $4-16 per million characters. The model produces 24kHz audio output with natural prosody, appropriate pauses, and clear pronunciation. The integration adds a **phonemizer-backed synthesis pipeline** that converts input text into phoneme sequences before generation, producing noticeably better pronunciation for complex words, proper nouns, and multilingual content compared to raw character-level synthesis.
+Kokoro 82M is a breakthrough in compact text-to-speech - at just 93MB, it generates remarkably natural-sounding speech that competes with cloud TTS services costing $4-16 per million characters. The model produces 24kHz audio output with natural prosody, appropriate pauses, and clear pronunciation. The integration adds a **phonemizer-backed synthesis pipeline** that converts input text into phoneme sequences before generation, producing noticeably better pronunciation for complex words, proper nouns, and multilingual content compared to raw character-level synthesis.
 
-With **29 English voices** (American & British English), Kokoro covers a range of voice styles from a single 86MB model. Each voice has distinct characteristics (pitch, cadence, style), and **speed control from 0.5x to 2.0x** lets applications generate slow narration for accessibility or fast playback for productivity tools, all at generation time rather than post-processing.
+With **29 English voices** (American & British English), Kokoro covers a range of voice styles from a single 93MB model. Each voice has distinct characteristics (pitch, cadence, style), and **speed control from 0.5x to 2.0x** lets applications generate slow narration for accessibility or fast playback for productivity tools, all at generation time rather than post-processing.
 
 For browser applications, Kokoro enables entirely private audio generation. Audiobook generation from text content, accessibility features that read page content aloud, language learning tools with pronunciation examples - all without sending user text to a server. The synthesizeSpeech() function accepts text, an optional voice ID, and speed parameter, returning a Blob containing the audio data ready to play via the Web Audio API. The **[Voice Explorer](https://localmode.ai/blocks/audio/voice-explorer)** block demonstrates the full range of voices and speed settings with a live interactive interface.
 
@@ -45,8 +45,8 @@ The following table lists every Kokoro Text-to-Speech variant available through 
 
 | Model ID | Provider | Size | Speed | Quality | Voices | Languages | Device |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| [onnx-community/Kokoro-82M-v1.0-ONNX](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) | Transformers.js | 86MB | Medium | High | 29 | English (US & GB) | WASM |
-| [Xenova/speecht5_tts](https://huggingface.co/microsoft/speecht5_tts) | Transformers.js | 100MB | Medium | Basic | 1 | 1 | WASM |
+| [onnx-community/Kokoro-82M-v1.0-ONNX](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) | Transformers.js | 93MB | Medium | High | 29 | English (US & GB) | WASM |
+| [Xenova/speecht5_tts](https://huggingface.co/microsoft/speecht5_tts) | Transformers.js | 587MB | Medium | Basic | 1 | 1 | WASM |
 
 ### Size Distribution
 
@@ -118,7 +118,7 @@ The model data on this page - sizes, quantization formats, and provider availabi
 
 - [hexgrad/Kokoro-82M](https://huggingface.co/hexgrad/Kokoro-82M) - original model by hexgrad, 82M parameters, StyleTTS 2 + ISTFTNet architecture, Apache 2.0 license, 24kHz output
 - [hexgrad/Kokoro-82M VOICES.md](https://huggingface.co/hexgrad/Kokoro-82M/blob/main/VOICES.md) - authoritative voice list: 54 voices across 9 languages in the upstream model (LocalMode exposes 29 English voices; the phonemizer npm package only ships English eSpeak-NG dictionary data)
-- [onnx-community/Kokoro-82M-v1.0-ONNX](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) - ONNX-converted model; q8f16 variant = 86MB, fp32 = 326MB
+- [onnx-community/Kokoro-82M-v1.0-ONNX](https://huggingface.co/onnx-community/Kokoro-82M-v1.0-ONNX) - ONNX-converted model; q8 variant = 93MB, fp32 = 326MB
 - [phonemizer npm package](https://www.npmjs.com/package/phonemizer) - eSpeak-NG compiled to WASM for text-to-phoneme conversion (Xenova/phonemizer.js)
 - [Google Cloud Text-to-Speech pricing](https://cloud.google.com/text-to-speech/pricing) - Standard $4/M, WaveNet $4/M, Neural2 $16/M, Studio $160/M characters (verified May 2026)
 - [Transformers.js documentation](https://huggingface.co/docs/transformers.js)

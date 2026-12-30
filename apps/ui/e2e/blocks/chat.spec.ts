@@ -514,8 +514,8 @@ const CHIP_LITERT = /^LiteRT\s?\d+$/;
 /* ── fixed lane prompts ── */
 
 /**
- * Cache lane prompt — sent twice verbatim, each time as the first turn of a
- * conversation: an answer is reused only after an equal history.
+ * Cache lane prompt — sent once, then regenerated: an answer is reused only for
+ * the same prompt after an equal history.
  */
 const CACHE_PROMPT = 'In one short sentence, what is the capital of France?';
 
@@ -782,13 +782,143 @@ async function completeChatTurn(
   return reply;
 }
 
+/* ── saved chats (raw IndexedDB) ── */
+
+/** Prefix of the keys under which the block saves one conversation per model. */
+const CHAT_KEY_PREFIX = 'localmode-blocks-chat:messages:';
+/** The conversation of a model the page never loads. */
+const OTHER_CHAT_KEY = `${CHAT_KEY_PREFIX}${GRANITE.key}`;
+
+/** Every record in the chat database, read straight from IndexedDB. */
+async function readSavedChats(page: Page): Promise<Record<string, unknown[]>> {
+  return page.evaluate(
+    () =>
+      new Promise<Record<string, unknown[]>>((resolve, reject) => {
+        const open = indexedDB.open('localmode-react', 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('chat');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const records: Record<string, unknown[]> = {};
+          const cursor = db.transaction('chat', 'readonly').objectStore('chat').openCursor();
+          cursor.onerror = () => reject(cursor.error);
+          cursor.onsuccess = () => {
+            if (!cursor.result) {
+              db.close();
+              resolve(records);
+              return;
+            }
+            records[String(cursor.result.key)] = cursor.result.value;
+            cursor.result.continue();
+          };
+        };
+      }),
+  );
+}
+
+/** Write a two-message conversation as `useChat` stores it. */
+async function writeSavedChat(page: Page, key: string, text: string): Promise<void> {
+  await page.evaluate(
+    ([recordKey, content]) =>
+      new Promise<void>((resolve, reject) => {
+        const open = indexedDB.open('localmode-react', 1);
+        open.onupgradeneeded = () => open.result.createObjectStore('chat');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          const tx = db.transaction('chat', 'readwrite');
+          tx.objectStore('chat').put(
+            [
+              { id: crypto.randomUUID(), role: 'user', content, timestamp: new Date() },
+              { id: crypto.randomUUID(), role: 'assistant', content: `Reply: ${content}`, timestamp: new Date() },
+            ],
+            recordKey,
+          );
+          tx.oncomplete = () => {
+            db.close();
+            resolve();
+          };
+          tx.onerror = () => reject(tx.error);
+        };
+      }),
+    [key, text] as const,
+  );
+}
+
+/** Clear through the real button and its confirmation. */
+async function clearConversation(page: Page): Promise<void> {
+  await page.getByRole('button', { name: 'Clear conversation' }).click();
+  await page
+    .getByRole('alertdialog', { name: 'Delete all saved chats' })
+    .getByRole('button', { name: 'Delete all chats' })
+    .click();
+  await expect(page.getByRole('alertdialog')).toHaveCount(0);
+}
+
 test.describe('blocks/chat extended lanes (6.3–6.12)', () => {
   registerExtendedChatHarness();
+
+  test('Clear conversation deletes the saved chats of every model, here and in other tabs', async ({
+    page,
+    context,
+  }) => {
+    // No model is loaded: the records are written the way useChat writes them.
+    // The wllama lane below clears conversations the block saved itself.
+    const selectedKey = `${CHAT_KEY_PREFIX}${WLLAMA_SMALL.key}`;
+    const messages = page.locator('[data-slot="message"]');
+    await page.goto('/blocks/chat');
+    await selectCatalogModel(page, CHIP_WASM, WLLAMA_SMALL.rowText, WLLAMA_SMALL.key);
+    await page.evaluate(() =>
+      localStorage.setItem('localmode-blocks-chat:system-prompt', 'Answer like a pirate.'),
+    );
+    await writeSavedChat(page, selectedKey, 'secret for the selected model');
+    await writeSavedChat(page, OTHER_CHAT_KEY, 'secret for another model');
+    await page.reload();
+    await expect(messages.filter({ hasText: 'secret for the selected model' }).first()).toBeVisible();
+
+    const otherTab = await context.newPage();
+    await otherTab.goto('/blocks/chat');
+    await expect(otherTab.locator('[data-slot="message"]')).toHaveCount(2);
+
+    await test.step('Cancel and Escape keep everything', async () => {
+      const dialog = page.getByRole('alertdialog', { name: 'Delete all saved chats' });
+      const clear = page.getByRole('button', { name: 'Clear conversation' });
+      await clear.click();
+      await expect(dialog).toContainText('Delete all saved chats in this browser?');
+      await expect(dialog).toContainText('Your system prompt and settings stay');
+      await expect(dialog.getByRole('button', { name: 'Cancel' })).toBeFocused();
+      await dialog.getByRole('button', { name: 'Cancel' }).click();
+      await expect(dialog).toHaveCount(0);
+      await expect(clear).toBeFocused();
+      await clear.click();
+      await page.keyboard.press('Escape');
+      await expect(dialog).toHaveCount(0);
+      await expect(messages).toHaveCount(2);
+      expect(Object.keys(await readSavedChats(page)).sort()).toEqual(
+        [selectedKey, OTHER_CHAT_KEY].sort(),
+      );
+    });
+
+    await clearConversation(page);
+    await expect(messages).toHaveCount(0);
+    await expect(otherTab.locator('[data-slot="message"]')).toHaveCount(0);
+    await otherTab.close();
+
+    await page.reload();
+    await expect(page.getByRole('status', { name: 'Selected model' })).toHaveText(WLLAMA_SMALL.key);
+    await expect(messages).toHaveCount(0);
+    expect(await readSavedChats(page)).toEqual({});
+    // Kept, as the confirmation says.
+    expect(
+      await page.evaluate(() => localStorage.getItem('localmode-blocks-chat:system-prompt')),
+    ).toBe('Answer like a pirate.');
+    expect(requestUrls.filter(isModelWeightUrl), 'clearing needs no model').toEqual([]);
+  });
 
   test('wllama lane: SmolLM2-135M real load, inference, threading badge + semantic cache hit lifecycle (6.3 + 6.7)', async ({ page }, testInfo) => {
     // 6.7 runs in this test ON PURPOSE: the semantic-cache steps reuse the
     // already-loaded SmolLM2-135M (fresh contexts cannot share downloads).
-    // Budget: ~70MB GGUF cold + ~34MB bge-small when the cache toggles on.
+    // Budget: ~105MB GGUF cold + ~134MB bge-small when the cache toggles on.
     test.setTimeout(20 * 60 * 1000);
 
     await test.step('page load fetches zero model bytes', async () => {
@@ -851,26 +981,25 @@ test.describe('blocks/chat extended lanes (6.3–6.12)', () => {
       ).toBeGreaterThan(0);
     });
 
-    await test.step('6.7: first send is a miss and gets stored', async () => {
-      await page.getByRole('button', { name: 'Clear conversation' }).click();
-      await expect(page.locator('[data-slot="message"]')).toHaveCount(0);
+    await test.step('6.7: a new prompt is a miss and gets stored', async () => {
       firstCachedReply = await completeChatTurn(page, CACHE_PROMPT, {
-        turn: 1,
+        turn: 2,
         replyTimeoutMs: 4 * 60_000,
+      });
+      await expect(page.getByRole('status', { name: 'Cache hit' })).toHaveCount(0);
+      await expect(page.getByRole('region', { name: 'Semantic cache' })).toContainText('1 entry', {
+        timeout: 30_000,
       });
     });
 
-    await test.step('6.7: the SAME prompt in a new conversation is a cache hit', async () => {
-      await page.getByRole('button', { name: 'Clear conversation' }).click();
-      await expect(page.locator('[data-slot="message"]')).toHaveCount(0);
-      const hitReply = await completeChatTurn(page, CACHE_PROMPT, {
-        turn: 1,
-        replyTimeoutMs: 4 * 60_000,
-      });
+    await test.step('6.7: the SAME prompt after the same history is a cache hit', async () => {
+      await page.getByRole('button', { name: 'Regenerate' }).click();
       // Witness 1: the answering message carries the cache-hit badge.
       await expect(page.getByRole('status', { name: 'Cache hit' })).toBeVisible({ timeout: 60_000 });
       await expect(page.getByRole('status', { name: 'Cache hit' })).toHaveCount(1);
+      await expect(page.getByRole('status', { name: 'Chat status' })).toHaveText('ready');
       // Witness 2: a hit returns the STORED response verbatim.
+      const hitReply = await page.getByRole('region', { name: 'Latest assistant reply' }).innerText();
       expect(
         normalizeWords(hitReply),
         'a cache hit must return the stored first response verbatim',
@@ -883,13 +1012,45 @@ test.describe('blocks/chat extended lanes (6.3–6.12)', () => {
       await captureLaneScreenshot(page, testInfo, 'chat-semantic-cache.png');
     });
 
-    await test.step('6.7: clear-cache empties the stored entries', async () => {
-      const cacheBar = page.getByRole('region', { name: 'Semantic cache' });
-      await cacheBar.getByRole('button', { name: 'Clear cache' }).click();
-      // Grounded in core semantic-cache.ts: clear() removes ENTRIES (the
-      // entry count resets to 0) but hit/miss are lifetime counters that
-      // survive clear by design — so the hit-rate text is NOT asserted to 0.
-      await expect(cacheBar).toContainText('0 entries', { timeout: 30_000 });
+    await test.step('6.7: Clear conversation deletes every model\'s chat and the cached answers', async () => {
+      // The conversation held above was saved by the block itself. The second
+      // record is written the way useChat writes it, for a model this page has
+      // never loaded.
+      await writeSavedChat(page, OTHER_CHAT_KEY, 'secret for another model');
+      const saved = await readSavedChats(page);
+      expect(Object.keys(saved).sort()).toEqual(
+        [OTHER_CHAT_KEY, `${CHAT_KEY_PREFIX}${WLLAMA_SMALL.key}`].sort(),
+      );
+      expect(JSON.stringify(saved)).toContain(CACHE_PROMPT);
+
+      await clearConversation(page);
+
+      await expect(page.locator('[data-slot="message"]')).toHaveCount(0);
+      // Entries go; hit/miss are lifetime counters that survive by design.
+      await expect(page.getByRole('region', { name: 'Semantic cache' })).toContainText('0 entries', {
+        timeout: 30_000,
+      });
+    });
+
+    await test.step('clearing while a reply streams: the reply does not come back', async () => {
+      await page.getByRole('textbox', { name: 'Message' }).fill('Write a long story about a lighthouse.');
+      await page.getByRole('button', { name: 'Send message' }).click();
+      await expect(page.getByRole('status', { name: 'Streaming state' })).toHaveText('streaming');
+      await expect
+        .poll(async () => Object.keys(await readSavedChats(page)))
+        .toEqual([`${CHAT_KEY_PREFIX}${WLLAMA_SMALL.key}`]);
+
+      await clearConversation(page);
+      await expect(page.getByRole('status', { name: 'Chat status' })).toHaveText('ready', {
+        timeout: 60_000,
+      });
+      await expect(page.locator('[data-slot="message"]')).toHaveCount(0);
+      await expect(page.getByRole('region', { name: 'Semantic cache' })).toContainText('0 entries');
+
+      await page.reload();
+      await expect(page.getByRole('status', { name: 'Selected model' })).toHaveText(WLLAMA_SMALL.key);
+      await expect(page.locator('[data-slot="message"]')).toHaveCount(0);
+      expect(await readSavedChats(page)).toEqual({});
     });
   });
 
@@ -1334,7 +1495,7 @@ test.describe('blocks/chat extended lanes (6.3–6.12)', () => {
       await page.goto(`/blocks/chat?model=${encodeURIComponent(WLLAMA_SMALL.ggufUrl)}`);
       await expect(panel).toHaveAttribute('data-open', 'true');
       await expect(urlInput).toHaveValue(WLLAMA_SMALL.ggufUrl);
-      // The handoff auto-inspect performs the ~4KB header Range fetch and the
+      // The handoff auto-inspect performs the 2 MB header Range fetches and the
       // compat verdict renders BEFORE any load affordance is used.
       await expect(page.getByRole('status', { name: 'Compatibility verdict' })).toBeVisible({ timeout: 60_000 });
     });
@@ -1504,7 +1665,7 @@ test.describe('blocks/chat extended lanes (6.3–6.12)', () => {
       ).toBeGreaterThan(0);
       expect(
         gets.filter((request) => request.range === null),
-        'every model-host GET on a handoff page load must carry a Range header (~4KB metadata scale, never weights)',
+        'every model-host GET on a handoff page load must carry a Range header (2 MB of metadata per request, never the whole file)',
       ).toEqual([]);
       // Anything that is not a GET must be a CORS preflight for that fetch.
       expect(

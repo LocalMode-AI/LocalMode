@@ -1,5 +1,19 @@
 # @localmode/core
 
+## 2.10.0
+
+### Minor Changes
+
+- **`detectPII()` and `hasPII()` are exported.** `detectPII()` reports the positions that `redactPII()` replaces, so that they can be combined with the entities of a NER model.
+- **`redactPII()` finds more.** Email addresses with letters of any alphabet, phone numbers with `+` and any country code, `(555) 123-4567` and `+1 …` without leftovers, card numbers of 14, 15 and 19 digits (check digit verified), and numbers written with other dashes than `-`.
+- **All patterns read the original text**, `customPatterns` included. They used to run one after the other on text that was already changed. Matches that overlap become one replacement, so no part of either stays readable.
+
+### Fixed
+
+- The microphone is released when live transcription is aborted while the permission question is open.
+- `SemanticCache.clear()` also drops answers that are still being stored.
+- Model sizes in the registry are those of the files that load by default.
+
 ## 2.9.1
 
 ### Patch Changes

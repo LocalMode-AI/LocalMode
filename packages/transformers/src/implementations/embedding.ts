@@ -9,6 +9,7 @@
 import type { EmbeddingModel } from '@localmode/core';
 import type { ModelSettings, TransformersDevice, ModelLoadProgress } from '../types.js';
 import { installResilientModelCache } from '../resilient-cache.js';
+import { retryableLoad } from '../retryable-load.js';
 
 // Dynamic import to avoid bundling transformers.js if not used
 type FeatureExtractionPipeline = Awaited<
@@ -74,7 +75,7 @@ export class TransformersEmbeddingModel implements EmbeddingModel {
       return this.loadPromise;
     }
 
-    this.loadPromise = (async () => {
+    this.loadPromise = retryableLoad(async () => {
       const { pipeline, env } = await import('@huggingface/transformers');
 
       // Suppress ONNX runtime warnings — both the JS-side `logLevel` and
@@ -126,7 +127,9 @@ export class TransformersEmbeddingModel implements EmbeddingModel {
 
       this.pipeline = pipe;
       return pipe;
-    })();
+    }, () => {
+      this.loadPromise = null;
+    });
 
     return this.loadPromise;
   }

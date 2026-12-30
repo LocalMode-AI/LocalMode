@@ -14,7 +14,7 @@ import { TypeTable } from 'fumadocs-ui/components/type-table';
 The GGUF format is the standard for quantized LLM models, with 160,000+ models on HuggingFace. The `@localmode/wllama` package provides tools to inspect model metadata and check browser compatibility before downloading multi-GB files.
 
 <Callout type="info" title="See it in action">
-  Try the [Device & Model Lab block](https://localmode.ai/blocks/device/gguf-explorer) to browse 160,000+ GGUF models on HuggingFace, inspect metadata via ~4KB Range reads, and check compatibility against your actual device.
+  Try the [Device & Model Lab block](https://localmode.ai/blocks/device/gguf-explorer) to browse 160,000+ GGUF models on HuggingFace, inspect metadata without downloading the model, and check compatibility against your actual device.
 </Callout>
 
 ## What is GGUF?
@@ -23,7 +23,7 @@ GGUF (GPT-Generated Unified Format) is a binary format for storing quantized LLM
 
 ## Inspect Models Before Download
 
-Use `parseGGUFMetadata()` to read a model's metadata via HTTP Range requests. This downloads only ~4KB of header data, not the full model file.
+Use `parseGGUFMetadata()` to read a model's metadata via HTTP Range requests. It reads only the start of the file, in pieces of 2 MB: one piece for most models, up to about 10 MB for models with a very large vocabulary.
 
 ```typescript
 import { parseGGUFMetadata } from '@localmode/wllama';
@@ -107,7 +107,7 @@ import { streamText } from '@localmode/core';
 // 1. User selects a model from HuggingFace
 const modelUrl = 'bartowski/Llama-3.2-1B-Instruct-GGUF:Llama-3.2-1B-Instruct-Q4_K_M.gguf';
 
-// 2. Inspect metadata (~4KB download)
+// 2. Inspect metadata (2 to 10 MB download)
 const metadata = await parseGGUFMetadata(modelUrl);
 showModelInfo(metadata); // Display to user
 
@@ -136,40 +136,40 @@ These quantized models are curated for browser use (compatible with wllama 4). T
 
 | Model | Size | Context | Parameters | Best For |
 | ----- | ---- | ------- | ---------- | -------- |
-| SmolLM2-135M Q4_K_M | 70MB | 8K | 135M | Instant loading, testing |
-| SmolLM2-360M Q4_K_M | 234MB | 8K | 360M | Very small, fast responses |
-| Qwen 2.5 0.5B Q4_K_M | 386MB | 4K | 500M | Tiny with great quality |
+| SmolLM2-135M Q4_K_M | 106MB | 8K | 135M | Instant loading, testing |
+| SmolLM2-360M Q4_K_M | 271MB | 8K | 360M | Very small, fast responses |
+| Qwen3 0.6B Q4_K_M | 397MB | 40K | 600M | Fast multilingual reasoning, hybrid thinking |
+| Qwen 2.5 0.5B Q4_K_M | 491MB | 4K | 500M | Tiny with great quality |
 
 ### Small (500MB -- 1GB)
 
 | Model | Size | Context | Parameters | Best For |
 | ----- | ---- | ------- | ---------- | -------- |
-| Qwen3 0.6B Q4_K_M | 530MB | 40K | 600M | Fast multilingual reasoning, hybrid thinking |
 | TinyLlama 1.1B Chat Q4_K_M | 670MB | 2K | 1.1B | Classic, fast and reliable |
-| Llama 3.2 1B Q4_K_M | 750MB | 128K | 1.2B | General purpose, huge context |
-| Qwen 2.5 1.5B Q4_K_M | 986MB | 32K | 1.5B | Multilingual |
+| Llama 3.2 1B Q4_K_M | 808MB | 128K | 1.2B | General purpose, huge context |
 
 ### Medium (1 -- 2GB)
 
 | Model | Size | Context | Parameters | Best For |
 | ----- | ---- | ------- | ---------- | -------- |
-| Qwen 2.5 Coder 1.5B Q4_K_M | 1.0GB | 32K | 1.5B | Code-specialized, programming |
 | SmolLM2 1.7B Q4_K_M | 1.06GB | 8K | 1.7B | Efficient, great per-param quality |
 | DeepSeek R1 1.5B Q4_K_M | 1.1GB | 128K | 1.5B | Reasoning/thinking, chain-of-thought |
+| Qwen 2.5 Coder 1.5B Q4_K_M | 1.12GB | 32K | 1.5B | Code-specialized, programming |
+| Qwen 2.5 1.5B Q4_K_M | 1.12GB | 32K | 1.5B | Multilingual |
 | Qwen3 1.7B Q4_K_M | 1.2GB | 40K | 1.7B | Multilingual reasoning, hybrid thinking |
-| Phi 3.5 Mini Q4_K_M | 1.24GB | 4K | 3.8B | Reasoning, coding |
-| Gemma 2 2B IT Q4_K_M | 1.3GB | 8K | 2B | Instruction following |
-| Llama 3.2 3B Q4_K_M | 1.93GB | 128K | 3.2B | High quality, huge context |
-| Qwen 2.5 3B Q4_K_M | 1.94GB | 32K | 3B | High quality multilingual |
+| Gemma 2 2B IT Q4_K_M | 1.71GB | 8K | 2B | Instruction following |
 
 ### Large (2 -- 5GB)
 
 | Model | Size | Context | Parameters | Best For |
 | ----- | ---- | ------- | ---------- | -------- |
-| Phi-4 Mini Q4_K_M | 2.3GB | 4K | 3.8B | Strong reasoning and coding |
-| Qwen3 4B Q4_K_M | 2.7GB | 40K | 4B | Excellent multilingual reasoning and code |
-| Qwen 2.5 Coder 7B Q4_K_M | 4.5GB | 32K | 7B | Best code generation quality |
+| Llama 3.2 3B Q4_K_M | 2.02GB | 128K | 3.2B | High quality, huge context |
+| Qwen 2.5 3B Q4_K_M | 2.1GB | 32K | 3B | High quality multilingual |
+| Phi 3.5 Mini Q4_K_M | 2.39GB | 4K | 3.8B | Reasoning, coding |
+| Phi-4 Mini Q4_K_M | 2.49GB | 4K | 3.8B | Strong reasoning and coding |
+| Qwen3 4B Q4_K_M | 2.5GB | 40K | 4B | Excellent multilingual reasoning and code |
 | Mistral 7B v0.3 Q4_K_M | 4.37GB | 32K | 7.2B | Strong general performance |
+| Qwen 2.5 Coder 7B Q4_K_M | 4.68GB | 32K | 7B | Best code generation quality |
 | DeepSeek R1 7B Q4_K_M | 4.7GB | 128K | 7B | Strong reasoning/thinking, 8GB+ RAM |
 | Llama 3.1 8B Q4_K_M | 4.92GB | 128K | 8B | Best quality (8GB+ RAM) |
 
@@ -177,7 +177,7 @@ These quantized models are curated for browser use (compatible with wllama 4). T
 
 | Model | Size | Context | Parameters | Best For |
 | ----- | ---- | ------- | ---------- | -------- |
-| Holo2 4B Q4_K_M | 2.8GB | 256K | 4B | UI grounding, browser-agent / GUI navigation |
+| Holo2 4B Q4_K_M | 2.72GB | 256K | 4B | UI grounding, browser-agent / GUI navigation |
 | Holo2 8B Q4_K_M | 5.1GB | 256K | 8B | Premium UI grounding, 8GB+ RAM required |
 | Gemma 4 E2B IT Q4_K_M | 3.46GB | 128K | 5.1B (2.3B eff.) | Google Gemma 4, vision + tool calling |
 | Gemma 4 E4B IT Q4_K_M | 5.41GB | 128K | 8B (~4B eff.) | Google Gemma 4, vision + tool calling, 8GB+ RAM |
@@ -186,16 +186,16 @@ These quantized models are curated for browser use (compatible with wllama 4). T
 
 | Model | Size | Dimensions | Parameters | Best For |
 | ----- | ---- | ---------- | ---------- | -------- |
-| Nomic Embed Text v1.5 Q4_K_M | 78MB | 768 | 137M | High-quality semantic search |
+| Nomic Embed Text v1.5 Q4_K_M | 84MB | 768 | 137M | High-quality semantic search |
 | MxBai Embed Large v1 Q4_K_M | 197MB | 1024 | 335M | Top-quality English embeddings |
-| BGE Small EN v1.5 Q8_0 | 35MB | 384 | 33M | Lightweight on-device embeddings |
+| BGE Small EN v1.5 Q8_0 | 37MB | 384 | 33M | Lightweight on-device embeddings |
 
 ### Reranker Models
 
 | Model | Size | Context | Parameters | Best For |
 | ----- | ---- | ------- | ---------- | -------- |
-| Jina Reranker v2 Q4_K_M | 163MB | 1K | 278M | Multilingual cross-encoder reranking |
-| BGE Reranker v2 M3 Q4_K_M | 218MB | 8K | 568M | Multilingual reranking, long context |
+| Jina Reranker v2 Q4_K_M | 222MB | 1K | 278M | Multilingual cross-encoder reranking |
+| BGE Reranker v2 M3 Q4_K_M | 438MB | 8K | 568M | Multilingual reranking, long context |
 
 Access them programmatically:
 
@@ -349,7 +349,7 @@ Both functions throw `HFApiError` with a `kind` discriminant — exactly three c
 | `'network'` | — | Fetch failure, non-OK status, or malformed response body. |
 
 <Callout type="warn" title="Network-dependent">
-  These calls hit the live HuggingFace API, so they are subject to network flakiness and rate limits. The authoritative live surface is the [Device & Model Lab block](https://localmode.ai/blocks/device/gguf-explorer), which browses 160,000+ GGUF models and inspects metadata via ~4KB Range reads without downloading full files.
+  These calls hit the live HuggingFace API, so they are subject to network flakiness and rate limits. The authoritative live surface is the [Device & Model Lab block](https://localmode.ai/blocks/device/gguf-explorer), which browses 160,000+ GGUF models and inspects metadata without downloading full files.
 </Callout>
 
 New exports: `searchGGUFModels`, `listGGUFFiles`, `HFApiError`, and the `HFSort`, `HFModelSearchResult`, `HFModelFile`, `HFApiErrorKind` types.

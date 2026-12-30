@@ -6,13 +6,13 @@ date: "2026-05-08"
 dateModified: "2026-05-25"
 faq:
   - question: "What is the recommended BGE embedding model for most browser applications?"
-    answer: "BGE-small-en-v1.5 at 33MB with 384 dimensions is LocalMode's default recommendation. It loads in seconds, works offline, and scores within 5% of much larger models on retrieval benchmarks."
+    answer: "BGE-small-en-v1.5 at 134MB with 384 dimensions is LocalMode's default recommendation. It loads in seconds, works offline, and scores within 5% of much larger models on retrieval benchmarks."
   - question: "How large is the BGE base embedding model download?"
-    answer: "BGE-base-en-v1.5 is 110MB and produces 768-dimensional embeddings. The larger dimension space captures finer semantic distinctions, which benefits use cases like legal document search and technical documentation retrieval."
+    answer: "BGE-base-en-v1.5 is 437MB and produces 768-dimensional embeddings. The larger dimension space captures finer semantic distinctions, which benefits use cases like legal document search and technical documentation retrieval."
   - question: "Do BGE embedding models require WebGPU?"
     answer: "No. Both BGE variants run through Transformers.js on WASM, meaning they work in every browser including Safari on iOS and Firefox without requiring WebGPU."
   - question: "Can I run BGE embeddings offline?"
-    answer: "Yes. After the initial model download (33MB or 110MB), BGE models are cached in the browser's Cache API and work entirely offline. No network connection is needed for subsequent use."
+    answer: "Yes. After the initial model download (134MB or 437MB), BGE models are cached in the browser's Cache API and work entirely offline. No network connection is needed for subsequent use."
 ---
 
 # BGE Embeddings Models in the Browser
@@ -21,15 +21,15 @@ BAAI's BGE embedding models - the most popular text embedding models for browser
 
 ## Overview
 
-The BGE Embeddings family is available through Transformers.js in LocalMode, with model sizes ranging from 33MB–110MB. The primary task for these models is **embedding**, and they can be used with any application built on the LocalMode SDK.
+The BGE Embeddings family is available through Transformers.js in LocalMode, with model sizes ranging from 134MB–437MB. The primary task for these models is **embedding**, and they can be used with any application built on the LocalMode SDK.
 
 Running BGE Embeddings models locally in the browser eliminates API costs, removes network latency, and keeps all user data on-device. After the initial model download, inference is instant and works offline. Each model variant targets a different trade-off between size, speed, and quality - choose based on your users' device capabilities and your application's requirements.
 
 ## Architecture and History
 
-BGE (BAAI General Embedding) models from the Beijing Academy of Artificial Intelligence are the de facto standard for browser-based text embeddings. BGE-small-en-v1.5 at just 33MB with 384 dimensions is LocalMode's default recommended embedding model - it loads in seconds, produces high-quality embeddings for English text, and scores within 5% of much larger models on retrieval benchmarks.
+BGE (BAAI General Embedding) models from the Beijing Academy of Artificial Intelligence are the de facto standard for browser-based text embeddings. BGE-small-en-v1.5 at just 134MB with 384 dimensions is LocalMode's default recommended embedding model - it loads in seconds, produces high-quality embeddings for English text, and scores within 5% of much larger models on retrieval benchmarks.
 
-For applications needing higher precision, BGE-base-en-v1.5 scales up to 768 dimensions at 110MB. The larger dimension space captures finer semantic distinctions, which matters for use cases like legal document search, technical documentation retrieval, and fine-grained content recommendation. The trade-off is 2x the storage per vector in your IndexedDB-backed VectorDB (768 vs 384 float32 values per embedding).
+For applications needing higher precision, BGE-base-en-v1.5 scales up to 768 dimensions at 437MB. The larger dimension space captures finer semantic distinctions, which matters for use cases like legal document search, technical documentation retrieval, and fine-grained content recommendation. The trade-off is 2x the storage per vector in your IndexedDB-backed VectorDB (768 vs 384 float32 values per embedding).
 
 Both models run through Transformers.js on WASM, meaning they work in every browser - including Safari on iOS and Firefox - without requiring WebGPU. They support batch embedding via embedMany() with automatic adaptive batching based on device capabilities. For most LocalMode applications, BGE-small-en-v1.5 is the right starting point; upgrade to base when retrieval quality becomes the bottleneck.
 
@@ -39,8 +39,8 @@ The following table lists every BGE Embeddings variant available through LocalMo
 
 | Model ID | Provider | Size | Speed | Quality | Dims | Device |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Xenova/bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) | Transformers.js | 33MB | Fast | Good | 384 | WASM |
-| [Xenova/bge-base-en-v1.5](https://huggingface.co/BAAI/bge-base-en-v1.5) | Transformers.js | 110MB | Medium | High | 768 | WASM |
+| [Xenova/bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) | Transformers.js | 134MB | Fast | Good | 384 | WASM |
+| [Xenova/bge-base-en-v1.5](https://huggingface.co/BAAI/bge-base-en-v1.5) | Transformers.js | 437MB | Medium | High | 768 | WASM |
 
 ### Size Distribution
 
@@ -95,7 +95,7 @@ BGE Embeddings models are a strong choice when:
 
 - **You need text embeddings** - BGE Embeddings is optimized for embedding tasks with models across multiple size tiers.
 - **Browser compatibility matters** - Available through 1 provider (transformers), ensuring coverage across Chrome, Firefox, Safari, and Edge.
-- **Size flexibility is important** - The 33MB–110MB range means you can target everything from mobile devices to high-end desktops with the same model family.
+- **Size flexibility is important** - The 134MB–437MB range means you can target everything from mobile devices to high-end desktops with the same model family.
 
 
 ## HuggingFace Model Cards
@@ -109,7 +109,7 @@ BGE Embeddings models are a strong choice when:
 
 ## Methodology
 
-Model sizes (33MB for bge-small-en-v1.5, 110MB for bge-base-en-v1.5) were verified against the `model_int8.onnx` and `model_quantized.onnx` files in the respective Xenova HuggingFace repositories. Embedding dimensions (384, 768) and max sequence length (512 tokens) were verified from the BAAI model cards. MTEB benchmark scores (62.17 average for small, 63.55 for base, 64.23 for large) were sourced from the official BAAI HuggingFace model cards. The "within 5% of much larger models" claim refers to BGE-small (62.17) vs BGE-large-en-v1.5 (64.23), a gap of approximately 3.2%. Performance tiers (speed, quality) reflect LocalMode's curated assessments based on model size and architecture. Always benchmark on your target devices before production deployment.
+Model sizes (134MB for bge-small-en-v1.5, 437MB for bge-base-en-v1.5) are those of the default `model.onnx` files plus the tokenizer in the respective Xenova HuggingFace repositories. The int8 files, loaded with `quantized: true`, are 34MB and 110MB. Embedding dimensions (384, 768) and max sequence length (512 tokens) were verified from the BAAI model cards. MTEB benchmark scores (62.17 average for small, 63.55 for base, 64.23 for large) were sourced from the official BAAI HuggingFace model cards. The "within 5% of much larger models" claim refers to BGE-small (62.17) vs BGE-large-en-v1.5 (64.23), a gap of approximately 3.2%. Performance tiers (speed, quality) reflect LocalMode's curated assessments based on model size and architecture. Always benchmark on your target devices before production deployment.
 
 ## Sources
 

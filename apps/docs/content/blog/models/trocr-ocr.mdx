@@ -6,11 +6,11 @@ date: "2026-05-16"
 dateModified: "2026-05-25"
 faq:
   - question: "What types of text can TrOCR recognize?"
-    answer: "TrOCR has two variants: trocr-small-printed for printed text (receipts, business cards, screenshots) and trocr-small-handwritten for handwritten text (notes, forms). Both are approximately 120MB."
+    answer: "TrOCR has two variants: trocr-small-printed for printed text (receipts, business cards, screenshots) and trocr-small-handwritten for handwritten text (notes, forms). Both are approximately 251MB."
   - question: "Can TrOCR read full pages of text?"
     answer: "No. TrOCR processes one line of text at a time. For best results, crop the input image to a single text line. For full document-level OCR with table and formula support, see GLM-OCR and LightOnOCR-2."
   - question: "How large is the TrOCR model download?"
-    answer: "Both TrOCR variants (printed and handwritten) are approximately 120MB each. The model uses a DeiT-Small encoder with a MiniLM decoder totalling about 62M parameters."
+    answer: "Both TrOCR variants (printed and handwritten) are approximately 251MB each. The model uses a DeiT-Small encoder with a MiniLM decoder totalling about 62M parameters."
   - question: "Does TrOCR require WebGPU?"
     answer: "No. TrOCR runs through Transformers.js on WASM and works in all modern browsers without requiring WebGPU. All image processing happens client-side, so sensitive documents never leave the device."
 ---
@@ -21,7 +21,7 @@ Microsoft's TrOCR - transformer-based OCR models for extracting printed and hand
 
 ## Overview
 
-The TrOCR Optical Character Recognition family is available through Transformers.js in LocalMode, with model sizes ranging from 120MB. The primary task for these models is **ocr**, and they can be used with any application built on the LocalMode SDK.
+The TrOCR Optical Character Recognition family is available through Transformers.js in LocalMode, with model sizes ranging from 251MB. The primary task for these models is **ocr**, and they can be used with any application built on the LocalMode SDK.
 
 Running TrOCR Optical Character Recognition models locally in the browser eliminates API costs, removes network latency, and keeps all user data on-device. After the initial model download, inference runs entirely offline. Each model variant targets a different trade-off between size, speed, and quality - choose based on your users' device capabilities and your application's requirements.
 
@@ -31,7 +31,7 @@ TrOCR (Transformer-based Optical Character Recognition) by Microsoft combines a 
 
 The small variant pairs a DeiT-Small encoder with a MiniLM decoder - totalling approximately 62M parameters. Unlike document-level models, TrOCR processes **one line of text at a time**. For best results, crop the input image to a single text line; feeding a full page will only capture the most prominent line.
 
-The model excels at processing images of printed or handwritten text - receipts, business cards, book pages, screenshots, and handwritten notes. At around 120MB download size, it is practical for applications where text extraction from images is a core feature: expense tracker apps that scan receipts, note-taking apps that OCR whiteboard photos, and accessibility tools that read text in images. All processing happens in the browser via Transformers.js, so sensitive document images never leave the device. For document-level OCR (tables, formulas, structured data), see GLM-OCR and LightOnOCR-2.
+The model excels at processing images of printed or handwritten text - receipts, business cards, book pages, screenshots, and handwritten notes. At around 251MB download size, it is practical for applications where text extraction from images is a core feature: expense tracker apps that scan receipts, note-taking apps that OCR whiteboard photos, and accessibility tools that read text in images. All processing happens in the browser via Transformers.js, so sensitive document images never leave the device. For document-level OCR (tables, formulas, structured data), see GLM-OCR and LightOnOCR-2.
 
 ## Variant Comparison
 
@@ -39,8 +39,8 @@ The following table lists every TrOCR Optical Character Recognition variant avai
 
 | Model ID | Provider | Size | Speed | Quality | Context | Device |
 | --- | --- | --- | --- | --- | --- | --- |
-| [Xenova/trocr-small-printed](https://huggingface.co/Xenova/trocr-small-printed) | Transformers.js | ~120MB | Medium | Good | - | WASM |
-| [Xenova/trocr-small-handwritten](https://huggingface.co/Xenova/trocr-small-handwritten) | Transformers.js | ~120MB | Medium | Good | - | WASM |
+| [Xenova/trocr-small-printed](https://huggingface.co/Xenova/trocr-small-printed) | Transformers.js | ~251MB | Medium | Good | - | WASM |
+| [Xenova/trocr-small-handwritten](https://huggingface.co/Xenova/trocr-small-handwritten) | Transformers.js | ~251MB | Medium | Good | - | WASM |
 
 ### Size Distribution
 
@@ -96,7 +96,7 @@ TrOCR Optical Character Recognition models are a strong choice when:
 
 - **You need ocr** - TrOCR Optical Character Recognition is optimized for ocr tasks with models across multiple size tiers.
 - **Browser compatibility matters** - Available through 1 provider (transformers), ensuring coverage across Chrome, Firefox, Safari, and Edge.
-- **Size flexibility is important** - The 120MB range means you can target everything from mobile devices to high-end desktops with the same model family.
+- **Size flexibility is important** - The 251MB download means you can target everything from mobile devices to high-end desktops with the same model family.
 
 
 ## HuggingFace Model Cards
@@ -110,7 +110,7 @@ TrOCR Optical Character Recognition models are a strong choice when:
 
 ## Methodology
 
-Model availability and provider support is verified directly from LocalMode's source code: `packages/transformers/src/models.ts` (the `OCR_MODELS` catalog) and `packages/transformers/src/implementations/ocr.ts`. Download size (~120MB) reflects the curated estimate in LocalMode's official [OCR guide](/docs/transformers/ocr), consistent with the Xenova ONNX model repository. The 62M parameter count comes from the original TrOCR paper (Li et al., 2021). Speed and quality tiers are LocalMode's curated assessments based on architecture and quantization; always benchmark on your target devices before production deployment.
+Model availability and provider support is verified directly from LocalMode's source code: `packages/transformers/src/models.ts` (the `OCR_MODELS` catalog) and `packages/transformers/src/implementations/ocr.ts`. Download size (~251MB) reflects the curated estimate in LocalMode's official [OCR guide](/docs/transformers/ocr), consistent with the Xenova ONNX model repository. The 62M parameter count comes from the original TrOCR paper (Li et al., 2021). Speed and quality tiers are LocalMode's curated assessments based on architecture and quantization; always benchmark on your target devices before production deployment.
 
 ## Sources
 

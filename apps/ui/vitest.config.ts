@@ -1,7 +1,17 @@
 import { defineConfig } from 'vitest/config';
+import { readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 
 const r = (p: string) => fileURLToPath(new URL(p, import.meta.url));
+
+// The exact-name `paths` of tsconfig.json (`@/components/<item>`, `@/hooks/<item>`)
+// map each installed specifier to its registry source, so tests can render whole blocks.
+const { compilerOptions } = JSON.parse(readFileSync(r('./tsconfig.json'), 'utf8')) as {
+  compilerOptions: { paths: Record<string, string[]> };
+};
+const itemAliases = Object.entries(compilerOptions.paths)
+  .filter(([find]) => !find.includes('*'))
+  .map(([find, [target]]) => ({ find: new RegExp(`^${find}$`), replacement: r(target) }));
 
 // apps/ui unit tests. Scoped to `scripts/**/*.test.ts` ONLY, so the standalone
 // tsx assertion scripts (`scripts/check-*.ts`, run directly, not via Vitest) are
@@ -29,6 +39,7 @@ export default defineConfig({
         find: '@/components/option-list',
         replacement: r('./registry/localmode/input-controls/option-list/option-list.tsx'),
       },
+      ...itemAliases,
       { find: '@/registry', replacement: r('./registry') },
       { find: '@/lib', replacement: r('./src/lib') },
       // The block-markdown builder reads the gallery catalog + category map.

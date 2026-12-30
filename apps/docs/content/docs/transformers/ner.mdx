@@ -22,7 +22,7 @@ Extract named entities — people, organizations, locations, and miscellaneous e
 
 | Model | Size | Entity Types | Use Case |
 |-------|------|--------------|----------|
-| `Xenova/bert-base-NER` | ~110MB | PER, ORG, LOC, MISC | General-purpose NER |
+| `Xenova/bert-base-NER` | ~432MB, or ~110MB with `quantized: true` | PER, ORG, LOC, MISC | General-purpose NER |
 
 ## Entity Types
 
@@ -49,15 +49,9 @@ const { entities } = await extractEntities({
   abortSignal: controller.signal,
 });
 
-// Strip BIO prefix from entity types (B-PER → PER, I-ORG → ORG)
-const cleaned = entities.map((e) => ({
-  ...e,
-  type: e.type.replace(/^[BI]-/, ''),
-}));
-
-// Redact entities by replacing with placeholder
+// Replace every entity with a placeholder such as [PER], from the end to the start
 let redacted = document;
-for (const entity of cleaned.reverse()) {
+for (const entity of entities.toReversed()) {
   redacted =
     redacted.slice(0, entity.start) +
     `[${entity.type}]` +
@@ -65,10 +59,20 @@ for (const entity of cleaned.reverse()) {
 }
 ```
 
+Every entity covers whole words, and `entity.text` equals `document.slice(entity.start, entity.end)`. Entities are in order and do not overlap. A text longer than the model's limit (512 tokens) is read in overlapping parts, so nothing at its end is skipped.
+
+<Callout type="warn" title="The model misses names">
+  No NER model finds everything. `Xenova/bert-base-NER` was trained on English news text: it misses
+  most names in lowercase and some rare ones, and it can take a word for a name. A person must
+  check the result before a redacted text is shared.
+</Callout>
+
+To hide emails, phone numbers, and card numbers too, find them with [`detectPII()`](/docs/core/security#pii-redaction) in the **original** text and merge the positions. Redacting in two steps leaves parts readable: the model can take `IVAN` in `IVAN@EXAMPLE.COM` for a name, and `[PER]@EXAMPLE.COM` no longer looks like an email.
+
 ## Best Practices
 
 <Callout type="tip" title="NER Tips">
-  1. **Handle BIO prefixes** — Raw output uses B-/I- prefixes (B-PER, I-PER); strip them for display
+  1. **Types have no prefix** — `type` is `PER`, not `B-PER` or `I-PER`
   2. **Use offsets for redaction** — `start`/`end` give exact character positions for replacement
   3. **Process in reverse** — When redacting, work from end to start to preserve offsets
   4. **Filter by score** — Low-confidence entities may be false positives

@@ -8,7 +8,7 @@ faq:
   - question: "Does Safari on iOS support WebGPU for AI inference?"
     answer: "WebGPU is enabled by default from iOS 26 onward with no documented chip restriction. On iOS 17.4 through 18.7, WebGPU was present but disabled by default. For earlier iOS versions or when WebGPU is unavailable, LocalMode falls back to WASM-based inference via wllama or Transformers.js."
   - question: "What is the maximum model size that works on iPhone?"
-    answer: "iOS Safari typically limits tab memory to 1-1.5GB. Models larger than about 800MB frequently cause tab crashes. Recommended models for iOS include SmolLM2-135M (70MB) and Qwen2.5-0.5B (386MB for 4GB+ devices). Use detectCapabilities() to select an appropriate model for the device."
+    answer: "iOS Safari typically limits tab memory to 1-1.5GB. Models larger than about 800MB frequently cause tab crashes. Recommended models for iOS include SmolLM2-135M (106MB) and Qwen2.5-0.5B (491MB for 4GB+ devices). Use detectCapabilities() to select an appropriate model for the device."
   - question: "Does LocalMode work in Safari Private Browsing on iOS?"
     answer: "AI inference works, but IndexedDB is ephemeral in Safari Private Browsing on iOS — IndexedDB works but uses in-memory storage that is cleared when the session ends. Models must be re-downloaded each session. LocalMode detects this with a probe write and falls back to MemoryStorage. For offline use, pre-cache models in a normal browsing session."
   - question: "What is the minimum iOS version needed for LocalMode?"
@@ -49,7 +49,7 @@ Each feature in the matrix above maps to specific LocalMode capabilities:
 
 ## Fallback Strategies
 
-iOS is the most constrained platform for LocalMode. Use small models exclusively: SmolLM2-135M (70MB), Qwen2.5-0.5B (386MB), or BGE-small (33MB). Models above 800MB risk crashing the Safari tab due to iOS memory limits. Private Browsing blocks IndexedDB - detect with a probe write and fall back to MemoryStorage. For apps that must work offline on iOS, pre-cache models during a normal browsing session and inform users that Private Browsing won't persist data.
+iOS is the most constrained platform for LocalMode. Use small models exclusively: SmolLM2-135M (106MB), Qwen2.5-0.5B (491MB), or BGE-small (134MB). Models above 800MB risk crashing the Safari tab due to iOS memory limits. Private Browsing blocks IndexedDB - detect with a probe write and fall back to MemoryStorage. For apps that must work offline on iOS, pre-cache models during a normal browsing session and inform users that Private Browsing won't persist data.
 
 LocalMode is designed with progressive enhancement in mind. The core principle: detect capabilities at runtime and use the best available path. The `@localmode/core` package exports detection utilities for this purpose:
 
@@ -89,7 +89,7 @@ import { detectCapabilities } from '@localmode/core';
 const caps = await detectCapabilities();
 const modelId = caps.hardware.memory && caps.hardware.memory < 4096
   ? 'SmolLM2-135M-Instruct-Q4_K_M'  // 105MB, safe for 2-4GB devices
-  : 'Qwen2.5-0.5B-Instruct-Q4_K_M'; // 386MB, needs 4GB+ RAM
+  : 'Qwen2.5-0.5B-Instruct-Q4_K_M'; // 491MB, needs 4GB+ RAM
 ```
 
 ## Recommended Providers

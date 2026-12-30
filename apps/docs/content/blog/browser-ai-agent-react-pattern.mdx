@@ -10,7 +10,7 @@ faq:
   - question: "What safety guards does LocalMode's agent framework provide?"
     answer: "Four guards: maxSteps (default 10) caps the number of iterations, maxDurationMs sets a wall-clock timeout, loop detection terminates if the model repeats identical tool calls three times, and AbortSignal support allows cancellation at any point. Each produces a specific finishReason for diagnostics."
   - question: "Which model is recommended for building browser-based AI agents?"
-    answer: "Qwen3 1.7B (1.1 GB download) is the recommended starting point. It supports 32K token context and dual-mode capability for both step-by-step reasoning and fast responses. For complex multi-tool research tasks requiring 6+ steps, Qwen3 8B (4.5 GB) significantly improves reliability."
+    answer: "Qwen3 1.7B (980 MB download) is the recommended starting point. It supports 32K token context and dual-mode capability for both step-by-step reasoning and fast responses. For complex multi-tool research tasks requiring 6+ steps, Qwen3 8B (4.5 GB) significantly improves reliability."
   - question: "Can a browser AI agent remember previous conversations?"
     answer: "Yes, via createAgentMemory() which creates a VectorDB-backed semantic memory. Before each run, the agent retrieves relevant context from past interactions using embedding similarity. After each run, the prompt and answer are stored. A 'recall' tool can also give the agent active control over when it searches its memory."
 ---
@@ -409,11 +409,11 @@ The agent framework is provider-agnostic - it works with any `LanguageModel` fro
 | Model | Provider | Download | Tool Calling Quality | Best For |
 |-------|----------|----------|---------------------|----------|
 | Qwen3 8B | WebLLM | 4.5 GB | Excellent | Complex multi-tool research |
-| Qwen3 1.7B | WebLLM | 1.1 GB | Good | Simple tasks, demos, quick prototypes |
+| Qwen3 1.7B | WebLLM | 980 MB | Good | Simple tasks, demos, quick prototypes |
 | Phi 3.5 Mini | WebLLM | 2.1 GB | Good | General-purpose agents |
 | Llama 3.2 1B | WebLLM | 712 MB | Basic | Single-tool tasks |
 
-Qwen3 1.7B hits a practical sweet spot for browser agents. At 1.1 GB quantized, it downloads quickly and fits comfortably in GPU memory on most laptops and desktops. The model supports a 32K token context window, uses grouped query attention with 16 query heads and 8 key-value heads, and ships with dual-mode capability (thinking mode for step-by-step reasoning, non-thinking mode for fast responses). For complex tasks where the agent needs 6 or more steps with multiple tools, stepping up to Qwen3 8B significantly improves reliability.
+Qwen3 1.7B hits a practical sweet spot for browser agents. At 980 MB quantized, it downloads quickly and fits comfortably in GPU memory on most laptops and desktops. The model supports a 32K token context window, uses grouped query attention with 16 query heads and 8 key-value heads, and ships with dual-mode capability (thinking mode for step-by-step reasoning, non-thinking mode for fast responses). For complex tasks where the agent needs 6 or more steps with multiple tools, stepping up to Qwen3 8B significantly improves reliability.
 
 <Callout type="info" title="Model recommendation">
   For reliable browser-based agents, start with **Qwen3 1.7B** for development and demos. Move to **Qwen3 8B** when you need production-grade multi-step reasoning with three or more tools.

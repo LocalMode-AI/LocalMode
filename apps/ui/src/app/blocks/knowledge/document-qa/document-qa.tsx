@@ -43,7 +43,7 @@ import { MultiStepPipelineTracker } from '@/components/pipeline-tracker';
 
 /** Corpus embedding model (grounds the extractive "Corpus top chunk" mode). */
 const EMBEDDING_MODEL_ID = 'Xenova/bge-small-en-v1.5';
-const EMBEDDING_MODEL_META = { name: 'BGE Small EN v1.5', size: '~34 MB' };
+const EMBEDDING_MODEL_META = { name: 'BGE Small EN v1.5', size: '~134 MB' };
 
 /**
  * A grounded-answer language model for the engine contract. Document QA never
@@ -56,11 +56,11 @@ const ANSWER_MODEL_ID = 'onnx-community/granite-4.0-350m-ONNX-web';
 
 /** Extractive QA model (packages/transformers QUESTION_ANSWERING_MODELS.DISTILBERT_SQUAD). */
 const QA_MODEL_ID = 'Xenova/distilbert-base-cased-distilled-squad';
-const QA_MODEL_SIZE = '~260 MB';
+const QA_MODEL_SIZE = '~262 MB';
 
 /** Document QA model (packages/transformers DOCUMENT_QA_MODELS.DONUT_DOCVQA). */
 const DONUT_MODEL_ID = 'Xenova/donut-base-finetuned-docvqa';
-const DONUT_MODEL_SIZE = '~800 MB';
+const DONUT_MODEL_SIZE = '~821 MB';
 
 /** Accepted document-image types (invoice-qa parity). */
 const DOC_IMAGE_TYPES = ['image/png', 'image/jpeg', 'image/webp'];
@@ -235,7 +235,7 @@ interface Corpus {
  *   render with High/Medium/Low confidence tiers.
  * - **Document QA** — `Xenova/donut-base-finetuned-docvqa` over an uploaded
  *   invoice/receipt image ("What is the total amount?"), gated behind an
- *   explicit ~800 MB load.
+ *   explicit ~821 MB load.
  *
  * Every model download is gated behind an explicit in-block action.
  */
@@ -291,10 +291,10 @@ export function DocumentQaBlock() {
 
   const addDraft = async () => {
     if (!draftTrimmed || busy) return;
-    await kb.addDocuments([
+    const added = await kb.addDocuments([
       { title: deriveTitle(draftTrimmed), text: draftTrimmed, source: 'text' },
     ]);
-    setDraft('');
+    if (added) setDraft('');
   };
 
   const loadSamples = async () => {
@@ -378,11 +378,14 @@ export function DocumentQaBlock() {
     await kb.clearAll();
   };
 
+  // A failed engine or model switch leaves no engine; loadModel() finishes it.
+  const loadFailed = kb.modelStatus === 'error' || (!kb.engine && !kb.busy && kb.error !== null);
+
   /* ── status line ── */
 
   const errorText = kb.error;
   const tick = kb.ingestProgress;
-  const working = busy || (!kb.engine && hasDocs);
+  const working = busy || (!kb.engine && hasDocs && !loadFailed);
   const statusText = working
     ? kb.modelStatus === 'loading'
       ? `loading embedding model… ${Math.round(kb.modelProgress * 100)}%`
@@ -411,7 +414,7 @@ export function DocumentQaBlock() {
         </p>
       )}
 
-      {/* ── embedding-model gate (grounds the corpus path; ~34 MB) ── */}
+      {/* ── embedding-model gate (grounds the corpus path; ~134 MB) ── */}
       <div
         data-status={kb.modelStatus}
         data-model-id={kb.embeddingModelId}
@@ -423,6 +426,20 @@ export function DocumentQaBlock() {
             Corpus embedding model: <span className="font-medium">{EMBEDDING_MODEL_META.name}</span>{' '}
             ({EMBEDDING_MODEL_META.size}) - not loaded. It downloads on the first corpus ingest.
           </p>
+        ) : loadFailed ? (
+          <div className="flex flex-wrap items-center gap-2">
+            <p className="text-xs text-muted-foreground">
+              <span className="font-medium">{EMBEDDING_MODEL_META.name}</span>{' '}
+              ({EMBEDDING_MODEL_META.size}) did not load.
+            </p>
+            <button
+              type="button"
+              onClick={() => void kb.loadModel().catch(() => {/* surfaced via kb.error */})}
+              className="inline-flex h-7 items-center rounded-md bg-primary px-3 text-xs font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+            >
+              Try again
+            </button>
+          </div>
         ) : (
           <ModelDownloader
             name={EMBEDDING_MODEL_META.name}

@@ -409,6 +409,9 @@ function TrackerSurface<T>({
     await tracker.start();
   };
 
+  /** Start again after a failure; a camera that is already on stays on. */
+  const retry = () => (webcam.isActive ? tracker.start() : toggle());
+
   const errorText = webcam.error?.message ?? tracker.error?.message ?? null;
   const statusValue = errorText
     ? 'error'
@@ -474,7 +477,7 @@ function TrackerSurface<T>({
             <p className="text-xs text-destructive">{errorText}</p>
             <button
               type="button"
-              onClick={() => void toggle()}
+              onClick={() => void retry()}
               className="inline-flex h-6 items-center gap-1 rounded-md border border-border px-2 text-xs font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
             >
               <RotateCcw className="h-3 w-3" aria-hidden />

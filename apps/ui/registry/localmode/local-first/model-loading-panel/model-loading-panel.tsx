@@ -6,6 +6,7 @@ import { cn } from '@/registry/localmode/lib/utils';
 import {
   DownloadProgress,
   formatContext,
+  isDownloaded,
   type DownloadProgressValue,
 } from '@/registry/localmode/local-first/model-downloader/model-downloader';
 
@@ -30,14 +31,14 @@ export interface ModelLoadingPanelProps {
 /**
  * A full-height "waiting for model" splash — the richer, blocking sibling of
  * `ModelDownloader`. Combines model metadata (size, context length, category,
- * a cached-vs-downloading badge) with a progress bar and a two-path help
+ * a downloading / from-cache / starting badge) with a progress bar and a two-path help
  * message: a first-download note ("This is a one-time download — it'll be
  * instant next time") vs a cache-load note. Composes `DownloadProgress` and
  * binds to `useModelLoad` (`progressValue`, `cached`, `status`).
  *
  * @example
  * ```tsx
- * <ModelLoadingPanel name="Llama 3.2 1B" size="1.2 GB" progress={progressValue} />
+ * <ModelLoadingPanel name="Llama 3.2 1B" size="712 MB" progress={progressValue} />
  * ```
  */
 export function ModelLoadingPanel({
@@ -75,7 +76,11 @@ export function ModelLoadingPanel({
               : 'border-primary/30 bg-primary/5 text-primary',
           )}
         >
-          {isCached ? 'Loading from cache' : 'Downloading'}
+          {isDownloaded(progress)
+            ? 'Starting the model'
+            : isCached
+              ? 'Loading from cache'
+              : 'Downloading'}
         </span>
       </div>
 

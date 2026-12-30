@@ -45,8 +45,8 @@ const DEFAULT_MODEL_ID = 'Xenova/clip-vit-base-patch32';
 
 /** Model catalog: CLIP default + SigLIP alternative (768-dim, incompatible vector space). */
 const MODEL_CATALOG: PhotoSearchModel[] = [
-  { id: 'Xenova/clip-vit-base-patch32', name: 'CLIP ViT-B/32', size: '~350 MB', dimensions: 512 },
-  { id: 'Xenova/siglip-base-patch16-224', name: 'SigLIP Base', size: '~400 MB', dimensions: 768 },
+  { id: 'Xenova/clip-vit-base-patch32', name: 'CLIP ViT-B/32', size: '~1.21 GB', dimensions: 512 },
+  { id: 'Xenova/siglip-base-patch16-224', name: 'SigLIP Base', size: '~1.63 GB', dimensions: 768 },
 ];
 
 /** Look up a catalog model by id (falls back to the default). */
@@ -256,7 +256,7 @@ export function DuplicateFinderBlock() {
         </div>
 
         <div className="flex min-w-0 flex-1 flex-col gap-2">
-          {lib.modelStatus === 'idle' ? (
+          {lib.modelStatus === 'idle' || lib.modelStatus === 'error' ? (
             <>
               <p className="text-sm text-muted-foreground">
                 <span className="font-medium text-foreground">{model.name}</span> ({model.size}) -
@@ -265,10 +265,10 @@ export function DuplicateFinderBlock() {
               </p>
               <button
                 type="button"
-                onClick={() => void lib.loadModel()}
+                onClick={() => void lib.loadModel().catch(() => {/* surfaced via lib.error */})}
                 className="inline-flex h-9 w-fit items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
               >
-                Load {model.name}
+                {lib.modelStatus === 'error' ? 'Try again' : `Load ${model.name}`}
               </button>
             </>
           ) : (

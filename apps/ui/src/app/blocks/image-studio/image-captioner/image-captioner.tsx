@@ -17,7 +17,7 @@ import { transformers } from '@localmode/transformers';
 
 import { MediaDropzone } from '@/components/media-dropzone';
 
-/** ViT-GPT2 image-captioning model (~230MB). */
+/** ViT-GPT2 image-captioning model (~960 MB). */
 const CAPTIONER_MODEL_ID = 'Xenova/vit-gpt2-image-captioning';
 
 let captioner: ReturnType<typeof transformers.captioner> | null = null;
@@ -85,7 +85,7 @@ export function ImageCaptionerBlock() {
       <div className="flex flex-wrap items-center justify-between gap-2">
         <p role="status" aria-live="polite" className="text-xs text-muted-foreground">
           {state === 'processing'
-            ? 'Generating caption… (first run downloads ~230MB)'
+            ? 'Generating caption… (first run downloads ~960 MB)'
             : items.length > 0
               ? 'Captioned'
               : 'On-device image captioning - nothing leaves your browser'}

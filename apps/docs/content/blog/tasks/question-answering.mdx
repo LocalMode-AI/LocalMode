@@ -6,13 +6,13 @@ date: "2026-05-13"
 dateModified: "2026-07-04"
 faq:
   - question: "What is the best model for question answering in the browser?"
-    answer: "Xenova/distilbert-base-cased-distilled-squad (~65MB quantized) is recommended. It achieves F1 87.1 on SQuAD v1.1 and handles proper nouns well. The uncased variant is useful when input text is lowercased or mixed case."
+    answer: "Xenova/distilbert-base-cased-distilled-squad (~262MB) is recommended. It achieves F1 87.1 on SQuAD v1.1 and handles proper nouns well. The uncased variant is useful when input text is lowercased or mixed case."
   - question: "How is extractive QA different from LLM-based question answering?"
     answer: "Extractive QA finds the exact substring in a context passage that answers a question, making it hallucination-free by design. LLMs generate new text which may include information not in the source. Extractive QA is also faster since it requires only a single forward pass."
   - question: "Does browser-based question answering work offline?"
-    answer: "Yes. After the initial ~65MB model download, extractive question answering runs entirely in the browser with no server or API key required. All data stays on-device."
+    answer: "Yes. After the initial ~262MB model download, extractive question answering runs entirely in the browser with no server or API key required. All data stays on-device."
   - question: "How large is the model download for extractive QA?"
-    answer: "Both the cased and uncased DistilBERT variants are approximately 65MB (quantized ONNX). This is a one-time download that is cached for subsequent use."
+    answer: "Both the cased and uncased DistilBERT variants are approximately 262MB. This is a one-time download that is cached for subsequent use."
 ---
 
 # Extractive Question Answering in the Browser
@@ -46,7 +46,7 @@ import { answerQuestion } from '@localmode/core';
 import { transformers } from '@localmode/transformers';
 ```
 
-The recommended starting model is **Xenova/distilbert-base-cased-distilled-squad** - it provides the best balance of quality, speed, and download size for most applications (~65MB quantized ONNX).
+The recommended starting model is **Xenova/distilbert-base-cased-distilled-squad** - it provides the best balance of quality, speed, and download size for most applications (~262MB).
 
 ## Code Example
 
@@ -73,10 +73,10 @@ The following models support extractive question answering through LocalMode. Ch
 
 | Model | Provider | Size | Speed | Quality |
 | --- | --- | --- | --- | --- |
-| Xenova/distilbert-base-cased-distilled-squad | Transformers.js | ~65MB | Fast | Good (F1 87.1 on SQuAD v1.1) |
-| Xenova/distilbert-base-uncased-distilled-squad | Transformers.js | ~65MB | Fast | Good |
+| Xenova/distilbert-base-cased-distilled-squad | Transformers.js | ~262MB | Fast | Good (F1 87.1 on SQuAD v1.1) |
+| Xenova/distilbert-base-uncased-distilled-squad | Transformers.js | ~266MB | Fast | Good |
 
-**Choosing a model:** For most applications, start with the recommended model (`Xenova/distilbert-base-cased-distilled-squad`). The cased variant handles proper nouns better; the uncased variant (`Xenova/distilbert-base-uncased-distilled-squad`) is useful when input text is lowercased or mixed case. Both use the quantized (~65MB) ONNX files by default.
+**Choosing a model:** For most applications, start with the recommended model (`Xenova/distilbert-base-cased-distilled-squad`). The cased variant handles proper nouns better; the uncased variant (`Xenova/distilbert-base-uncased-distilled-squad`) is useful when input text is lowercased or mixed case. Both use the full-precision (~262MB) ONNX files by default.
 
 ## Cloud vs Local: Cost and Privacy Comparison
 

@@ -538,3 +538,103 @@ describe('LiveTranscriber abort and dispose', () => {
     expect(controller.state).toBe('disposed');
   });
 });
+
+describe('LiveTranscriber releases the microphone', () => {
+  /** getUserMedia that stays open until the test answers it, like a permission prompt. */
+  function pendingMicrophone() {
+    const track = new MockMediaStreamTrack();
+    let grant!: () => void;
+    navigator.mediaDevices.getUserMedia = vi.fn(
+      () =>
+        new Promise<MediaStream>((resolve) => {
+          grant = () => resolve(new MockMediaStream([track]) as unknown as MediaStream);
+        })
+    ) as typeof navigator.mediaDevices.getUserMedia;
+    return { track, grant: () => grant() };
+  }
+
+  it('stops the track when the caller aborted before the permission was granted', async () => {
+    const { track, grant } = pendingMicrophone();
+    const ac = new AbortController();
+    const pending = createLiveTranscriber({
+      model: createMockSpeechToTextModel(),
+      vad: new InMemoryVAD(),
+      abortSignal: ac.signal,
+    });
+    ac.abort();
+    grant();
+
+    await expect(pending).rejects.toThrow();
+    expect(track.readyState).toBe('ended');
+  });
+
+  it('stops the track when the audio graph cannot be built', async () => {
+    const { track, grant } = pendingMicrophone();
+    (globalThis as { AudioContext: unknown }).AudioContext = class extends MockAudioContext {
+      createMediaStreamSource = vi.fn(() => {
+        throw new Error('no audio graph');
+      });
+    };
+    const pending = createLiveTranscriber({
+      model: createMockSpeechToTextModel(),
+      vad: new InMemoryVAD(),
+    });
+    grant();
+
+    await expect(pending).rejects.toThrow('no audio graph');
+    expect(track.readyState).toBe('ended');
+  });
+
+  it('stop() during a start() that is still resuming audio wins', async () => {
+    let resumed!: () => void;
+    (globalThis as { AudioContext: unknown }).AudioContext = class extends MockAudioContext {
+      state: AudioContextState = 'suspended';
+      resume = vi.fn(
+        () =>
+          new Promise<void>((resolve) => {
+            resumed = resolve;
+          })
+      );
+    };
+    const vad = new InMemoryVAD();
+    const controller = await createLiveTranscriber({ model: createMockSpeechToTextModel(), vad });
+
+    const started = controller.start();
+    await controller.stop();
+    resumed();
+    await started;
+
+    expect(controller.state).toBe('idle');
+    expect(vad.startCalls).toBe(0);
+    await controller.dispose();
+  });
+
+  it('stop() during a start() that is still starting the VAD stops the VAD', async () => {
+    let vadReady!: () => void;
+    let running = false;
+    const vad = new InMemoryVAD();
+    vad.start = async () => {
+      await new Promise<void>((resolve) => {
+        vadReady = resolve;
+      });
+      running = true;
+    };
+    vad.stop = async () => {
+      running = false;
+    };
+    const controller = await createLiveTranscriber({
+      model: createMockSpeechToTextModel(),
+      mode: 'open-mic',
+      vad,
+    });
+
+    const started = controller.start();
+    await controller.stop();
+    vadReady();
+    await started;
+
+    expect(controller.state).toBe('idle');
+    expect(running).toBe(false);
+    await controller.dispose();
+  });
+});

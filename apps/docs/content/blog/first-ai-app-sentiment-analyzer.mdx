@@ -6,9 +6,9 @@ date: 2026-03-12
 dateModified: "2026-07-04"
 faq:
   - question: "How do I build a sentiment analyzer in JavaScript without Python or a server?"
-    answer: "Install two packages (@localmode/core and @localmode/transformers), create a classifier model with transformers.classifier('Xenova/distilbert-base-uncased-finetuned-sst-2-english'), and call classify({ model, text }). The 67 MB model downloads once, caches in the browser, and returns a label (POSITIVE/NEGATIVE) with a confidence score."
+    answer: "Install two packages (@localmode/core and @localmode/transformers), create a classifier model with transformers.classifier('Xenova/distilbert-base-uncased-finetuned-sst-2-english'), and call classify({ model, text }). The 269 MB model downloads once, caches in the browser, and returns a label (POSITIVE/NEGATIVE) with a confidence score."
   - question: "What model powers the browser-based sentiment analyzer and how accurate is it?"
-    answer: "DistilBERT fine-tuned on the Stanford Sentiment Treebank (SST-2) is the default model. It is approximately 67 MB quantized and returns confidence scores between 0 and 1. For clear sentiment like 'I love this product!' it returns POSITIVE with 0.9998 confidence."
+    answer: "DistilBERT fine-tuned on the Stanford Sentiment Treebank (SST-2) is the default model. It is approximately 269 MB and returns confidence scores between 0 and 1. For clear sentiment like 'I love this product!' it returns POSITIVE with 0.9998 confidence."
   - question: "How long does it take to build a sentiment analyzer with LocalMode?"
     answer: "About 15 minutes from start to finish. The AI portion is five lines of code: import classify and transformers, create the model, and call classify(). The rest is standard React UI (textarea, button, result display). The first analysis takes a few seconds while the model downloads; subsequent analyses are near-instant."
 ---
@@ -41,7 +41,7 @@ That is it. One input, one button, one result. Let's build it.
 
 ## A 30-Second Primer: What Is a "Model"?
 
-A **model** is a file (roughly 67 MB in our case) that contains patterns learned from millions of example sentences. Our model, DistilBERT, was trained on the Stanford Sentiment Treebank -- thousands of movie reviews already labeled as positive or negative. When you pass it new text, it compares the patterns and returns a label with a confidence score between 0 and 1.
+A **model** is a file (roughly 269 MB in our case) that contains patterns learned from millions of example sentences. Our model, DistilBERT, was trained on the Stanford Sentiment Treebank -- thousands of movie reviews already labeled as positive or negative. When you pass it new text, it compares the patterns and returns a label with a confidence score between 0 and 1.
 
 **Classification** is the task of sorting text into categories. Sentiment analysis is one type of classification: the categories are POSITIVE and NEGATIVE. The model handles the hard part. You just call a function.
 
@@ -88,7 +88,7 @@ const model = transformers.classifier(
 );
 ```
 
-That string is the model ID on HuggingFace. The first time a user opens the page, the model downloads (~67 MB) and gets cached in the browser. Every visit after that is instant.
+That string is the model ID on HuggingFace. The first time a user opens the page, the model downloads (~269 MB) and gets cached in the browser. Every visit after that is instant.
 
 Now classify a piece of text:
 
@@ -210,7 +210,7 @@ Notice the third example: the model is less confident because the text is genuin
 
 Here is what happened behind the scenes when you clicked "Analyze":
 
-1. **Model download** -- The `transformers.classifier()` call triggered a one-time download of the DistilBERT ONNX model (~67 MB) from HuggingFace Hub. The browser cached it in the Cache API so future visits skip this step entirely.
+1. **Model download** -- The `transformers.classifier()` call triggered a one-time download of the DistilBERT ONNX model (~269 MB) from HuggingFace Hub. The browser cached it in the Cache API so future visits skip this step entirely.
 
 2. **Tokenization** -- Your sentence was split into tokens (subword pieces) that the model understands. "I love this product!" becomes something like `["i", "love", "this", "product", "!"]` with numeric IDs.
 
@@ -254,9 +254,9 @@ Swap the model ID to get different capabilities:
 
 | Model | Size | What It Detects |
 |---|---|---|
-| `Xenova/distilbert-base-uncased-finetuned-sst-2-english` | ~67 MB | Positive / Negative sentiment |
-| `Xenova/twitter-roberta-base-sentiment-latest` | ~125 MB | Positive / Neutral / Negative (social media) |
-| `Xenova/toxic-bert` | ~110 MB | Toxic / Non-toxic content |
+| `Xenova/distilbert-base-uncased-finetuned-sst-2-english` | ~269 MB | Positive / Negative sentiment |
+| `Xenova/twitter-roberta-base-sentiment-latest` | ~501 MB | Positive / Neutral / Negative (social media) |
+| `Xenova/toxic-bert` | ~439 MB | Toxic / Non-toxic content |
 
 Changing models is a one-line change -- just pass a different string to `transformers.classifier()`.
 
@@ -306,7 +306,7 @@ await execute('I love this product!');
 
 ## Methodology
 
-This tutorial uses the [distilbert-base-uncased-finetuned-sst-2-english](https://huggingface.co/distilbert/distilbert-base-uncased-finetuned-sst-2-english) model, a distilled version of BERT fine-tuned on the Stanford Sentiment Treebank (SST-2). It achieves 91.3% accuracy on the SST-2 dev set while being 60% faster than BERT-base. The [Xenova/distilbert-base-uncased-finetuned-sst-2-english](https://huggingface.co/Xenova/distilbert-base-uncased-finetuned-sst-2-english) variant provides ONNX weights optimized for browser inference via Transformers.js. All code examples use real API signatures from `@localmode/core` and `@localmode/transformers`. Model size (~67 MB) is sourced from the LocalMode model catalog and HuggingFace model card.
+This tutorial uses the [distilbert-base-uncased-finetuned-sst-2-english](https://huggingface.co/distilbert/distilbert-base-uncased-finetuned-sst-2-english) model, a distilled version of BERT fine-tuned on the Stanford Sentiment Treebank (SST-2). It achieves 91.3% accuracy on the SST-2 dev set while being 60% faster than BERT-base. The [Xenova/distilbert-base-uncased-finetuned-sst-2-english](https://huggingface.co/Xenova/distilbert-base-uncased-finetuned-sst-2-english) variant provides ONNX weights optimized for browser inference via Transformers.js. All code examples use real API signatures from `@localmode/core` and `@localmode/transformers`. Model size (~269 MB) is sourced from the LocalMode model catalog and HuggingFace model card.
 
 ---
 

@@ -278,7 +278,7 @@ const { embedding } = await embed({
 });
 ```
 
-A desktop with WebGPU and 8GB RAM might get `bge-base-en-v1.5` (110MB, 768d, high quality) for embeddings and `Qwen3-4B` (2.2GB) for chat. A mobile phone with 3GB RAM and no WebGPU might get `Snowflake/arctic-embed-xs` (23MB, 384d, fast) for embeddings and `SmolLM2-135M-Instruct-Q4_K_M` (70MB GGUF) for chat. Same API. Same code path. Dramatically different model choices -- each optimal for the device it runs on.
+A desktop with WebGPU and 8GB RAM might get `bge-base-en-v1.5` (437MB, 768d, high quality) for embeddings and `Qwen3-4B` (2.2GB) for chat. A mobile phone with 3GB RAM and no WebGPU might get `Snowflake/arctic-embed-xs` (91MB, 384d, fast) for embeddings and `SmolLM2-135M-Instruct-Q4_K_M` (106MB GGUF) for chat. Same API. Same code path. Dramatically different model choices -- each optimal for the device it runs on.
 
 ---
 

@@ -29,11 +29,11 @@ Understanding these trade-offs is essential for architects and developers evalua
 | --- | --- | --- |
 | **Privacy** | Zero data egress. All processing in browser. No cloud account needed. | Data processed on Google servers. Subject to Google Cloud terms. Requires GCP account. |
 | **Vision (Classification)** | ViT (~88MB quantized): 1000 ImageNet categories. $0 cost. | Cloud Vision API: $1.50 per 1000 images (after free 1,000/month). Higher accuracy on some benchmarks. |
-| **Vision (Detection)** | D-FINE nano (~4.5MB): 80 COCO categories. $0 cost. | Cloud Vision API: $2.25 per 1,000 images (after free 1,000/month). More categories available. |
-| **Speech-to-Text** | Moonshine (50-237MB): Edge-optimized. $0 cost. | Speech-to-Text: $0.016/min ($0.004 per 15s). Higher accuracy for diverse accents. |
-| **OCR** | TrOCR (120MB): Printed and handwritten text. GLM-OCR/LightOnOCR-2 for documents. $0 cost. | Document AI: $1.50 per 1,000 pages (Enterprise OCR, up to 5M pages/month). Handwriting, forms, tables. |
-| **Translation** | OPUS-MT (100MB per pair): $0 cost. 6 curated pairs (EN↔DE, EN↔FR, EN↔ES). | Translation API: $20 per million characters (Basic; 500K chars/month free). 100+ language pairs. |
-| **Summarization** | DistilBART (284MB) + Chrome AI: $0 cost. | Requires Vertex AI with PaLM/Gemini. Usage-based pricing. |
+| **Vision (Detection)** | D-FINE nano (~15MB): 80 COCO categories. $0 cost. | Cloud Vision API: $2.25 per 1,000 images (after free 1,000/month). More categories available. |
+| **Speech-to-Text** | Moonshine (113-251MB): Edge-optimized. $0 cost. | Speech-to-Text: $0.016/min ($0.004 per 15s). Higher accuracy for diverse accents. |
+| **OCR** | TrOCR (251MB): Printed and handwritten text. GLM-OCR/LightOnOCR-2 for documents. $0 cost. | Document AI: $1.50 per 1,000 pages (Enterprise OCR, up to 5M pages/month). Handwriting, forms, tables. |
+| **Translation** | OPUS-MT (430MB per pair): $0 cost. 6 curated pairs (EN↔DE, EN↔FR, EN↔ES). | Translation API: $20 per million characters (Basic; 500K chars/month free). 100+ language pairs. |
+| **Summarization** | DistilBART (1.13GB) + Chrome AI: $0 cost. | Requires Vertex AI with PaLM/Gemini. Usage-based pricing. |
 | **Setup** | npm install and import. No API keys, no GCP project, no billing. | GCP project, billing account, API key, IAM permissions, SDK setup. |
 | **Offline** | Full offline support after model download. | No offline support. Internet required for every request. |
 | **Scale** | Each user runs their own inference. No server costs regardless of user count. | Server costs scale with usage. Requires capacity planning and budget monitoring. |
@@ -96,4 +96,4 @@ All LocalMode capability claims are verified against the published source in `pa
 - [Cloud Speech-to-Text Pricing - cloud.google.com/speech-to-text/pricing](https://cloud.google.com/speech-to-text/pricing) - $0.016/min standard (verified May 2026)
 - [Chrome Built-in AI - developer.chrome.com/docs/ai/built-in](https://developer.chrome.com/docs/ai/built-in) - Prompt API stable Chrome 148, hardware requirements
 - [Xenova/vit-base-patch16-224 ONNX files - huggingface.co](https://huggingface.co/Xenova/vit-base-patch16-224/tree/main/onnx) - quantized model size ~88MB (model_quantized.onnx)
-- [onnx-community/dfine_n_coco-ONNX - huggingface.co](https://huggingface.co/onnx-community/dfine_n_coco-ONNX) - D-FINE nano ONNX, ~4.5MB
+- [onnx-community/dfine_n_coco-ONNX - huggingface.co](https://huggingface.co/onnx-community/dfine_n_coco-ONNX) - D-FINE nano ONNX, ~15MB

@@ -1,7 +1,7 @@
 /**
  * GGUF Metadata Parser
  *
- * Reads GGUF file headers via HTTP Range requests (~4KB) to extract
+ * Reads GGUF file headers via HTTP Range requests (2 MB at a time) to extract
  * model metadata without downloading the full model file.
  *
  * Uses `@huggingface/gguf` for parsing the binary header format.
@@ -19,7 +19,8 @@ import { resolveModelUrl } from './utils.js';
  * Parsed GGUF metadata from a model file header.
  *
  * All fields are extracted from the GGUF binary header via HTTP Range requests,
- * downloading only ~4KB of the file regardless of total model size.
+ * in pieces of 2 MB. One piece holds most headers; a header with a large
+ * tokenizer needs a few more. The model weights are never downloaded.
  */
 export interface GGUFMetadata {
   /** Model family (e.g., 'llama', 'mistral', 'qwen2', 'phi', 'gemma') */
@@ -75,7 +76,7 @@ export interface GGUFMetadata {
 /**
  * Map GGUF `general.file_type` integer values to human-readable quantization strings.
  *
- * @see https://github.com/ggerganov/llama.cpp/blob/master/ggml/include/ggml.h
+ * @see https://github.com/ggml-org/llama.cpp/blob/master/include/llama.h (`llama_ftype`)
  */
 const FILE_TYPE_MAP: Record<number, string> = {
   0: 'F32',
@@ -83,7 +84,8 @@ const FILE_TYPE_MAP: Record<number, string> = {
   2: 'Q4_0',
   3: 'Q4_1',
   7: 'Q8_0',
-  8: 'Q8_1',
+  8: 'Q5_0',
+  9: 'Q5_1',
   10: 'Q2_K',
   11: 'Q3_K_S',
   12: 'Q3_K_M',
@@ -95,14 +97,21 @@ const FILE_TYPE_MAP: Record<number, string> = {
   18: 'Q6_K',
   19: 'IQ2_XXS',
   20: 'IQ2_XS',
-  21: 'IQ3_XXS',
-  22: 'IQ1_S',
-  23: 'IQ4_NL',
-  24: 'IQ3_S',
-  25: 'IQ2_S',
-  26: 'IQ4_XS',
-  27: 'IQ1_M',
-  28: 'BF16',
+  21: 'Q2_K_S',
+  22: 'IQ3_XS',
+  23: 'IQ3_XXS',
+  24: 'IQ1_S',
+  25: 'IQ4_NL',
+  26: 'IQ3_S',
+  27: 'IQ3_M',
+  28: 'IQ2_S',
+  29: 'IQ2_M',
+  30: 'IQ4_XS',
+  31: 'IQ1_M',
+  32: 'BF16',
+  36: 'TQ1_0',
+  37: 'TQ2_0',
+  38: 'MXFP4_MOE',
 };
 
 /**
@@ -122,7 +131,7 @@ export function mapQuantizationType(fileType: number): string {
 /**
  * Parse GGUF metadata from a file URL via HTTP Range requests.
  *
- * Downloads only the header portion (~4KB) of the GGUF file, NOT the full model.
+ * Downloads only the start of the GGUF file, in pieces of 2 MB, NOT the full model.
  * Works with any HuggingFace-hosted GGUF file and custom CDNs that support Range requests.
  *
  * @param url - Full URL or HuggingFace shorthand (`repo/name:filename.gguf`)
@@ -210,8 +219,11 @@ export async function parseGGUFMetadata(
     const parameterCount = (result as { parameterCount?: number }).parameterCount ??
       computeParameterCount(tensorInfos);
 
-    // Estimate file size from tensors
-    const fileSize = estimateFileSizeFromTensors(tensorInfos);
+    const fileSize = computeFileSize(
+      tensorInfos,
+      Number(result.tensorDataOffset),
+      getNumberValue(meta, 'general.alignment') ?? DEFAULT_ALIGNMENT
+    );
 
     return {
       architecture: arch,
@@ -314,44 +326,70 @@ function computeParameterCount(tensorInfos: Array<{ shape: bigint[] }>): number 
   return total;
 }
 
+/** Tensor data alignment of a file that does not set `general.alignment`. */
+const DEFAULT_ALIGNMENT = 32;
+
 /**
- * Estimate file size from tensor info array.
- * This is a rough estimate — actual file size depends on exact quantization overhead.
+ * Block layout per tensor type (`ggml_type`): elements per block and bytes per
+ * block. These numbers are not the `general.file_type` numbers of
+ * `FILE_TYPE_MAP`: 12 is Q4_K here and Q3_K_M there.
+ *
+ * @see https://github.com/ggml-org/llama.cpp/blob/master/ggml/include/ggml.h (`ggml_type`)
+ */
+const TENSOR_BLOCK_LAYOUT: Record<number, readonly [elements: number, bytes: number]> = {
+  0: [1, 4], // F32
+  1: [1, 2], // F16
+  2: [32, 18], // Q4_0
+  3: [32, 20], // Q4_1
+  6: [32, 22], // Q5_0
+  7: [32, 24], // Q5_1
+  8: [32, 34], // Q8_0
+  9: [32, 40], // Q8_1
+  10: [256, 84], // Q2_K
+  11: [256, 110], // Q3_K
+  12: [256, 144], // Q4_K
+  13: [256, 176], // Q5_K
+  14: [256, 210], // Q6_K
+  15: [256, 292], // Q8_K
+  16: [256, 66], // IQ2_XXS
+  17: [256, 74], // IQ2_XS
+  18: [256, 98], // IQ3_XXS
+  19: [256, 50], // IQ1_S
+  20: [32, 18], // IQ4_NL
+  21: [256, 110], // IQ3_S
+  22: [256, 82], // IQ2_S
+  23: [256, 136], // IQ4_XS
+  24: [1, 1], // I8
+  25: [1, 2], // I16
+  26: [1, 4], // I32
+  27: [1, 8], // I64
+  28: [1, 8], // F64
+  29: [256, 56], // IQ1_M
+  30: [1, 2], // BF16
+  34: [256, 54], // TQ1_0
+  35: [256, 66], // TQ2_0
+  39: [32, 17], // MXFP4
+};
+
+/**
+ * Compute the file size from the tensor table: the tensor data starts at
+ * `tensorDataOffset` and ends with the last tensor, padded to `alignment`.
+ *
+ * A tensor type without a known layout counts as empty. That only matters for
+ * the last tensor, since every other tensor ends where the next one starts.
  * @internal
  */
-function estimateFileSizeFromTensors(tensorInfos: Array<{ shape: bigint[]; dtype: number }>): number {
-  // Approximate bits per weight for different quantization types
-  const bitsPerWeight: Record<number, number> = {
-    0: 32,   // F32
-    1: 16,   // F16
-    2: 4.5,  // Q4_0
-    3: 5,    // Q4_1
-    6: 5.5,  // Q5_0
-    7: 5.5,  // Q5_1
-    8: 8.5,  // Q8_0
-    9: 9,    // Q8_1
-    10: 2.5, // Q2_K
-    11: 3.5, // Q3_K_S
-    12: 3.5, // Q3_K_M
-    13: 3.5, // Q3_K_L
-    14: 4.5, // Q4_K_S
-    15: 4.5, // Q4_K_M
-    16: 5.5, // Q5_K_S
-    17: 5.5, // Q5_K_M
-    18: 6.5, // Q6_K
-    28: 16,  // BF16
-  };
-
-  let totalBits = 0;
+function computeFileSize(
+  tensorInfos: Array<{ shape: bigint[]; dtype: number; offset: bigint }>,
+  tensorDataOffset: number,
+  alignment: number
+): number {
+  let end = 0;
   for (const tensor of tensorInfos) {
-    let elements = 1;
-    for (const dim of tensor.shape) {
-      elements *= Number(dim);
-    }
-    const bpw = bitsPerWeight[tensor.dtype] ?? 4.5; // conservative default
-    totalBits += elements * bpw;
+    const [blockElements, blockBytes] = TENSOR_BLOCK_LAYOUT[tensor.dtype] ?? [1, 0];
+    const elements = tensor.shape.reduce((product, dim) => product * Number(dim), 1);
+    const tensorEnd = Number(tensor.offset) + (elements / blockElements) * blockBytes;
+    end = Math.max(end, Math.ceil(tensorEnd / alignment) * alignment);
   }
-
-  // Convert bits to bytes and add ~1% overhead for header/metadata
-  return Math.ceil((totalBits / 8) * 1.01);
+  return tensorDataOffset + end;
 }

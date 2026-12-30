@@ -41,15 +41,15 @@ Not all AI tasks are created equal. Some are well-defined, bounded operations wh
 
 | Task | Local Model | Quality vs Cloud | Cloud Fallback | When to Use Cloud |
 |---|---|---|---|---|
-| Embeddings | `bge-small-en-v1.5` (33MB) | **99%** of OpenAI | `text-embedding-3-small` | Never - local matches cloud |
-| Sentiment / Classification | `distilbert-sst-2` (67MB) | **93%+** of GPT-5 | GPT-5 | Multi-label with 50+ categories |
+| Embeddings | `bge-small-en-v1.5` (134MB) | **99%** of OpenAI | `text-embedding-3-small` | Never - local matches cloud |
+| Sentiment / Classification | `distilbert-sst-2` (269MB) | **93%+** of GPT-5 | GPT-5 | Multi-label with 50+ categories |
 | Zero-shot classification | `mobilebert-mnli` (100MB) | **92-95%** of GPT-5 | GPT-5 | Ambiguous or overlapping labels |
 | Named entity recognition | `bert-base-NER` (178MB) | **93-96%** of GPT-5 | GPT-5 | Rare entity types, nested entities |
-| Extractive QA | `distilbert-squad` (67MB) | **90-93%** of GPT-5 | GPT-5 | Multi-hop reasoning over long docs |
-| Reranking | `ms-marco-MiniLM-L6-v2` (23MB) | **87-93%** of Cohere | Cohere Rerank | Multilingual or domain-specific |
-| Summarization | `distilbart-cnn-6-6` (305MB) | **80-85%** of GPT-5 | GPT-5 | Abstractive over 10K+ tokens |
-| Translation | `opus-mt-*` (~100MB each) | **85%** of Google Translate | Google Translate | Rare language pairs, literary text |
-| Speech-to-text | `moonshine-base` (63MB) | **~80%** of Whisper API | Whisper API | Heavy accents, noisy environments |
+| Extractive QA | `distilbert-squad` (262MB) | **90-93%** of GPT-5 | GPT-5 | Multi-hop reasoning over long docs |
+| Reranking | `ms-marco-MiniLM-L6-v2` (92MB) | **87-93%** of Cohere | Cohere Rerank | Multilingual or domain-specific |
+| Summarization | `distilbart-cnn-6-6` (1.13GB) | **80-85%** of GPT-5 | GPT-5 | Abstractive over 10K+ tokens |
+| Translation | `opus-mt-*` (~430MB each) | **85%** of Google Translate | Google Translate | Rare language pairs, literary text |
+| Speech-to-text | `moonshine-base` (251MB) | **~80%** of Whisper API | Whisper API | Heavy accents, noisy environments |
 | LLM chat | Qwen3-4B (2.2GB) | **84%** MMLU-Redux | GPT-5 | Complex reasoning, 272K context |
 | LLM chat (thinking) | Qwen3.5-4B (~2.5GB) | **~96%** MMLU-Redux | GPT-5 | Creative writing, nuanced tone |
 
@@ -298,7 +298,7 @@ Middleware are applied in order: `loggingMiddleware` wraps the outermost layer, 
 
 ## Step 5: Handle Device Fallbacks Gracefully
 
-Not every device can run every local model. A low-end phone may struggle with a 2.2GB LLM but handle a 33MB embedding model without issue. Build your hybrid architecture to degrade gracefully.
+Not every device can run every local model. A low-end phone may struggle with a 2.2GB LLM but handle a 134MB embedding model without issue. Build your hybrid architecture to degrade gracefully.
 
 ```typescript
 import {
@@ -312,7 +312,7 @@ import { transformers } from '@localmode/transformers';
 
 async function createHybridEmbedder() {
   // Embeddings are lightweight - almost always run locally
-  // Even on low-end devices, bge-small is only 33MB
+  // Even on low-end devices, bge-small is only 134MB
   return {
     embed: async (text: string) => {
       const { embedding } = await embed({
@@ -358,7 +358,7 @@ async function createHybridClassifier() {
 }
 ```
 
-The pattern is consistent: check capabilities, prefer local, fall back to cloud. For lightweight models like embeddings (33MB) and classifiers (67MB), the local path works on virtually all modern browsers. For heavier models like LLMs (2-4GB), the capability check matters.
+The pattern is consistent: check capabilities, prefer local, fall back to cloud. For lightweight models like embeddings (134MB) and classifiers (269MB), the local path works on virtually all modern browsers. For heavier models like LLMs (2-4GB), the capability check matters.
 
 ---
 
@@ -390,7 +390,7 @@ The hybrid architecture explicitly acknowledges that cloud APIs are the better t
 
 **Frontier-quality creative writing.** Generating marketing copy that matches a brand voice, writing fiction with consistent characters, or producing nuanced professional communications - cloud models produce meaningfully better output for these tasks.
 
-**Broad multilingual support.** Google Translate covers 243 languages in one API call. Local translation requires downloading a separate ~100MB model per language pair. If you need to support more than a handful of languages, cloud is more practical.
+**Broad multilingual support.** Google Translate covers 243 languages in one API call. Local translation requires downloading a separate ~430MB model per language pair. If you need to support more than a handful of languages, cloud is more practical.
 
 **Very low-end devices.** If your users are on budget phones with 2GB RAM and limited storage, even lightweight models may strain the device. Cloud APIs work on any device with an internet connection.
 
@@ -462,7 +462,7 @@ Quality percentages are from our [benchmark analysis](/blog/local-ai-vs-cloud) c
 ### Sources
 
 **Local Model Benchmarks:**
-- [BAAI/bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) -- MTEB 62.17, 384 dimensions, 33MB
+- [BAAI/bge-small-en-v1.5](https://huggingface.co/BAAI/bge-small-en-v1.5) -- MTEB 62.17, 384 dimensions, 134MB
 - [Qwen3 Technical Report (arXiv:2505.09388)](https://arxiv.org/abs/2505.09388) -- Qwen3-4B MMLU-Redux 83.7-84.2%
 - [Qwen3.5-4B model card](https://huggingface.co/Qwen/Qwen3.5-4B) -- MMLU-Redux 88.8% (thinking mode)
 - [OpenAI text-embedding-3-small](https://openai.com/index/new-embedding-models-and-api-updates/) -- MTEB 62.3

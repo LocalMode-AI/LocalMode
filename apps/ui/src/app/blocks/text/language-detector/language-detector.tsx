@@ -102,9 +102,16 @@ function DetectionSection() {
           languages; the model downloads on first detection.
         </p>
         {detect.error && (
-          <p className="text-xs text-destructive">
-            {detect.error.message}
-          </p>
+          <div role="alert" className="flex flex-wrap items-center gap-2">
+            <p className="text-xs text-destructive">{detect.error.message}</p>
+            <button
+              type="button"
+              onClick={() => void detect.execute(text)}
+              className="inline-flex h-6 items-center rounded-md border border-border px-2 text-xs font-medium hover:bg-muted focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50"
+            >
+              Try again
+            </button>
+          </div>
         )}
       </div>
 

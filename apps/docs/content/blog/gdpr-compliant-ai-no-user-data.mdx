@@ -125,7 +125,7 @@ const { embedding } = await embed({
 // The model actually embeds: 'Contact [EMAIL_REDACTED] at [PHONE_REDACTED]'
 ```
 
-**GDPR relevance**: This implements the Article 5(1)(c) data minimization principle at the application layer. Even though the model runs locally, the stored vector contains no PII signal. The [PII Redactor block](https://localmode.ai/blocks/privacy/pii-redactor) demonstrates this pattern with NER-based entity detection and downloadable redacted output.
+**GDPR relevance**: This implements the Article 5(1)(c) data minimization principle at the application layer. Even though the model runs locally, the emails, phone numbers, SSNs, and card numbers that match a pattern never reach the stored vector. Names are not covered by patterns. The [PII Redactor block](https://localmode.ai/blocks/privacy/pii-redactor) demonstrates this pattern with NER-based entity detection and downloadable redacted output.
 
 ### Pattern 2: Encrypted Storage
 

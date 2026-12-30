@@ -108,17 +108,17 @@ The registry is not a flat list. It is organized by task and provider, with entr
 
 | Model | Provider | Task | Size | Speed | Quality | Device |
 |---|---|---|---|---|---|---|
-| BGE Small EN v1.5 | transformers | embedding | 33 MB | fast | medium | wasm |
-| BGE Base EN v1.5 | transformers | embedding | 110 MB | medium | high | wasm |
-| Arctic Embed XS | transformers | embedding | 23 MB | fast | medium | wasm |
-| DistilBERT SST-2 | transformers | classification | 67 MB | fast | medium | wasm |
-| Moonshine Tiny | transformers | speech-to-text | 50 MB | fast | medium | wasm |
-| Kokoro 82M | transformers | text-to-speech | 86 MB | medium | high | wasm |
+| BGE Small EN v1.5 | transformers | embedding | 134 MB | fast | medium | wasm |
+| BGE Base EN v1.5 | transformers | embedding | 437 MB | medium | high | wasm |
+| Arctic Embed XS | transformers | embedding | 91 MB | fast | medium | wasm |
+| DistilBERT SST-2 | transformers | classification | 269 MB | fast | medium | wasm |
+| Moonshine Tiny | transformers | speech-to-text | 113 MB | fast | medium | wasm |
+| Kokoro 82M | transformers | text-to-speech | 93 MB | medium | high | wasm |
 | CLIP ViT-Base/32 | transformers | multimodal-embedding | 340 MB | fast | medium | wasm |
-| SmolLM2 135M | webllm | generation | 78 MB | fast | low | webgpu |
+| SmolLM2 135M | webllm | generation | 271 MB | fast | low | webgpu |
 | Qwen 2.5 1.5B | webllm | generation | 868 MB | medium | medium | webgpu |
 | Llama 3.2 3B | webllm | generation | 1802 MB | slow | high | webgpu |
-| SmolLM2 135M (GGUF) | wllama | generation | 70 MB | fast | low | wasm |
+| SmolLM2 135M (GGUF) | wllama | generation | 106 MB | fast | low | wasm |
 | Chrome AI Summarizer | chrome-ai | summarization | 0 MB | fast | medium | cpu |
 
 Notice the generation models span four providers. WebLLM models require WebGPU and offer the best speed with GPU acceleration. Wllama models use WASM and work everywhere, including Firefox and Safari. Transformers ONNX models also use WebGPU but come from the TJS v4 pipeline. Chrome AI models require zero download but only work in Chrome.
@@ -141,7 +141,7 @@ The composite score is a weighted blend of three factors:
 | Quality Tier | 30% | The model's benchmark quality (low/medium/high) |
 | Speed Tier | 20% | The model's inference speed (fast/medium/slow) |
 
-**Device fit** is the most heavily weighted factor. It checks three things. First, storage headroom: a 33 MB model on a device with 4 GB free scores higher than a 1.8 GB model on the same device, because the smaller model leaves more room for other data. Second, memory headroom: if the device reports 8 GB and the model needs 4 GB minimum, it gets a moderate score; if the model needs only 512 MB, it gets a high score. Third, device match: a model that recommends WebGPU gets a bonus when WebGPU is available, and a penalty when it is not. WASM models get a "universally compatible" bonus.
+**Device fit** is the most heavily weighted factor. It checks three things. First, storage headroom: a 134 MB model on a device with 4 GB free scores higher than a 1.8 GB model on the same device, because the smaller model leaves more room for other data. Second, memory headroom: if the device reports 8 GB and the model needs 4 GB minimum, it gets a moderate score; if the model needs only 512 MB, it gets a high score. Third, device match: a model that recommends WebGPU gets a bonus when WebGPU is available, and a penalty when it is not. WASM models get a "universally compatible" bonus.
 
 **Mobile bonus.** When the device type is `mobile`, fast models get an additional speed score boost. This pushes compact, quick-loading models to the top of the list on phones and tablets.
 
@@ -162,7 +162,7 @@ Here is what a typical recommendation looks like:
   },
   score: 82,
   reasons: [
-    'Fits within available storage (33 MB of 4096 MB)',
+    'Fits within available storage (134 MB of 4096 MB)',
     'WASM device, universally compatible',
     'Medium quality model',
   ],

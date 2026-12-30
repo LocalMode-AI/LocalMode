@@ -1073,6 +1073,8 @@ export {
 
 export {
   redactPII,
+  detectPII,
+  hasPII,
   piiRedactionMiddleware,
   piiRedactionVectorDBMiddleware,
   encryptionMiddleware,
@@ -1082,7 +1084,12 @@ export {
   verifyPassphrase,
 } from './security/index.js';
 
-export type { PIIRedactionOptions } from './security/pii.js';
+export type {
+  PIIRedactionOptions,
+  PIIDetectionResult,
+  PIIDetection,
+  PIIType,
+} from './security/pii.js';
 
 // ═══════════════════════════════════════════════════════════════
 // DIFFERENTIAL PRIVACY

@@ -27,7 +27,7 @@ wllama provider for [LocalMode](https://localmode.dev) -- run any GGUF model in 
 - **LoRA adapters** for fine-tuned model loading
 - **Jinja chat templates** enabled by default for accurate prompt formatting
 - **Model management** -- list cached models, clear cache
-- GGUF metadata inspection via HTTP Range requests (~4KB download)
+- GGUF metadata inspection via HTTP Range requests (2 to 10 MB, never the weights)
 - **Model discovery** -- search the 160,000+ GGUF repos on HuggingFace and list a repo's `.gguf` files (`searchGGUFModels` / `listGGUFFiles`)
 - Browser compatibility checking before downloading multi-GB files
 - Auto-detects CORS isolation for multi-threaded inference
@@ -191,9 +191,9 @@ Three curated embedding models are included in the catalog:
 
 | Model | Size | Dimensions | Description |
 | ----- | ---- | ---------- | ----------- |
-| `nomic-embed-text-v1.5-Q4_K_M` | 78MB | 768 | High-quality text embeddings for semantic search |
+| `nomic-embed-text-v1.5-Q4_K_M` | 84MB | 768 | High-quality text embeddings for semantic search |
 | `mxbai-embed-large-v1-Q4_K_M` | 197MB | 1024 | Top-quality English embeddings |
-| `bge-small-en-v1.5-Q8_0` | 35MB | 384 | Lightweight English embeddings |
+| `bge-small-en-v1.5-Q8_0` | 37MB | 384 | Lightweight English embeddings |
 
 Dimensions are auto-detected from GGUF metadata when not specified.
 
@@ -228,8 +228,8 @@ Two curated reranker models are included in the catalog:
 
 | Model | Size | Context | Description |
 | ----- | ---- | ------- | ----------- |
-| `jina-reranker-v2-base-multilingual-Q4_K_M` | 163MB | 1K | Jina Reranker v2, multilingual cross-encoder |
-| `bge-reranker-v2-m3-Q4_K_M` | 218MB | 8K | BAAI BGE Reranker v2 M3, long-context multilingual |
+| `jina-reranker-v2-base-multilingual-Q4_K_M` | 222MB | 1K | Jina Reranker v2, multilingual cross-encoder |
+| `bge-reranker-v2-m3-Q4_K_M` | 438MB | 8K | BAAI BGE Reranker v2 M3, long-context multilingual |
 
 ## Tool Calling
 
@@ -592,8 +592,8 @@ const model = wllama.languageModel('Llama-3.2-1B-Instruct-Q4_K_M');
 
 | Model | Size | Context | Vision | Description |
 | ----- | ---- | ------- | ------ | ----------- |
-| `Holo2-4B-Q4_K_M` | 2.8GB | 256K | Yes | Hcompany Holo2 4B UI-grounding VLM, best for browser-agent / GUI navigation |
-| `Holo2-8B-Q4_K_M` | 5.1GB | 256K | Yes | Hcompany Holo2 8B premium UI-grounding VLM, highest-quality grounding |
+| `Holo2-4B-Q4_K_M` | 2.72GB | 256K | Yes | Hcompany Holo2 4B UI-grounding VLM, best for browser-agent / GUI navigation |
+| `Holo2-8B-Q4_K_M` | 5.03GB | 256K | Yes | Hcompany Holo2 8B premium UI-grounding VLM, highest-quality grounding |
 | `Gemma-4-E2B-IT-Q4_K_M` | 3.46GB | 131K | Yes | Google Gemma 4 E2B IT, 5.1B params (2.3B effective PLE), vision + tool calling |
 | `Gemma-4-E4B-IT-Q4_K_M` | 5.41GB | 131K | Yes | Google Gemma 4 E4B IT, 8B params (~4B effective PLE), vision + tool calling |
 
@@ -601,19 +601,19 @@ const model = wllama.languageModel('Llama-3.2-1B-Instruct-Q4_K_M');
 
 | Model | Size | Context | Description |
 | ----- | ---- | ------- | ----------- |
-| `SmolLM2-135M-Instruct-Q4_K_M` | 70MB | 8K | Tiniest GGUF model, instant loading |
-| `Llama-3.2-1B-Instruct-Q4_K_M` | 750MB | 128K | Llama 3.2 1B, great for simple tasks |
-| `Qwen2.5-3B-Instruct-Q4_K_M` | 1.94GB | 32K | High quality multilingual generation |
-| `Phi-4-mini-instruct-Q4_K_M` | 2.3GB | 4K | Microsoft Phi-4, strong reasoning |
+| `SmolLM2-135M-Instruct-Q4_K_M` | 105MB | 8K | Tiniest GGUF model, instant loading |
+| `Llama-3.2-1B-Instruct-Q4_K_M` | 808MB | 128K | Llama 3.2 1B, great for simple tasks |
+| `Qwen2.5-3B-Instruct-Q4_K_M` | 2.1GB | 32K | High quality multilingual generation |
+| `Phi-4-mini-instruct-Q4_K_M` | 2.49GB | 4K | Microsoft Phi-4, strong reasoning |
 | `Llama-3.1-8B-Instruct-Q4_K_M` | 4.92GB | 128K | Best quality for capable devices |
 
 ### Embedding Models
 
 | Model | Size | Dimensions | Description |
 | ----- | ---- | ---------- | ----------- |
-| `nomic-embed-text-v1.5-Q4_K_M` | 78MB | 768 | Nomic Embed Text v1.5, high-quality semantic search |
+| `nomic-embed-text-v1.5-Q4_K_M` | 84MB | 768 | Nomic Embed Text v1.5, high-quality semantic search |
 | `mxbai-embed-large-v1-Q4_K_M` | 197MB | 1024 | MxBai Embed Large v1, top-quality English embeddings |
-| `bge-small-en-v1.5-Q8_0` | 35MB | 384 | BAAI BGE Small, lightweight on-device embeddings |
+| `bge-small-en-v1.5-Q8_0` | 37MB | 384 | BAAI BGE Small, lightweight on-device embeddings |
 
 See `WLLAMA_MODELS` in the source for the full catalog of all 30 models.
 

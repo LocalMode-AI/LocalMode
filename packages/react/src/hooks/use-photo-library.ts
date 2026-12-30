@@ -417,14 +417,9 @@ export function usePhotoLibrary(options: UsePhotoLibraryOptions): PhotoLibrary {
   // ── model lifecycle (explicit-action gated; zero bytes on page load) ──
   // Storage-identifier stability: the load key stays `photo-search:${modelId}`
   // verbatim so a later switch to persistent storage cannot orphan data.
-  const embedModelRef = useRef<MultimodalEmbeddingModel | null>(null);
   const modelLoad = useModelLoad<MultimodalEmbeddingModel>({
     key: `photo-search:${activeModelId}`,
-    create: (onProgress) => {
-      const model = createEmbeddingModelRef.current(activeModelId, onProgress);
-      embedModelRef.current = model;
-      return model;
-    },
+    create: (onProgress) => createEmbeddingModelRef.current(activeModelId, onProgress),
     isCached: isModelCached ? () => isModelCached(activeModelId) : undefined,
   });
 
@@ -432,6 +427,10 @@ export function usePhotoLibrary(options: UsePhotoLibraryOptions): PhotoLibrary {
   // current (re-keyed) load after a model switch.
   const loadRef = useRef(modelLoad.load);
   loadRef.current = modelLoad.load;
+  // The instance comes from the load registry, not from `create`: another
+  // library using the same model id may have been the one that created it.
+  const embedModelRef = useRef(modelLoad.model);
+  embedModelRef.current = modelLoad.model;
 
   // Zero-shot classifier instance, recreated per active model id (shares the
   // downloaded weights with the embedding model in the browser cache).
@@ -457,6 +456,9 @@ export function usePhotoLibrary(options: UsePhotoLibraryOptions): PhotoLibrary {
 
   // Set when a confirmed model switch needs the effect below to re-index.
   const reindexRequestedRef = useRef(false);
+  // Bumped by `loadModel()` to resume a re-index that a failed load stopped.
+  const [reindexAttempt, setReindexAttempt] = useState(0);
+  const reindexFailedRef = useRef(false);
 
   /** Recompute every photo's similar-count from the current library. */
   const recomputeSimilarCounts = () => {
@@ -586,6 +588,7 @@ export function usePhotoLibrary(options: UsePhotoLibraryOptions): PhotoLibrary {
   useEffect(() => {
     if (!reindexRequestedRef.current) return;
     reindexRequestedRef.current = false;
+    reindexFailedRef.current = false;
 
     const controller = new AbortController();
     reindexAbortRef.current = controller;
@@ -596,7 +599,10 @@ export function usePhotoLibrary(options: UsePhotoLibraryOptions): PhotoLibrary {
       try {
         await processEntries(photosRef.current, controller, setReindexProgress);
       } catch (err) {
-        if (!controller.signal.aborted) setError(toMessage(err));
+        if (!controller.signal.aborted) {
+          reindexFailedRef.current = true;
+          setError(toMessage(err));
+        }
       } finally {
         setSwitching(false);
         setBusy(false);
@@ -606,7 +612,16 @@ export function usePhotoLibrary(options: UsePhotoLibraryOptions): PhotoLibrary {
     })();
     return () => controller.abort();
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeModelId]);
+  }, [activeModelId, reindexAttempt]);
+
+  /** Load (or retry) the model, then finish a re-index a failure interrupted. */
+  const loadModel = async () => {
+    setError(null);
+    await loadRef.current();
+    if (!reindexFailedRef.current) return;
+    reindexRequestedRef.current = true;
+    setReindexAttempt((n) => n + 1);
+  };
 
   // ── delete / clear ──
   const removeByPredicate = (keep: (p: PhotoEntry) => boolean) => {
@@ -724,7 +739,7 @@ export function usePhotoLibrary(options: UsePhotoLibraryOptions): PhotoLibrary {
     modelProgressValue: modelLoad.progressValue,
     modelCached: modelLoad.cached,
     modelReady: modelLoad.status === 'ready',
-    loadModel: () => loadRef.current(),
+    loadModel,
     requestModel,
     pendingModelId,
     confirmModelSwitch,
@@ -763,6 +778,9 @@ export function usePhotoLibrary(options: UsePhotoLibraryOptions): PhotoLibrary {
 
     busy,
     error: error ?? modelLoad.error?.message ?? null,
-    clearError: () => setError(null),
+    clearError: () => {
+      setError(null);
+      modelLoad.clearError();
+    },
   };
 }

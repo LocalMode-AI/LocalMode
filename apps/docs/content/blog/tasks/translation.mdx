@@ -6,11 +6,11 @@ date: "2026-04-03"
 dateModified: "2026-05-27"
 faq:
   - question: "What is the best model for machine translation in the browser?"
-    answer: "OPUS-MT models (~100MB per language pair) are recommended for guaranteed quality. Chrome Built-in AI (Gemini Nano in Chrome 138+) offers zero-download translation. Both use the same translate() function and TranslationModel interface."
+    answer: "OPUS-MT models (~430MB per language pair) are recommended for guaranteed quality. Chrome Built-in AI (Gemini Nano in Chrome 138+) offers zero-download translation. Both use the same translate() function and TranslationModel interface."
   - question: "What language pairs are supported for browser translation?"
     answer: "LocalMode ships six OPUS-MT directional pairs: English to/from German, French, and Spanish. Chrome Built-in AI supports additional language pairs. Any HuggingFace OPUS-MT model can be used by passing its model ID directly."
   - question: "Does browser-based translation work offline?"
-    answer: "Yes. After the initial model download (~100MB per OPUS-MT language pair), translation works completely offline. Chrome Built-in AI requires no separate download since the model is bundled with Chrome 138+."
+    answer: "Yes. After the initial model download (~430MB per OPUS-MT language pair), translation works completely offline. Chrome Built-in AI requires no separate download since the model is bundled with Chrome 138+."
   - question: "How does local translation cost compare to cloud APIs?"
     answer: "Google Translate API costs $80 per million characters and DeepL API costs $25 per million characters. LocalMode translation costs $0 using either OPUS-MT or Chrome AI, with quality comparable for common language pairs."
 ---
@@ -76,12 +76,12 @@ The following models support machine translation through LocalMode. Choose based
 
 | Model | Provider | Size | Speed | Quality |
 | --- | --- | --- | --- | --- |
-| Xenova/opus-mt-en-de | Transformers.js | 100MB | Medium | Good |
-| Xenova/opus-mt-en-fr | Transformers.js | 100MB | Medium | Good |
-| Xenova/opus-mt-en-es | Transformers.js | 100MB | Medium | Good |
-| Xenova/opus-mt-de-en | Transformers.js | 100MB | Medium | Good |
-| Xenova/opus-mt-fr-en | Transformers.js | 100MB | Medium | Good |
-| Xenova/opus-mt-es-en | Transformers.js | 100MB | Medium | Good |
+| Xenova/opus-mt-en-de | Transformers.js | 423MB | Medium | Good |
+| Xenova/opus-mt-en-fr | Transformers.js | 429MB | Medium | Good |
+| Xenova/opus-mt-en-es | Transformers.js | 452MB | Medium | Good |
+| Xenova/opus-mt-de-en | Transformers.js | 423MB | Medium | Good |
+| Xenova/opus-mt-fr-en | Transformers.js | 429MB | Medium | Good |
+| Xenova/opus-mt-es-en | Transformers.js | 452MB | Medium | Good |
 | chrome-ai:gemini-nano-translator | Chrome Built-in AI | 0MB | Fast | Good |
 
 **Choosing a model:** For most applications, start with the recommended model (`Xenova/opus-mt-en-de`). If download size is the primary constraint (e.g., mobile PWA, browser extension), pick the smallest model that meets your quality bar. If quality is the priority (e.g., enterprise search, content analysis), use the largest model your target devices can handle.
@@ -94,9 +94,9 @@ Running machine translation locally eliminates per-request API costs and keeps a
 | --- | --- |
 | Google Translate API | $80 per million characters |
 | DeepL API | $25 per million characters |
-| LocalMode translation | $0 using either OPUS-MT (100MB download per language pair) or Chrome AI (zero download) |
+| LocalMode translation | $0 using either OPUS-MT (430MB download per language pair) or Chrome AI (zero download) |
 
-Google Translate API costs $80 per million characters. DeepL API costs $25 per million characters. LocalMode translation costs $0 using either OPUS-MT (100MB download per language pair) or Chrome AI (zero download). Quality is comparable for common language pairs.
+Google Translate API costs $80 per million characters. DeepL API costs $25 per million characters. LocalMode translation costs $0 using either OPUS-MT (430MB download per language pair) or Chrome AI (zero download). Quality is comparable for common language pairs.
 
 The break-even point for most applications is low: if you process more than a few hundred requests per day, local inference costs less than any cloud API within the first week. For privacy-sensitive applications (medical records, legal documents, financial data), the cost comparison is secondary - the ability to process data without it ever leaving the device is the primary value.
 

@@ -10,7 +10,7 @@ faq:
   - question: "What are the three content creator workflows covered and how long do they take?"
     answer: "The three workflows are: a product photo pipeline (captioning, background removal, upscaling) taking 10-15 minutes for 20 photos; a blog repurposing pipeline (summarization plus three-language translation) taking under 2 minutes per article; and audiobook creation from a 3,000-word document taking about 2 minutes."
   - question: "What models power the content creator workflows and how large are they?"
-    answer: "ViT-GPT2 (230 MB) generates image captions, RMBG-1.4 (170 MB) removes backgrounds, Swin2SR (50 MB) upscales images, DistilBART (300 MB) summarizes text, OPUS-MT (100 MB per language pair) translates, and MMS-TTS (~38 MB) generates speech. All download once and cache in the browser."
+    answer: "ViT-GPT2 (961 MB) generates image captions, RMBG-1.4 (176 MB) removes backgrounds, Swin2SR (8 MB) upscales images, DistilBART (1.13 GB) summarizes text, OPUS-MT (430 MB per language pair) translates, and MMS-TTS (~114 MB) generates speech. All download once and cache in the browser."
   - question: "What are the trade-offs of using local AI tools compared to cloud services for content creation?"
     answer: "Local TTS now offers 29 English voices via the Kokoro model (the lightweight MMS-TTS option is single-voice), versus ElevenLabs's larger multilingual catalog and voice cloning. Other trade-offs: slightly lower translation quality on idiomatic expressions, one-at-a-time browser processing versus bulk API queues, and slower performance on older devices. For mainstream content creation workflows with clear prose, these trade-offs are generally acceptable."
 ---
@@ -39,7 +39,7 @@ This post walks through three real workflows, step by step, using tools you can 
 
 Open the [Image Captioner block](https://localmode.ai/blocks/image-studio/image-captioner).
 
-The first time you visit, your browser downloads a vision model called ViT-GPT2 (~230MB). This is a one-time download - the model caches itself in your browser's storage and loads instantly on future visits.
+The first time you visit, your browser downloads a vision model called ViT-GPT2 (~961MB). This is a one-time download - the model caches itself in your browser's storage and loads instantly on future visits.
 
 Drop a product photo onto the upload area. Within a few seconds, the model generates a natural-language description of what it sees. A photo of a leather handbag on a wooden table might return: "a brown leather handbag sitting on a wooden table." A flat lay of skincare products might return: "a collection of bottles and jars on a white surface."
 
@@ -55,7 +55,7 @@ These captions are ready to use as image alt text for accessibility and SEO, as 
 
 Open the [Background Remover block](https://localmode.ai/blocks/image-studio/background-remover).
 
-This tool uses RMBG-1.4 (~170MB download, also one-time). Drop in the same product photo. The model identifies the foreground subject - your product - and strips away the background, leaving a clean transparent PNG.
+This tool uses RMBG-1.4 (~176MB download, also one-time). Drop in the same product photo. The model identifies the foreground subject - your product - and strips away the background, leaving a clean transparent PNG.
 
 The results are remarkably precise. Hair, thin straps, transparent elements like glass bottles - the model handles edge cases that older background removal tools struggled with. RMBG-1.4 was specifically trained for this task using a dataset of real-world product and portrait images.
 
@@ -65,7 +65,7 @@ The results are remarkably precise. Hair, thin straps, transparent elements like
 
 Open the [Image Enhancer block](https://localmode.ai/blocks/image-studio/image-enhancer).
 
-This one uses Swin2SR (~50MB), a super-resolution model that doubles image dimensions while adding realistic detail. Upload a cropped product thumbnail, and the model outputs a version at 2x resolution - sharpening edges, recovering texture detail, and reducing compression artifacts.
+This one uses Swin2SR (~8MB), a super-resolution model that doubles image dimensions while adding realistic detail. Upload a cropped product thumbnail, and the model outputs a version at 2x resolution - sharpening edges, recovering texture detail, and reducing compression artifacts.
 
 This is especially useful when you need to crop a small section of a larger photo for a banner or email header. Instead of ending up with a blurry crop, you get a clean, sharp image.
 
@@ -75,9 +75,9 @@ This is especially useful when you need to crop a small section of a larger phot
 
 | Step | Tool | Model | Download (one-time) | Time per image | Output |
 |------|------|-------|---------------------|----------------|--------|
-| Caption | [Image Captioner](https://localmode.ai/blocks/image-studio/image-captioner) | ViT-GPT2 | ~230MB | 3–8 sec | Text description |
-| Background | [Background Remover](https://localmode.ai/blocks/image-studio/background-remover) | RMBG-1.4 | ~170MB | 2–5 sec | Transparent PNG |
-| Upscale | [Image Enhancer](https://localmode.ai/blocks/image-studio/image-enhancer) | Swin2SR | ~50MB | 3–6 sec | 2x resolution image |
+| Caption | [Image Captioner](https://localmode.ai/blocks/image-studio/image-captioner) | ViT-GPT2 | ~961MB | 3–8 sec | Text description |
+| Background | [Background Remover](https://localmode.ai/blocks/image-studio/background-remover) | RMBG-1.4 | ~176MB | 2–5 sec | Transparent PNG |
+| Upscale | [Image Enhancer](https://localmode.ai/blocks/image-studio/image-enhancer) | Swin2SR | ~8MB | 3–6 sec | 2x resolution image |
 
 For a batch of 20 product photos, the entire pipeline takes roughly 10–15 minutes of hands-on time. After the first run, the models are cached and load in under a second on your next visit.
 
@@ -91,7 +91,7 @@ For a batch of 20 product photos, the entire pipeline takes roughly 10–15 minu
 
 Open the [Summarize block](https://localmode.ai/blocks/writing-tools/summarize).
 
-The summarization model is DistilBART (~300MB, one-time download) - a distilled version of the BART model that Facebook AI Research originally trained on CNN/DailyMail articles. It is designed to condense long text into short, coherent summaries while preserving the key points.
+The summarization model is DistilBART (~1.13GB, one-time download) - a distilled version of the BART model that Facebook AI Research originally trained on CNN/DailyMail articles. It is designed to condense long text into short, coherent summaries while preserving the key points.
 
 Paste your full blog post into the text area. Choose a summary length - short (around 20–50 words, perfect for a tweet or Instagram caption), medium (50–130 words, good for a LinkedIn post or email preview), or long (100–250 words, suitable for a newsletter blurb).
 
@@ -105,7 +105,7 @@ Hit "Summarize." Within a few seconds, you get a clean summary that captures the
 
 Open the [Translate block](https://localmode.ai/blocks/writing-tools/translate).
 
-The translator uses Helsinki-NLP's OPUS-MT models (~100MB per language pair). These are the same models used in academic machine translation research, trained on millions of parallel sentence pairs from the OPUS corpus - one of the largest collections of translated text in the world.
+The translator uses Helsinki-NLP's OPUS-MT models (~430MB per language pair). These are the same models used in academic machine translation research, trained on millions of parallel sentence pairs from the OPUS corpus - one of the largest collections of translated text in the world.
 
 Supported language pairs include English to French, English to German, English to Spanish, and the reverse directions. Select your target language, paste your text (either the original article or the summary you just created), and hit "Translate."
 
@@ -119,10 +119,10 @@ The quality is strong for content that uses clear, direct language - which is ex
 
 | Step | Tool | Model | Download (one-time) | Time | Output |
 |------|------|-------|---------------------|------|--------|
-| Summarize | [Summarize](https://localmode.ai/blocks/writing-tools/summarize) | DistilBART | ~300MB | 2–5 sec | Short/medium/long summary |
-| Translate (FR) | [Translate](https://localmode.ai/blocks/writing-tools/translate) | OPUS-MT en-fr | ~100MB | 3–8 sec | French text |
-| Translate (DE) | [Translate](https://localmode.ai/blocks/writing-tools/translate) | OPUS-MT en-de | ~100MB | 3–8 sec | German text |
-| Translate (ES) | [Translate](https://localmode.ai/blocks/writing-tools/translate) | OPUS-MT en-es | ~100MB | 3–8 sec | Spanish text |
+| Summarize | [Summarize](https://localmode.ai/blocks/writing-tools/summarize) | DistilBART | ~1.13GB | 2–5 sec | Short/medium/long summary |
+| Translate (FR) | [Translate](https://localmode.ai/blocks/writing-tools/translate) | OPUS-MT en-fr | ~430MB | 3–8 sec | French text |
+| Translate (DE) | [Translate](https://localmode.ai/blocks/writing-tools/translate) | OPUS-MT en-de | ~430MB | 3–8 sec | German text |
+| Translate (ES) | [Translate](https://localmode.ai/blocks/writing-tools/translate) | OPUS-MT en-es | ~430MB | 3–8 sec | Spanish text |
 
 For a single blog post repurposed into a summary and three translations, you are looking at under two minutes of processing time. Each language pair model downloads once and caches for future use.
 
@@ -136,7 +136,7 @@ For a single blog post repurposed into a summary and three translations, you are
 
 Open the [Audiobook Reader block](https://localmode.ai/blocks/audio/audiobook-reader) and use its text-to-speech (audiobook) tool.
 
-The text-to-speech model is MMS-TTS (~38MB) - by far the smallest download in any of these workflows. MMS-TTS (Massively Multilingual Speech) is a VITS-based model developed by Meta AI, trained to produce natural-sounding English speech from text input.
+The text-to-speech model is MMS-TTS (~114MB) - one of the smaller downloads in these workflows. MMS-TTS (Massively Multilingual Speech) is a VITS-based model developed by Meta AI, trained to produce natural-sounding English speech from text input.
 
 Paste your text into the input area (up to 5,000 characters per generation). Click "Generate." The model converts the text to speech, producing a WAV audio file you can play back directly in the browser.
 
@@ -157,7 +157,7 @@ Once generation finishes, click the download button. The tool exports a standard
 
 | Step | Tool | Model | Download (one-time) | Time | Output |
 |------|------|-------|---------------------|------|--------|
-| Generate speech | [Audiobook Reader](https://localmode.ai/blocks/audio/audiobook-reader) | MMS-TTS | ~38MB | 5–15 sec per 5K chars | WAV audio |
+| Generate speech | [Audiobook Reader](https://localmode.ai/blocks/audio/audiobook-reader) | MMS-TTS | ~114MB | 5–15 sec per 5K chars | WAV audio |
 | Export | Same tool | - | - | Instant | Downloadable WAV file |
 
 For a full whitepaper, budget about 2 minutes from paste to finished audio file.
@@ -241,12 +241,12 @@ Every tool follows the same pattern: open it, wait for the one-time model downlo
 
 All model sizes, names, and processing descriptions in this post are based on the models deployed at localmode.ai:
 
-- **ViT-GPT2** (`Xenova/vit-gpt2-image-captioning`): ~230MB ONNX model. Vision Transformer encoder + GPT-2 decoder for image captioning.
-- **RMBG-1.4** (`briaai/RMBG-1.4`): ~170MB ONNX model. Trained for foreground/background segmentation by BRIA AI.
-- **Swin2SR** (`Xenova/swin2SR-lightweight-x2-64`): ~50MB ONNX model. Lightweight 2x super-resolution model based on Swin Transformer V2.
-- **DistilBART** (`Xenova/distilbart-cnn-6-6`): ~300MB ONNX model. Distilled BART model fine-tuned on CNN/DailyMail for summarization.
-- **OPUS-MT** (`Xenova/opus-mt-en-{de,fr,es}`): ~100MB per language pair. Helsinki-NLP translation models trained on the OPUS parallel corpus.
-- **MMS-TTS** (`Xenova/mms-tts-eng`): ~38MB ONNX model. Meta AI's Massively Multilingual Speech text-to-speech model (VITS architecture).
+- **ViT-GPT2** (`Xenova/vit-gpt2-image-captioning`): ~961MB ONNX model. Vision Transformer encoder + GPT-2 decoder for image captioning.
+- **RMBG-1.4** (`briaai/RMBG-1.4`): ~176MB ONNX model. Trained for foreground/background segmentation by BRIA AI.
+- **Swin2SR** (`Xenova/swin2SR-lightweight-x2-64`): ~8MB ONNX model. Lightweight 2x super-resolution model based on Swin Transformer V2.
+- **DistilBART** (`Xenova/distilbart-cnn-6-6`): ~1.13GB ONNX model. Distilled BART model fine-tuned on CNN/DailyMail for summarization.
+- **OPUS-MT** (`Xenova/opus-mt-en-{de,fr,es}`): ~430MB per language pair. Helsinki-NLP translation models trained on the OPUS parallel corpus.
+- **MMS-TTS** (`Xenova/mms-tts-eng`): ~114MB ONNX model. Meta AI's Massively Multilingual Speech text-to-speech model (VITS architecture).
 - **Pricing data**: Canva Pro ($15/mo, [canva.com/pricing](https://www.canva.com/pricing/)), Adobe Firefly Premium ($9.99/mo for 2,000 credits, [firefly.adobe.com](https://www.adobe.com/products/firefly/plans.html)), ElevenLabs Starter ($5/mo for 30K chars, [elevenlabs.io/pricing](https://elevenlabs.io/pricing)), DeepL Pro Starter ($10.49/mo, [deepl.com/pro](https://www.deepl.com/pro)), ChatGPT Plus ($20/mo, [openai.com/chatgpt/pricing](https://openai.com/chatgpt/pricing)), Let's Enhance ($9/mo annual, [letsenhance.io/pricing](https://letsenhance.io)).
 - **Processing times**: Estimated from testing on a 2023 MacBook Pro (M3, 18GB RAM) using Chrome 125. Times will vary by device.
 

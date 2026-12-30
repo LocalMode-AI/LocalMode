@@ -47,8 +47,8 @@ function VoiceInput() {
 | `isRecording` | `boolean` | Whether audio is being recorded |
 | `stream` | `MediaStream \| null` | The live MediaStream while recording (e.g. for waveform visualizers), null otherwise |
 | `error` | `AppError \| null` | Recording error (e.g., mic denied) |
-| `startRecording` | `() => Promise<void>` | Request mic access and start recording |
-| `stopRecording` | `() => Promise<Blob \| null>` | Stop recording, return audio blob |
+| `startRecording` | `() => Promise<void>` | Request mic access and start recording. Does nothing while a recording is running |
+| `stopRecording` | `() => Promise<Blob \| null>` | Stop recording, return audio blob. Before the permission is answered, cancels the start and returns `null` |
 | `getVolume` | `() => number` | Current input volume as RMS in [0, 1] (0 when not recording) |
 | `clearError` | `() => void` | Clear the error state |
 
@@ -66,6 +66,10 @@ const recorder = useVoiceRecorder({
   constraints: { echoCancellation: true },
 });
 ```
+
+### Microphone Release
+
+The microphone goes off when you call `stopRecording()` and when the component unmounts. This also holds while the browser is still asking for permission: a microphone granted after a stop or an unmount is released at once, without setting `error`.
 
 ### Volume Metering
 

@@ -44,7 +44,9 @@ export function useAudioClassifier() {
   const [error, setError] = useState<AudioClassifierError | null>(null);
 
   const recorderRef = useRef<MediaRecorder | null>(null);
-  const chunksRef = useRef<Blob[]>([]);
+  // The microphone request that still waits for an answer; dropping it makes a
+  // microphone granted later switch off at once.
+  const requestRef = useRef<symbol | null>(null);
   const abortRef = useRef<AbortController | null>(null);
   const lastAudioRef = useRef<Blob | null>(null);
 
@@ -52,7 +54,9 @@ export function useAudioClassifier() {
   useEffect(() => {
     return () => {
       abortRef.current?.abort();
+      requestRef.current = null;
       const recorder = recorderRef.current;
+      if (recorder) recorder.onstop = null;
       if (recorder && recorder.state !== 'inactive') recorder.stop();
       recorder?.stream.getTracks().forEach((t) => t.stop());
       recorderRef.current = null;
@@ -61,6 +65,7 @@ export function useAudioClassifier() {
 
   /** Classify a recorded or uploaded audio blob (YAMNet top-8). */
   const classify = async (audio: Blob) => {
+    requestRef.current = null;
     lastAudioRef.current = audio;
     abortRef.current?.abort();
     const controller = new AbortController();
@@ -90,25 +95,37 @@ export function useAudioClassifier() {
   };
 
   const startRecording = async () => {
-    if (recorderRef.current) return;
+    if (recorderRef.current || requestRef.current) return;
+    const request = Symbol('microphone request');
+    requestRef.current = request;
     setError(null);
+    let stream: MediaStream | undefined;
     try {
-      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const tracks = stream.getTracks();
+      if (requestRef.current !== request) {
+        tracks.forEach((t) => t.stop());
+        return;
+      }
       const recorder = new MediaRecorder(stream);
-      chunksRef.current = [];
+      const chunks: Blob[] = [];
       recorder.ondataavailable = (event) => {
-        if (event.data.size > 0) chunksRef.current.push(event.data);
+        if (event.data.size > 0) chunks.push(event.data);
       };
       recorder.onstop = () => {
-        stream.getTracks().forEach((t) => t.stop());
-        const blob = new Blob(chunksRef.current, { type: recorder.mimeType });
+        tracks.forEach((t) => t.stop());
+        const blob = new Blob(chunks, { type: recorder.mimeType });
         recorderRef.current = null;
         void classify(blob);
       };
       recorder.start();
       recorderRef.current = recorder;
+      requestRef.current = null;
       setStatus('recording');
     } catch {
+      stream?.getTracks().forEach((t) => t.stop());
+      if (requestRef.current !== request) return;
+      requestRef.current = null;
       setError({
         kind: 'permission',
         message: 'Microphone access was denied. Grant microphone permission and try again.',

@@ -28,7 +28,7 @@ import type { LucideIcon } from 'lucide-react';
 import { SiteFooter } from '@/components/site-footer';
 import { JsonLd } from '@/components/json-ld';
 import { RichInline, RichText } from '@/components/coursework/rich-text';
-import { CodeBlock, PrintButton, ProgressMeter, QuizRunner, TaskChecklist } from '@/components/coursework/interactive';
+import { CodeBlock, PrintButton, ProgressMeter, QuizRunner, StarStep, TaskChecklist } from '@/components/coursework/interactive';
 import {
   COURSEWORK_RELEASE,
   ITEMS,
@@ -39,6 +39,7 @@ import {
   getTrack,
   itemsOfTrack,
 } from '@/lib/coursework/catalog';
+import { FORK_BRANCH } from '@/lib/coursework/fork';
 import type { CourseworkItem, EvidenceKind, TeamSize } from '@/lib/coursework/types';
 import { breadcrumbGraph } from '@/lib/structured-data';
 import { ogImageUrl } from '@/lib/og';
@@ -46,15 +47,28 @@ import { cn } from '@/lib/utils';
 
 const GITHUB_REPO = 'https://github.com/LocalMode-AI/LocalMode';
 /** Works for files and folders: GitHub redirects a folder to its tree page. */
-const SOURCE_BASE = `${GITHUB_REPO}/blob/${COURSEWORK_RELEASE}/`;
+const sourceUrl = (item: CourseworkItem, path: string) =>
+  `${GITHUB_REPO}/blob/${item.liveSource ? 'main' : COURSEWORK_RELEASE}/${path}`;
 /** Where a student's own copy of the site runs (`pnpm --filter ui dev`). */
 const LOCAL_SITE = 'http://localhost:3000';
 
-const RELEASE_SETUP = `git clone --branch ${COURSEWORK_RELEASE} --depth 1 ${GITHUB_REPO}.git
-cd LocalMode
-pnpm install
+const BUILD_AND_START = `pnpm install
 pnpm --filter "./packages/**" build
 pnpm --filter ui dev`;
+
+const RELEASE_SETUP = `git clone --branch ${COURSEWORK_RELEASE} --depth 1 ${GITHUB_REPO}.git
+cd LocalMode
+${BUILD_AND_START}`;
+
+const FORK_SETUP = `git clone https://github.com/<you>/LocalMode.git
+cd LocalMode
+git fetch ${GITHUB_REPO}.git tag ${COURSEWORK_RELEASE}
+git switch -c ${FORK_BRANCH} ${COURSEWORK_RELEASE}
+${BUILD_AND_START}`;
+
+const FORK_SAVE = `git add coursework
+git commit -m "Coursework"
+git push -u origin ${FORK_BRANCH}`;
 
 export const dynamicParams = false;
 
@@ -120,6 +134,12 @@ function AtAGlance({ item }: { item: CourseworkItem }) {
               </a>
             </li>
           ))}
+          <li>
+            <a href="#star" className="underline-offset-4 hover:text-foreground hover:underline">
+              Give LocalMode a star on GitHub
+            </a>{' '}
+            (optional)
+          </li>
         </ol>
       </div>
       <div className="flex flex-col gap-2.5">
@@ -159,8 +179,27 @@ function ReleaseSetup({ item }: { item: CourseworkItem }) {
         </p>
       ) : (
         <>
-          <p>You need Git, Node 22.13 or newer, and pnpm.</p>
-          <CodeBlock snippet={{ lang: 'bash', caption: 'Download, build and start the release', content: RELEASE_SETUP }} />
+          <p>You need {item.fork ? 'a GitHub account, ' : ''}Git, Node 22.13 or newer, and pnpm.</p>
+          {item.fork ? (
+            <>
+              <p>
+                <a
+                  href={`${GITHUB_REPO}/fork`}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="font-medium text-primary underline underline-offset-4"
+                >
+                  Fork LocalMode
+                </a>
+                : on that page, press <strong className="text-foreground">Create fork</strong>. A fork is your own copy of the project on
+                GitHub. {item.team === 'individual' ? '' : 'One fork per team is enough. '}Then run this, with your GitHub name instead
+                of <code className="font-mono text-foreground">&lt;you&gt;</code>:
+              </p>
+              <CodeBlock snippet={{ lang: 'bash', caption: 'Download your fork, then build and start the release', content: FORK_SETUP }} />
+            </>
+          ) : (
+            <CodeBlock snippet={{ lang: 'bash', caption: 'Download, build and start the release', content: RELEASE_SETUP }} />
+          )}
         </>
       )}
       {item.uses.blocks.length ? (
@@ -176,6 +215,28 @@ function ReleaseSetup({ item }: { item: CourseworkItem }) {
           </a>
           . The first page takes a while to appear.
         </p>
+      ) : null}
+      {item.fork && ownSetup < 0 ? (
+        <>
+          <p>
+            Keep your notes and files in a new folder named <code className="font-mono text-foreground">coursework</code> inside{' '}
+            <code className="font-mono text-foreground">LocalMode</code>. Save them to your fork like this. If you also changed
+            other files, add their names to the first line; <code className="font-mono text-foreground">git status</code> lists them.
+          </p>
+          <CodeBlock snippet={{ lang: 'bash', caption: 'In a second terminal, in the LocalMode folder', content: FORK_SAVE }} />
+          <p>
+            If Git asks who you are, run the two commands it shows. If it refuses your password, install{' '}
+            <a
+              href="https://cli.github.com"
+              target="_blank"
+              rel="noopener noreferrer"
+              className="font-medium text-primary underline underline-offset-4"
+            >
+              GitHub CLI
+            </a>{' '}
+            and run <code className="font-mono text-foreground">gh auth login</code> once.
+          </p>
+        </>
       ) : null}
     </section>
   );
@@ -224,7 +285,7 @@ function UsesPanel({ item }: { item: CourseworkItem }) {
     },
     {
       label: 'Source files',
-      entries: repoPaths.map((p) => ({ label: p, href: `${SOURCE_BASE}${p}`, external: true })),
+      entries: repoPaths.map((p) => ({ label: p, href: sourceUrl(item, p), external: true })),
     },
   ];
   return (
@@ -417,6 +478,7 @@ export default async function CourseworkItemPage({ params }: { params: Promise<{
             {isQuiz ? (
               <Section id="quiz" title="Questions">
                 <QuizRunner slug={item.slug} questions={item.questions ?? []} />
+                <StarStep repo={GITHUB_REPO} />
               </Section>
             ) : (
               <>
@@ -457,6 +519,7 @@ export default async function CourseworkItemPage({ params }: { params: Promise<{
                       </li>
                     ))}
                   </ol>
+                  <StarStep repo={GITHUB_REPO} />
                 </Section>
 
                 <Section id="deliverables" title="What you hand in">
