@@ -7,9 +7,9 @@ faq:
   - question: "What is multilingual-e5-small-compact?"
     answer: "It is a 50 MB version of the multilingual-e5-small embedding model, made for semantic search in the browser. It supports English, Spanish, French, German, Portuguese, Italian, Russian, Arabic, Hindi, Chinese, Japanese and Korean, and it is free to use under the MIT licence."
   - question: "Is the smaller model worse at search?"
-    answer: "In our tests on the supported languages, its average search score stayed within 0.3 points of the original on a 100-point scale. The largest drop for a single language was 1.2 points. Outside the 12 supported languages, quality can collapse, so use the original model there."
+    answer: "In our tests on the supported languages, its average search score was at most 0.7 points below the original on a 100-point scale. The largest drop for a single language was 2.5 points. Outside the 12 supported languages, quality can collapse, so use the original model there."
   - question: "Do I need to rebuild my search index to switch to it?"
-    answer: "Not if your index was built with the original multilingual-e5-small. The compact model produces nearly the same vectors, and searching an original index with it changed average scores by less than 0.2 points."
+    answer: "Not if your index was built with the original multilingual-e5-small. The compact model produces nearly the same vectors, and searching an original index with it lowered average scores by at most 0.6 points."
   - question: "Does it run on phones and in Safari?"
     answer: "It passed our tests in Chromium, Firefox, Safari 26.6 on a Mac, and Chrome on an emulated Android phone. We have not tested it on physical phones or iPhones yet."
 ---
@@ -52,12 +52,16 @@ This is the question that matters, so we fixed our pass and fail limits before r
 
 | Test | Original | Compact | Difference |
 |---|---|---|---|
-| NanoBEIR, 5 datasets, 9 languages | 57.21 | 56.99 | -0.21 |
-| MIRACL, 10 languages | 67.69 | 67.96 | +0.27 |
-| NanoBEIR, 5 other datasets, 9 languages | 53.28 | 53.20 | -0.08 |
-| MIRACL, other queries, 10 languages | 69.57 | 69.56 | -0.02 |
+| NanoBEIR, 5 datasets, 9 languages | 57.21 | 56.55 | -0.66 |
+| MIRACL, 10 languages | 67.69 | 67.56 | -0.13 |
+| NanoBEIR, 5 other datasets, 9 languages | 53.28 | 52.82 | -0.46 |
+| MIRACL, other queries, 10 languages | 69.57 | 69.88 | +0.31 |
 
-We ran the last two rows once, after the model was final, on data we had not used before. All four differences are small enough to be chance. The largest drop for a single language was 1.2 points.
+The two NanoBEIR losses are small but larger than chance. The two MIRACL differences are small enough to be chance. The largest drop for a single language was 2.5 points, in Hindi. The usual 8-bit browser build loses about as much: up to 0.76 points on average.
+
+<Callout type="info" title="Corrected on 31 December 2026">
+  The first version of this post showed smaller losses. Those scores came from Python on a Mac, which calculates 8-bit layers more precisely than browsers do. The scores above use the less precise arithmetic of browsers. The model has not changed.
+</Callout>
 
 The vectors are also nearly the same as the original's. If you already have an index built with multilingual-e5-small, you can search it with the compact model and keep your index.
 
@@ -112,7 +116,7 @@ If you don't want to write the interface yourself, the [Semantic Search block](h
 
 ## When Not to Use It
 
-- **Your users write in other languages.** This is the price of the smaller word table. On a 100-point scale, Thai fell from 83.5 to 24.3 and Bengali from 72.0 to 8.8. Use the original model for anything outside the 12.
+- **Your users write in other languages.** This is the price of the smaller word table. On a 100-point scale, Thai fell from 83.5 to 25.8 and Bengali from 72.0 to 7.8. Use the original model for anything outside the 12.
 - **You only need English.** An English model is a simpler choice. See the [embeddings guide](/docs/transformers/embeddings) for options.
 - **The first result has to be right.** Small models miss. When we asked our demo "how do I cancel my plan?", it ranked a note about resetting a password above the Russian note about cancelling a subscription. The original model makes the same mistake. Show several results, or add a [reranker](/docs/transformers/reranking).
 - **You want faster embeddings.** Each text takes about as long as with the usual build. What you save is the download.

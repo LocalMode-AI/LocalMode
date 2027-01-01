@@ -5,6 +5,12 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.16.37] - 2026-12-31
+
+### Fixed
+
+- **docs:** corrected search scores in the blog post about `multilingual-e5-small-compact`. The first scores came from Python on a Mac, which calculates 8-bit layers more precisely than browsers do. In browser arithmetic the average loss is at most 0.7 points, not 0.3. The model has not changed.
+
 ## [2.16.36] - 2026-12-30
 
 ### Changed
