@@ -1,5 +1,11 @@
 # @localmode/transformers
 
+## 4.2.5
+
+### Patch Changes
+
+- fix: `quantized: true` loads Whisper, Moonshine, Opus-MT, DistilBART, ViT-GPT2 and Donut on WebAssembly. The ONNX Runtime build of Transformers.js 4.2 stopped with "TransposeDQWeightsForMatMulNBits Missing required scale", because these models use one word table for input and output. The optimization that fails is now off for the 8-bit files of encoder-decoder models. Results on WebGPU do not change.
+
 ## 4.2.4
 
 ### Patch Changes

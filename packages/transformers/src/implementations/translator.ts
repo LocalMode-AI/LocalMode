@@ -11,6 +11,7 @@ import type {
   TranslationUsage,
 } from '@localmode/core';
 import type { TranslatorSettings, TransformersDevice, ModelLoadProgress } from '../types.js';
+import { encoderDecoderWeights } from '../quantized-options.js';
 import { installResilientModelCache } from '../resilient-cache.js';
 import { retryableLoad } from '../retryable-load.js';
 
@@ -119,7 +120,7 @@ export class TransformersTranslationModel implements TranslationModel {
 
       const pipe = await pipeline('translation', this.baseModelId, {
         device: this.settings.device ?? 'auto',
-        dtype: this.settings.quantized === true ? 'q8' : 'fp32',
+        ...encoderDecoderWeights(this.settings.quantized),
         revision: this.settings.revision ?? 'main',
         progress_callback: this.settings.onProgress,
       });

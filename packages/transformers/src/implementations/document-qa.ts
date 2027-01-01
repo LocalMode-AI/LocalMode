@@ -18,6 +18,7 @@ import type {
 type DocumentInput = DocInput;
 import type { ModelSettings, TransformersDevice, ModelLoadProgress } from '../types.js';
 import { toReadableImage } from '../image-input.js';
+import { encoderDecoderWeights } from '../quantized-options.js';
 import { installResilientModelCache } from '../resilient-cache.js';
 import { retryableLoad } from '../retryable-load.js';
 
@@ -70,7 +71,7 @@ export class TransformersDocumentQAModel implements DocumentQAModel, TableQAMode
 
       const pipe = await (pipeline as Function)(task, this.baseModelId, {
         device: this.settings.device ?? 'auto',
-        dtype: this.settings.quantized === true ? 'q8' : 'fp32',
+        ...encoderDecoderWeights(this.settings.quantized),
         revision: this.settings.revision ?? 'main',
         progress_callback: this.settings.onProgress,
       }) as DocQAPipeline;

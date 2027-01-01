@@ -13,6 +13,7 @@ import type {
   AudioUsage,
 } from '@localmode/core';
 import type { ModelSettings, TransformersDevice, ModelLoadProgress } from '../types.js';
+import { encoderDecoderWeights } from '../quantized-options.js';
 import { installResilientModelCache } from '../resilient-cache.js';
 import { retryableLoad } from '../retryable-load.js';
 
@@ -175,10 +176,9 @@ export class TransformersSpeechToTextModel implements SpeechToTextModel {
       // back to fp32 anyway. Whisper-style encoder/decoder + Moonshine
       // single-model both accept the string form; it's applied to every
       // sub-model. Using fp32 by default preserves accuracy.
-      const dtype: 'q8' | 'fp32' = this.settings.quantized === true ? 'q8' : 'fp32';
       const pipe = await pipeline('automatic-speech-recognition', this.baseModelId, {
         device: this.settings.device ?? 'auto',
-        dtype,
+        ...encoderDecoderWeights(this.settings.quantized),
         revision: this.settings.revision ?? 'main',
         progress_callback: this.settings.onProgress,
       });
