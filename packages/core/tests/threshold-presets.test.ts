@@ -21,6 +21,8 @@ describe('MODEL_THRESHOLD_PRESETS', () => {
       'Xenova/e5-small-v2',
       'LocalMode-AI/multilingual-e5-small-compact',
       'Xenova/paraphrase-MiniLM-L6-v2',
+      'LocalMode-AI/paraphrase-multilingual-MiniLM-L12-v2-compact',
+      'LocalMode-AI/multilingual-clip-vit-b-32-text-compact',
     ];
 
     for (const modelId of requiredModels) {

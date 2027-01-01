@@ -61,6 +61,7 @@ const model = transformers.embedding('Xenova/bge-small-en-v1.5', {
 | `Xenova/bge-small-en-v1.5` | 384 | 134MB | ⚡⚡⚡ | General purpose, recommended |
 | `Xenova/bge-base-en-v1.5` | 768 | 437MB | ⚡⚡ | Higher quality |
 | `LocalMode-AI/multilingual-e5-small-compact` | 384 | 50MB | ⚡⚡⚡ | Search in [12 languages](#search-in-12-languages) |
+| `LocalMode-AI/paraphrase-multilingual-MiniLM-L12-v2-compact` | 384 | 50MB | ⚡⚡⚡ | Match [short sentences](#match-short-sentences-in-12-languages) in 12 languages |
 | `Xenova/paraphrase-multilingual-MiniLM-L12-v2` | 384 | 487MB | ⚡⚡ | 50+ languages |
 
 ## Multilingual Embeddings
@@ -118,6 +119,40 @@ const scores = passages.map((passage) => cosineSimilarity(query, passage));
   of 0.5 filters nothing. Use the [preset](/docs/core/threshold-calibration#model_threshold_presets) of 0.77, or 0.8 if
   searches and documents are always in the same language. Don't use this model for other languages: some, such as Thai
   and Bengali, barely work.
+</Callout>
+
+### Match short sentences in 12 languages
+
+[`LocalMode-AI/paraphrase-multilingual-MiniLM-L12-v2-compact`](https://huggingface.co/LocalMode-AI/paraphrase-multilingual-MiniLM-L12-v2-compact) is a 50MB version of `paraphrase-multilingual-MiniLM-L12-v2`. It finds sentences that mean the same, in one language or across languages, for example repeated support questions. It supports the same 12 languages as the search model above. Try the [demo](https://huggingface.co/spaces/LocalMode-AI/match-messages-in-12-languages).
+
+```typescript
+import { cosineSimilarity, embedMany } from '@localmode/core';
+import { transformers } from '@localmode/transformers';
+
+const model = transformers.embedding('LocalMode-AI/paraphrase-multilingual-MiniLM-L12-v2-compact', {
+  quantized: true, // Required: the model has no full-precision browser file
+});
+
+const { embeddings } = await embedMany({
+  model,
+  values: [
+    'How do I reset my password?',
+    '¿Cómo puedo restablecer mi contraseña?',
+    'パスポートを更新するにはどうすればいいですか？',
+  ],
+});
+
+const [question, ...others] = embeddings;
+const scores = others.map((other) => cosineSimilarity(question, other));
+// The Spanish question means the same: about 0.92. The Japanese one is about passports: about 0.32
+```
+
+Pass the text as it is, without a prefix. The [preset](/docs/core/threshold-calibration#model_threshold_presets) of 0.7 is a starting point for "means the same".
+
+<Callout type="warn">
+  Don't use this model for search. [`multilingual-e5-small-compact`](#search-in-12-languages) has the same size and finds
+  documents much better. Text after 128 tokens (roughly 75 to 100 English words) is ignored, and most languages outside
+  the 12 get clearly worse results than with the original model.
 </Callout>
 
 ## Comparison: Model Quality vs Speed

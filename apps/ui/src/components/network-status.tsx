@@ -329,12 +329,13 @@ export function NetworkStatus() {
         <span>{pillLabel}</span>
       </div>
 
-      {/* Dropdown — revealed on hover or keyboard focus */}
+      {/* Dropdown — revealed on hover or keyboard focus. It takes up space while hidden, so it
+          opens leftwards from the pill's right edge: centered, it would widen the page. */}
       <div
         role="status"
         aria-live="polite"
         className={cn(
-          'invisible absolute left-1/2 top-full z-50 mt-2 w-96 max-w-[calc(100vw-2rem)] -translate-x-1/2 origin-top overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground opacity-0 shadow-2xl transition-all duration-200',
+          'invisible absolute right-0 top-full z-50 mt-2 w-96 max-w-[calc(100vw-2rem)] origin-top-right overflow-hidden rounded-xl border border-border bg-popover text-popover-foreground opacity-0 shadow-2xl transition-all duration-200',
           'group-hover:visible group-hover:opacity-100 group-focus-within:visible group-focus-within:opacity-100'
         )}
       >

@@ -40,6 +40,35 @@ console.log(`Match: ${(similarity * 100).toFixed(1)}%`);
 | `Xenova/clip-vit-base-patch32` | 512 | ~608MB | Fast, good general quality |
 | `Xenova/clip-vit-base-patch16` | 512 | ~601MB | Better accuracy, slightly slower |
 | `Xenova/siglip-base-patch16-224` | 768 | ~816MB | Improved CLIP variant |
+| `LocalMode-AI/multilingual-clip-vit-b-32-text-compact` | 512 | ~50MB | Text side only, for [photo search in 12 languages](#photo-search-in-12-languages) |
+
+## Photo search in 12 languages
+
+The CLIP models above understand English. [`LocalMode-AI/multilingual-clip-vit-b-32-text-compact`](https://huggingface.co/LocalMode-AI/multilingual-clip-vit-b-32-text-compact) is a 50MB text model that searches the same photo vectors in English, Spanish, French, German, Portuguese, Italian, Russian, Arabic, Hindi, Chinese, Japanese, and Korean. Photos that are already indexed with `Xenova/clip-vit-base-patch32` don't have to be indexed again. Try the [demo](https://huggingface.co/spaces/LocalMode-AI/photo-search-in-12-languages).
+
+```ts
+import { cosineSimilarity, embed, embedImage } from '@localmode/core';
+import { transformers } from '@localmode/transformers';
+
+const imageModel = transformers.multimodalEmbedding('Xenova/clip-vit-base-patch32', { quantized: true });
+const textModel = transformers.multimodalEmbedding('LocalMode-AI/multilingual-clip-vit-b-32-text-compact', { quantized: true });
+
+const photos = await Promise.all(['dog.jpg', 'fruit.jpg'].map((image) => embedImage({ model: imageModel, image })));
+const { embedding } = await embed({ model: textModel, value: 'ein weißer Welpe' }); // "a white puppy"
+const scores = photos.map((photo) => cosineSimilarity(photo.embedding, embedding));
+// The photo of the white puppy scores higher
+```
+
+`quantized: true` is required for the text model, because it has no full-precision browser file. The image model works with or without it. For one search at a time, `device: 'wasm'` was faster than WebGPU.
+
+<Callout type="warn">
+  This is only the text side: `embedImage()` needs the image model. It doesn't work with SigLIP or other CLIP sizes. If
+  your users search only in English, keep the original CLIP text model, which is better there. Scores are low, as with
+  every CLIP model: right photos mostly score between 0.2 and 0.4, so start with a threshold of
+  [0.15](/docs/core/threshold-calibration#model_threshold_presets).
+</Callout>
+
+The [Image Search block](https://localmode.ai/blocks/photo/image-search) uses both: CLIP for English, this model for the other languages.
 
 ## Provider Configuration
 
@@ -147,7 +176,8 @@ The `ImageInput` type accepts:
 | `Blob` | `new Blob([data], { type: 'image/jpeg' })` | Most common from file inputs |
 | `string` (URL) | `'https://example.com/photo.jpg'` | Fetched automatically |
 | `string` (data URI) | `'data:image/png;base64,...'` | From canvas or file reader |
-| `ArrayBuffer` | `await file.arrayBuffer()` | Raw binary data |
+| `ArrayBuffer` | `await file.arrayBuffer()` | The bytes of an image file |
+| `ImageData` | `ctx.getImageData(0, 0, width, height)` | Pixels from a canvas |
 
 ## Tips
 

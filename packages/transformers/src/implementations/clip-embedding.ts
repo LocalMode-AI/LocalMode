@@ -21,10 +21,10 @@ import type {
   MultimodalEmbeddingModel,
   EmbeddingModality,
   DoEmbedImageOptions,
-  ImageInput,
 } from '@localmode/core';
 import type { DoEmbedOptions, DoEmbedResult } from '@localmode/core';
 import type { ModelSettings, TransformersDevice, ModelLoadProgress } from '../types.js';
+import { decodeImage } from '../image-input.js';
 import { installResilientModelCache } from '../resilient-cache.js';
 import { retryableLoad } from '../retryable-load.js';
 
@@ -261,18 +261,7 @@ export class TransformersCLIPEmbeddingModel implements MultimodalEmbeddingModel 
     for (const image of images) {
       abortSignal?.throwIfAborted();
 
-      const preparedImage = this.prepareImage(image);
-
-      // Use RawImage.read for URL/data-URI strings, pass blobs directly
-      let imageInput: unknown;
-      if (typeof preparedImage === 'string') {
-        const { RawImage } = await import('@huggingface/transformers');
-        imageInput = await RawImage.read(preparedImage);
-      } else {
-        imageInput = preparedImage;
-      }
-
-      const pixelValues = await processor([imageInput]);
+      const pixelValues = await processor([await decodeImage(image)]);
       const output = await visionModel(pixelValues);
       const embeddingData = output.image_embeds.data;
       const dims = output.image_embeds.dims;
@@ -298,25 +287,6 @@ export class TransformersCLIPEmbeddingModel implements MultimodalEmbeddingModel 
   // ═══════════════════════════════════════════════════════════════
   // HELPERS
   // ═══════════════════════════════════════════════════════════════
-
-  /**
-   * Prepare an ImageInput for the processor.
-   */
-  private prepareImage(image: ImageInput): string | Blob | ImageData {
-    if (typeof image === 'string') {
-      return image;
-    }
-    if (image instanceof Blob) {
-      return image;
-    }
-    if (typeof ImageData !== 'undefined' && image instanceof ImageData) {
-      return image;
-    }
-    if (image instanceof ArrayBuffer) {
-      return new Blob([image], { type: 'image/png' });
-    }
-    return image as unknown as string;
-  }
 
   /**
    * L2-normalize a vector so cosine similarity is well-calibrated

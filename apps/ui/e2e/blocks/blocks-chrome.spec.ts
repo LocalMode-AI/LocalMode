@@ -11,6 +11,12 @@
  * never data-testid.
  */
 import { expect, test, type ConsoleMessage, type Page, type Request } from '@playwright/test';
+import {
+  categoryRoute,
+  isFlatCategory,
+  routeFor,
+  routeServedCategories,
+} from '../../src/app/blocks/category-map';
 
 const MODEL_HOST_PATTERNS = [
   /huggingface\.co/i,
@@ -157,4 +163,41 @@ test.describe('blocks chrome', () => {
     await nav.getByRole('link', { name: 'Voice Notes' }).click();
     await expect(page).toHaveURL(/\/blocks\/audio\/voice-notes$/);
   });
+
+  test('no block page scrolls sideways on a phone', async ({ page }) => {
+    test.setTimeout(240_000);
+    await page.setViewportSize({ width: 375, height: 800 });
+    const paths = [
+      '/blocks',
+      ...routeServedCategories().flatMap((category) => [
+        categoryRoute(category.category),
+        ...(isFlatCategory(category) ? [] : category.blocks.map((b) => routeFor(category, b.slug))),
+      ]),
+    ];
+    expect(paths.length, 'the gallery, the category pages and the block pages').toBeGreaterThan(40);
+
+    const tooWide: string[] = [];
+    for (const path of paths) {
+      await page.goto(path);
+      await expect(page.getByRole('heading', { level: 1 })).toBeVisible();
+      const extra = await page.evaluate(
+        () => document.documentElement.scrollWidth - document.documentElement.clientWidth,
+      );
+      if (extra > 0) tooWide.push(`${path} +${extra}px`);
+    }
+    expect(tooWide).toEqual([]);
+  });
+
+  for (const width of [375, 1280]) {
+    test(`the network activity panel opens inside a ${width} px window`, async ({ page }) => {
+      await page.setViewportSize({ width, height: 800 });
+      await page.goto('/blocks/chat');
+      await page.getByRole('button', { name: /^Network activity/ }).focus();
+      const panel = page.getByRole('status').filter({ hasText: 'Network activity' });
+      await expect(panel).toBeVisible();
+      const box = (await panel.boundingBox())!;
+      expect(box.x).toBeGreaterThanOrEqual(0);
+      expect(box.x + box.width).toBeLessThanOrEqual(width);
+    });
+  }
 });

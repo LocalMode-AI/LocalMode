@@ -17,6 +17,7 @@ import type {
 // Alias for internal use
 type DocumentInput = DocInput;
 import type { ModelSettings, TransformersDevice, ModelLoadProgress } from '../types.js';
+import { toReadableImage } from '../image-input.js';
 import { installResilientModelCache } from '../resilient-cache.js';
 import { retryableLoad } from '../retryable-load.js';
 
@@ -83,21 +84,6 @@ export class TransformersDocumentQAModel implements DocumentQAModel, TableQAMode
     return this.loadPromise;
   }
 
-  private async prepareDocument(document: DocumentInput): Promise<string | Blob> {
-    if (typeof document === 'string') {
-      // If it's a URL or path, return as-is
-      return document;
-    }
-    if (document instanceof Blob) {
-      return document;
-    }
-    if (document instanceof ArrayBuffer) {
-      return new Blob([document], { type: 'application/pdf' });
-    }
-    // For ImageData or other types, return as unknown and let the pipeline handle it
-    return document as unknown as string;
-  }
-
   async doAskDocument(options: {
     document: DocumentInput;
     questions: string[];
@@ -116,7 +102,7 @@ export class TransformersDocumentQAModel implements DocumentQAModel, TableQAMode
 
     abortSignal?.throwIfAborted();
 
-    const preparedDoc = await this.prepareDocument(document);
+    const preparedDoc = await toReadableImage(document);
 
     const answers: Array<{ answer: string; score: number }> = [];
 

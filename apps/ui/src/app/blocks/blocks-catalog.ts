@@ -129,7 +129,7 @@ export interface BlockCategory {
  *   `granite-4.0-350m-ONNX-web` (~580 MB, q4); the catalog spans SmolLM2 360M on
  *   WebLLM (~210 MB) to Gemma 4 E4B on Transformers.js with WebGPU (~7.2 GB).
  * - knowledge — bge-small (~134 MB) / MiniLM (~91 MB) / multilingual-e5-small-compact
- *   (~50 MB); granite 350M answers (~580 MB), rerankers (~92 MB - 1.13 GB),
+ *   (~50 MB); granite 350M answers (~580 MB), rerankers (~60 MB - 1.13 GB),
  *   DistilBERT-SQuAD (~262 MB), Donut (~821 MB), TrOCR (~251 MB), GLM-OCR and
  *   LightOnOCR-2-1B (~1.3 GB each).
  * - audio — Moonshine Tiny (~113 MB) / Whisper Tiny EN (~154 MB) / Moonshine Base
@@ -146,7 +146,8 @@ export interface BlockCategory {
  * - text-insights — all-MiniLM (~91 MB) / bge-small (~134 MB) / DistilBERT SST-2
  *   (~268 MB) / MobileBERT-MNLI (~100 MB).
  * - photo — CLIP ViT-B/32 (~1.21 GB) default, SigLIP base (~1.63 GB) alternative: each is
- *   an image encoder, a text encoder and the combined model for categories.
+ *   an image encoder, a text encoder and the combined model for categories. Image Search
+ *   also offers multilingual-clip-vit-b-32-text-compact (~50 MB) for other languages.
  * - image-studio — SegFormer-b0 (~15 MB), Swin2SR 2x/Restore/4x (~8/53/55 MB), ViT-GPT2
  *   (~960 MB).
  * - privacy — bert-base-NER (~432 MB) + all-MiniLM for differential privacy (~91 MB).
@@ -574,7 +575,7 @@ export const BLOCK_CATEGORIES: BlockCategory[] = [
         icon: ScanSearch,
         description:
           'Search your photos by text or by another image.',
-        pageDescription: 'Search a photo library on your device by typing what you are looking for, or by dropping in a reference image. Both search the same photos, with a control for how many results to show and a minimum match threshold. Nothing downloads until you load a model.',
+        pageDescription: 'Search a photo library on your device by typing what you are looking for, or by dropping in a reference image. Both search the same photos, with a control for how many results to show and a minimum match threshold. Text searches work in English and, with a second small model, in 11 more languages. Nothing downloads until you load a model.',
         chips: ['Text → image', 'Image → image', 'One vector space'],
         modelBadge: '~1.2 GB - 1.6 GB',
       },

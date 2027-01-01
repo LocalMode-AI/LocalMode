@@ -13,7 +13,7 @@ import type {
   ModelRecommendation,
   RecommendationOptions,
 } from './types.js';
-import { getModelRegistry } from './model-registry.js';
+import { COMPANION_MODELS, getModelRegistry } from './model-registry.js';
 
 // ============================================================================
 // Scoring Constants
@@ -59,6 +59,8 @@ const DEFAULT_LIMIT = 5;
  * applies optional constraints (size, memory, provider, WebGPU), excludes
  * models that exceed available storage or device memory, scores remaining
  * candidates, and returns up to `limit` results sorted by score descending.
+ * A model that needs a second one for the task (such as a text-only CLIP model)
+ * is listed only if the second one fits as well, and never above it.
  *
  * @param capabilities - Pre-detected device capabilities from `detectCapabilities()`
  * @param options - Filtering and ranking options
@@ -135,19 +137,30 @@ export function recommendModels(
     return true;
   });
 
-  // Step 5-6: Score and generate reasons for each candidate
-  const scored: ModelRecommendation[] = candidates.map((entry) => {
-    const { score, reasons } = scoreModel(entry, {
-      availableStorageMB,
-      deviceMemoryMB,
-      hasWebGPU,
-      isMobile,
-    });
-    return { entry, score, reasons };
+  // Step 5: Keep a partial model only when the model it needs is a candidate too
+  const candidateIds = new Set(candidates.map((entry) => entry.modelId));
+  const usable = candidates.filter((entry) => {
+    const companion = COMPANION_MODELS.get(entry.modelId);
+    return companion === undefined || candidateIds.has(companion);
   });
 
-  // Step 7: Sort by score descending, limit results
-  scored.sort((a, b) => b.score - a.score);
+  // Step 6: Score and generate reasons for each candidate
+  const context = { availableStorageMB, deviceMemoryMB, hasWebGPU, isMobile };
+  const scored: ModelRecommendation[] = usable.map((entry) => {
+    const { score, reasons } = scoreModel(entry, context);
+    const companion = usable.find((other) => other.modelId === COMPANION_MODELS.get(entry.modelId));
+    if (!companion) return { entry, score, reasons };
+    // The pair is no better than the model that has to be loaded as well
+    return {
+      entry,
+      score: Math.min(score, scoreModel(companion, context).score),
+      reasons: [`Also needs ${companion.modelId}`, ...reasons],
+    };
+  });
+
+  // Step 7: Sort by score descending (a partial model after its equals), limit results
+  const isPartial = (rec: ModelRecommendation) => Number(COMPANION_MODELS.has(rec.entry.modelId));
+  scored.sort((a, b) => b.score - a.score || isPartial(a) - isPartial(b));
   return scored.slice(0, limit);
 }
 

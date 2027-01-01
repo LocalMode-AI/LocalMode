@@ -3,7 +3,7 @@
  */
 
 import { describe, it, expect, beforeEach } from 'vitest';
-import { recommendModels, registerModel } from '../src/index.js';
+import { DEFAULT_MODEL_REGISTRY, recommendModels, registerModel } from '../src/index.js';
 import { _resetCustomEntries } from '../src/capabilities/model-registry.js';
 import type { DeviceCapabilities, ModelRegistryEntry } from '../src/index.js';
 
@@ -504,5 +504,78 @@ describe('recommendModels() — integration', () => {
     // Verify it's a plain array, not a Promise
     expect(Array.isArray(result)).toBe(true);
     expect(result).not.toBeInstanceOf(Promise);
+  });
+});
+
+// ============================================================================
+// Models that suit only part of a task
+// ============================================================================
+
+describe('recommendModels() — models with a narrow use', () => {
+  const CLIP = 'Xenova/clip-vit-base-patch32';
+  const CLIP_TEXT = 'LocalMode-AI/multilingual-clip-vit-b-32-text-compact';
+  const ids = (caps: DeviceCapabilities, options: Parameters<typeof recommendModels>[1]) =>
+    recommendModels(caps, { limit: 50, ...options }).map((rec) => rec.entry.modelId);
+
+  /** From a nearly full disk to plenty of room, with and without a mobile device. */
+  const devices = [70, 150, 400, 650, 900, 1500, 3000, 7000, 20000].flatMap((availableMB) => {
+    const storage = {
+      quotaBytes: availableMB * 1024 * 1024,
+      usedBytes: 0,
+      availableBytes: availableMB * 1024 * 1024,
+      isPersisted: true,
+    };
+    return [createDesktopCaps({ storage }), createMobileCaps({ storage })];
+  });
+
+  it('never lists the text-only CLIP model without, or above, the model that embeds the photos', () => {
+    for (const caps of devices) {
+      const list = ids(caps, { task: 'multimodal-embedding' });
+      if (list.includes(CLIP)) expect(list.indexOf(CLIP_TEXT)).toBeGreaterThan(list.indexOf(CLIP));
+      else expect(list).not.toContain(CLIP_TEXT);
+    }
+    expect(ids(createDesktopCaps(), { task: 'multimodal-embedding', maxSizeMB: 100 })).toEqual([]);
+  });
+
+  it('says which model the text-only CLIP model needs, and keeps the scores in order', () => {
+    for (const caps of devices) {
+      const recs = recommendModels(caps, { task: 'multimodal-embedding', limit: 50 });
+      const scores = recs.map((rec) => rec.score);
+      expect(scores).toEqual([...scores].sort((a, b) => b - a));
+      const text = recs.find((rec) => rec.entry.modelId === CLIP_TEXT);
+      if (text) expect(text.reasons).toContain(`Also needs ${CLIP}`);
+    }
+    expect(ids(createDesktopCaps(), { task: 'multimodal-embedding' })).toContain(CLIP_TEXT);
+  });
+
+  it('never lists the 8-language reranker above the default one when both fit', () => {
+    for (const caps of devices) {
+      const list = ids(caps, { task: 'reranking' });
+      if (!list.includes('Xenova/ms-marco-MiniLM-L-6-v2')) continue;
+      expect(list.indexOf('LocalMode-AI/hs-rerank-1-compact')).toBeGreaterThan(
+        list.indexOf('Xenova/ms-marco-MiniLM-L-6-v2'),
+      );
+    }
+  });
+
+  it('lists the sentence-matching model below the small search models', () => {
+    for (const caps of devices) {
+      const list = ids(caps, { task: 'embedding' });
+      const paraphrase = list.indexOf('LocalMode-AI/paraphrase-multilingual-MiniLM-L12-v2-compact');
+      expect(paraphrase).toBeGreaterThan(-1);
+      for (const search of ['LocalMode-AI/multilingual-e5-small-compact', 'Xenova/bge-small-en-v1.5']) {
+        if (list.includes(search)) expect(paraphrase).toBeGreaterThan(list.indexOf(search));
+      }
+    }
+  });
+
+  it('tells the reader about the limits in the description', () => {
+    const description = (id: string) =>
+      DEFAULT_MODEL_REGISTRY.find((entry) => entry.modelId === id)?.description ?? '';
+    expect(description(CLIP_TEXT)).toMatch(/Text side only.*Xenova\/clip-vit-base-patch32/);
+    expect(description('LocalMode-AI/hs-rerank-1-compact')).toMatch(/8 languages only/);
+    expect(description('LocalMode-AI/paraphrase-multilingual-MiniLM-L12-v2-compact')).toMatch(
+      /Weak at search/,
+    );
   });
 });

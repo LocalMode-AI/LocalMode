@@ -1,0 +1,117 @@
+---
+title: "Photo Search in Your Users' Language, in the Browser"
+description: "multilingual-clip-vit-b-32-text-compact is a 50 MB text model that searches photos in 12 languages, using the CLIP photo vectors you may already have. Here is what the tests show, the code, and when not to use it."
+author: LocalMode
+date: 2027-01-01
+faq:
+  - question: "What is multilingual-clip-vit-b-32-text-compact?"
+    answer: "It is a 50 MB text model for searching photos in the browser. It supports English, Spanish, French, German, Portuguese, Italian, Russian, Arabic, Hindi, Chinese, Japanese and Korean. It is a smaller version of multilingual-clip-distill by GrayPikachu."
+  - question: "Do I need to index my photos again?"
+    answer: "Not if their vectors come from CLIP ViT-B/32. The model puts searches in the same space as those vectors. Vectors from SigLIP or from other sizes of CLIP do not work with it."
+  - question: "Can it turn photos into vectors?"
+    answer: "No, it is only the text side. Photos need the image model of CLIP ViT-B/32, which is another 89.1 MB in 8 bits. You need it only where photos are indexed."
+  - question: "Is it better than CLIP in English?"
+    answer: "No. In our test the original CLIP text model in full precision found the right photo in the first 10 results for 77.1% of English captions, and this model for 73.6%. If your users search only in English, use the original."
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+CLIP lets people search photos by describing them, without captions or tags. But the popular CLIP ViT-B/32 learned mostly from English. In our test, its text model put the right photo in the first 10 results for 77.1% of English captions, 32.8% of German ones and 2.0% of Russian ones.
+
+CLIP has two halves. One turns photos into vectors, the other turns text into vectors, and a search compares the two. To support more languages, you only have to replace the text half. Your photo vectors can stay as they are.
+
+[**multilingual-clip-vit-b-32-text-compact**](https://huggingface.co/LocalMode-AI/multilingual-clip-vit-b-32-text-compact) is such a text half. It is a 50 MB download and works in 12 languages.
+
+<Callout type="info" title="Try it first">
+  The [live demo](https://huggingface.co/spaces/LocalMode-AI/photo-search-in-12-languages) searches 30 photos. It ships their vectors in a small file, so your browser downloads only the text model. You can also add a photo of your own, and it stays on your device.
+</Callout>
+
+---
+
+## How Well It Finds Photos
+
+We searched 2,600 photos from [Crossmodal-3600](https://google.github.io/crossmodal-3600/) with captions that people wrote for them. The table shows how often the right photo was among the first 10, from 0 to 100. Our model ran as its 8-bit file in Chromium, and the other two in full precision.
+
+| Language | Compact model, 50 MB | Original multilingual model | English CLIP ViT-B/32 |
+|---|---|---|---|
+| English | 73.6 | 73.8 | **77.1** |
+| Spanish | 70.3 | 70.5 | 46.4 |
+| French | 76.0 | 77.4 | 50.8 |
+| German | 81.7 | 81.7 | 32.8 |
+| Portuguese | 68.3 | 68.7 | 34.2 |
+| Italian | 78.5 | 79.3 | 28.5 |
+| Russian | 79.7 | 80.4 | 2.0 |
+| Arabic | 67.4 | 68.0 | 0.7 |
+| Hindi | 55.7 | 56.5 | 0.5 |
+| Chinese | 76.5 | 77.0 | 2.5 |
+| Japanese | 78.7 | 79.5 | 9.7 |
+| Korean | 65.8 | 66.7 | 0.4 |
+| **Average** | **72.7** | **73.3** | 23.8 |
+
+These scores use full-precision photo vectors. With photo vectors from the 8-bit image model, the compact model averages 71.4.
+
+Real searches are shorter than captions, so we also tried 12 photos with 12 short searches in each language. The right photo came first in 125 of 144. Japanese got all 12 right, Korean 9 and Arabic only 8. We wrote these searches ourselves, and native speakers did not check them.
+
+---
+
+## Use It in Your App
+
+```bash
+npm install @localmode/core @localmode/transformers
+```
+
+```ts
+import { cosineSimilarity, embed, embedImage } from '@localmode/core';
+import { transformers } from '@localmode/transformers';
+
+const imageModel = transformers.multimodalEmbedding('Xenova/clip-vit-base-patch32', { quantized: true });
+const textModel = transformers.multimodalEmbedding('LocalMode-AI/multilingual-clip-vit-b-32-text-compact', { quantized: true });
+
+const photos = await Promise.all(['dog.jpg', 'fruit.jpg'].map((image) => embedImage({ model: imageModel, image })));
+const { embedding } = await embed({ model: textModel, value: 'ein weißer Welpe' }); // "a white puppy"
+const scores = photos.map((photo) => cosineSimilarity(photo.embedding, embedding));
+// The photo of the white puppy scores higher.
+```
+
+If your photos already have CLIP ViT-B/32 vectors, leave out `imageModel` and compare the search with the vectors you stored.
+
+Four details matter:
+
+- **Keep `quantized: true` on the text model.** It has no full-precision browser file.
+- **Pass a file as a URL.** For a photo from a file input, use `image: URL.createObjectURL(file)`.
+- **Don't use a fixed threshold such as 0.5.** CLIP scores are low. In our check with short searches, right photos scored between 0.12 and 0.38. Show the best few results and compare their scores with each other.
+- **For one search at a time, add `device: 'wasm'`** next to `quantized: true`. On an Apple silicon Mac, a short text took 14 ms in Chromium with WebAssembly and 38 ms with WebGPU.
+
+If you don't want to write the interface yourself, start from the [Image Search block](https://localmode.ai/blocks/photo/image-search).
+
+---
+
+## When Not to Use It
+
+- **Your users search only in English.** The original CLIP text model is better there.
+- **You need a language outside the 12.** Some stop working almost completely: Thai fell from 76.8 to 0.8, and Hebrew from 75.3 to 0.9. Use the original multilingual model.
+- **The first photo has to be right.** In the demo, "a cat by the window" puts another cat first in 8 of the 12 languages. The right one comes second.
+- **You want to identify or judge people.** The model has the biases of CLIP and of its training data.
+
+We have not tested it on physical phones or iPhones.
+
+---
+
+## Where It Comes From
+
+We did not train anything. The model is a smaller version of [multilingual-clip-distill](https://huggingface.co/GrayPikachu/multilingual-clip-distill) by GrayPikachu, who distilled it from [OpenAI's CLIP ViT-B/32](https://huggingface.co/openai/clip-vit-base-patch32). We cut its vocabulary to the 12 languages, stored the word table in 4 bits and the other layers in 8. That took the download from 135.5 MB, the original's 8-bit file, to 49.9 MB.
+
+<Callout type="warn" title="Check this before commercial use">
+  The original's page declares the MIT licence, and our version relies on that. The page does not name the training data. Its author's [code on GitHub](https://github.com/GreyPikachu/multilingual-clip-distill) uses [multilingual-coco](https://huggingface.co/datasets/romrawinjp/multilingual-coco), a dataset tagged CC BY 4.0 whose page also says it was made for "non-commercial and research purposes". Please check for yourself whether this matters to you.
+</Callout>
+
+---
+
+## Links
+
+- [Live demo](https://huggingface.co/spaces/LocalMode-AI/photo-search-in-12-languages)
+- [Model page](https://huggingface.co/LocalMode-AI/multilingual-clip-vit-b-32-text-compact), with every score and limit
+- [Multimodal embeddings guide](/docs/transformers/multimodal-embeddings#photo-search-in-12-languages)
+- [Cross-modal search](/blog/cross-modal-search), if searching photos with text is new to you
+- The same idea for text: [search in 12 languages with a 50 MB model](/blog/multilingual-search-50mb-model)
+- The original [multilingual-clip-distill](https://huggingface.co/GrayPikachu/multilingual-clip-distill) by GrayPikachu

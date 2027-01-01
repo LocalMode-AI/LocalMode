@@ -14,6 +14,10 @@ const MEASURED_MB: Record<string, number> = {
   'Xenova/all-MiniLM-L6-v2': 91.1,
   'Xenova/bge-base-en-v1.5': 436.6,
   'Snowflake/snowflake-arctic-embed-xs': 91,
+  // These have no full-precision file; the blocks load the 8-bit one.
+  'LocalMode-AI/paraphrase-multilingual-MiniLM-L12-v2-compact': 49.9,
+  'LocalMode-AI/multilingual-clip-vit-b-32-text-compact': 49.9,
+  'LocalMode-AI/hs-rerank-1-compact': 59.8,
   'Xenova/ms-marco-MiniLM-L-6-v2': 91.7,
   'Xenova/bge-reranker-base': 1130,
   'Xenova/distilbert-base-uncased-finetuned-sst-2-english': 268.6,

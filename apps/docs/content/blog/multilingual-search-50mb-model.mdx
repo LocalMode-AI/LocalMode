@@ -59,10 +59,6 @@ This is the question that matters, so we fixed our pass and fail limits before r
 
 The two NanoBEIR losses are small but larger than chance. The two MIRACL differences are small enough to be chance. The largest drop for a single language was 2.5 points, in Hindi. The usual 8-bit browser build loses about as much: up to 0.76 points on average.
 
-<Callout type="info" title="Corrected on 31 December 2026">
-  The first version of this post showed smaller losses. Those scores came from Python on a Mac, which calculates 8-bit layers more precisely than browsers do. The scores above use the less precise arithmetic of browsers. The model has not changed.
-</Callout>
-
 The vectors are also nearly the same as the original's. If you already have an index built with multilingual-e5-small, you can search it with the compact model and keep your index.
 
 ---

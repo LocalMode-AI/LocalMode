@@ -1,0 +1,140 @@
+---
+title: "Match Short Sentences Across 12 Languages in the Browser"
+description: "Find duplicate questions, route messages and match FAQs across 12 languages with a 50 MB model that runs in the browser. What it is good at, how to choose a threshold, and when to use another model."
+author: LocalMode
+date: 2027-01-01
+faq:
+  - question: "What is paraphrase-multilingual-MiniLM-L12-v2-compact?"
+    answer: "It is a 50 MB version of the sentence-transformers model paraphrase-multilingual-MiniLM-L12-v2, for comparing short sentences by meaning in the browser. It supports English, Spanish, French, German, Portuguese, Italian, Russian, Arabic, Hindi, Chinese, Japanese and Korean, under the Apache 2.0 licence."
+  - question: "Should I use it for search?"
+    answer: "No. For search, use multilingual-e5-small-compact. It is the same size and scores 56.6 against 41.0 on our first search benchmark, on a scale from 0 to 100."
+  - question: "I already have an index made with the original model. Can I keep it?"
+    answer: "Yes. Vectors from the compact model can be compared with vectors from the original in Sentence Transformers. Use cosine similarity, or normalize the index first. Searching such an index with the compact model changed average scores by at most 0.7 points and lowered a single language by at most 1.8."
+  - question: "Which similarity threshold should I use?"
+    answer: "It depends on the job. To find sentences that mean the same, such as duplicate questions, start at 0.7. To find messages about the same topic, start at 0.55. Then test the limit on your own messages."
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+A customer writes "Mi contraseña no funciona". Your FAQ has the answer, under "How do I reset my password?". The two sentences mean nearly the same thing and share no words, so keyword matching can't connect them.
+
+A sentence similarity model can. It turns each sentence into a list of numbers, and sentences with a similar meaning get similar numbers, in any language the model knows. That covers a few common jobs:
+
+- **Duplicate questions:** "this was already asked", even when it was asked in Korean
+- **Routing:** send refund messages to one team and delivery messages to another
+- **FAQ matching:** show the right answer before the customer sends the message
+
+[paraphrase-multilingual-MiniLM-L12-v2](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2) by sentence-transformers is made for this. Its usual browser build is a 135 MB download. We made a version that is 50 MB: [**paraphrase-multilingual-MiniLM-L12-v2-compact**](https://huggingface.co/LocalMode-AI/paraphrase-multilingual-MiniLM-L12-v2-compact).
+
+<Callout type="info" title="Try it first">
+  The [live demo](https://huggingface.co/spaces/LocalMode-AI/match-messages-in-12-languages) sorts 24 customer messages in 12 languages by meaning. The model runs in your browser, so what you type stays on your device.
+</Callout>
+
+---
+
+## What We Changed
+
+We trained nothing. The transformer layers are the original's, stored in 8 bits as in the usual browser build. The savings come from the word table: we kept the 108,507 word pieces that matter most for English, Spanish, French, German, Portuguese, Italian, Russian, Arabic, Hindi, Chinese, Japanese and Korean, out of 250,037, and stored them in 4 bits.
+
+| | Compact model | Usual browser build |
+|---|---|---|
+| Model | 46.0 MB | 118.3 MB |
+| Tokenizer | 3.9 MB | 17.1 MB |
+| **Download** | **49.9 MB** | **135.4 MB** |
+
+---
+
+## How Good Is It?
+
+The first four rows compare the model's scores with human ratings of how similar two texts are. The last row is a search benchmark. All scores go from 0 to 100, and higher is better.
+
+| Test | Original | Compact | multilingual-e5-small-compact |
+|---|---|---|---|
+| Sentence pairs across languages (STS17) | 81.8 | 81.5 | 69.7 |
+| Sentence pairs in the same language (STS17) | 82.2 | 81.8 | 80.1 |
+| English with Hindi (IndicCrosslingualSTS) | 48.4 | 47.8 | 55.2 |
+| News articles (STS22) | 58.5 | 57.5 | 65.2 |
+| **Search** (NanoBEIR, 5 datasets) | 41.3 | 41.0 | **56.6** |
+
+So the choice is simple. To compare short sentences across languages, use this model. **For search, use [multilingual-e5-small-compact](/blog/multilingual-search-50mb-model)**, which is the same size and much better at it. It is also the better choice for news articles and for matching English with Hindi.
+
+---
+
+## Match a Message to Your FAQ
+
+```bash
+npm install @localmode/core @localmode/transformers
+```
+
+```ts
+import { cosineSimilarity, embed, embedMany } from '@localmode/core';
+import { transformers } from '@localmode/transformers';
+
+const model = transformers.embedding('LocalMode-AI/paraphrase-multilingual-MiniLM-L12-v2-compact', {
+  quantized: true, // Required: selects the 50 MB file
+});
+
+const faq = ['How do I reset my password?', 'When will I get my money back?', 'What are your opening hours?'];
+const { embeddings } = await embedMany({ model, values: faq });
+
+async function matchQuestion(text: string) {
+  const { embedding } = await embed({ model, value: text });
+  const [best] = faq
+    .map((question, i) => ({ question, score: cosineSimilarity(embedding, embeddings[i]) }))
+    .sort((a, b) => b.score - a.score);
+  return best.score >= 0.55 ? best : null; // A starting point: test it on your own messages
+}
+
+await matchQuestion('Mi contraseña no funciona'); // { question: 'How do I reset my password?', score: 0.83 }
+await matchQuestion('Do you sell gift cards?'); // null
+```
+
+There are no prefixes to add. The model also works directly in Transformers.js and in Python. The [model page](https://huggingface.co/LocalMode-AI/paraphrase-multilingual-MiniLM-L12-v2-compact) has both examples.
+
+---
+
+## Choose the Threshold on Real Messages
+
+The right limit depends on the job:
+
+- **Same meaning**, such as duplicate questions: start at 0.7, the [preset](/docs/core/threshold-calibration#model_threshold_presets) in LocalMode.
+- **Same topic**, such as routing or the FAQ example above: start at 0.55.
+
+We chose the topic limit of 0.55 on two public collections of short texts, [MInDS-14](https://huggingface.co/datasets/PolyAI/minds14) and [MASSIVE](https://huggingface.co/datasets/mteb/amazon_massive_intent), and then checked it on texts we had set aside:
+
+| Texts set aside | Spoken banking questions (MInDS-14) | Voice assistant requests (MASSIVE) |
+|---|---|---|
+| A new message found its topic | 61.6% | 42.8% |
+| A message about something else was kept out | 68.0% | 86.0% |
+
+These texts are harder than a tidy FAQ. Some are long, and some topics are close to each other. Still, the lesson holds: **use the match to suggest, not to decide**. Show the two or three closest entries, and let the customer or a colleague choose.
+
+Our demo makes mistakes too. It puts "When will my parcel arrive?", in Korean, with a German question about opening hours.
+
+---
+
+## If You Already Use the Original
+
+You can switch and keep your index. The compact model's vectors can be compared with the ones the original made in Sentence Transformers. The original does not normalize its vectors by default, so compare with cosine similarity, or normalize the index first.
+
+We searched original vectors with queries from the compact model. The average score changed by at most 0.7 points, and the largest drop for a single language was 1.8.
+
+---
+
+## When Not to Use It
+
+- **Search.** Use [multilingual-e5-small-compact](https://huggingface.co/LocalMode-AI/multilingual-e5-small-compact).
+- **Other languages.** Outside the 12, most languages get clearly worse, and some stop working almost completely. On one search test, Thai fell from 46.7 to 4.2. Use the original model there.
+- **Long texts.** It reads the first 128 tokens, roughly 75 to 100 English words, and ignores the rest. Split longer texts.
+- **Faster matching.** Each text takes about as long as with the usual build. What you save is the download.
+
+The model also has the biases of the original and its training data. We tested it in Chromium, Firefox, Safari 26.6 on a Mac, and Chrome on an emulated Android phone, but not on physical phones or iPhones. In Safari 26, keep the default device, because `device: 'webgpu'` fails there.
+
+---
+
+## Links
+
+- [Live demo](https://huggingface.co/spaces/LocalMode-AI/match-messages-in-12-languages)
+- [Model page](https://huggingface.co/LocalMode-AI/paraphrase-multilingual-MiniLM-L12-v2-compact), with every score and limit
+- [Embeddings guide](/docs/transformers/embeddings#match-short-sentences-in-12-languages)
+- The original [paraphrase-multilingual-MiniLM-L12-v2](https://huggingface.co/sentence-transformers/paraphrase-multilingual-MiniLM-L12-v2) by [sentence-transformers](https://www.sbert.net/) (Nils Reimers and Iryna Gurevych), Apache 2.0, and the [Sentence-BERT article](https://arxiv.org/abs/1908.10084) behind it

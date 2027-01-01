@@ -13,6 +13,7 @@ import type {
   VisionUsage,
 } from '@localmode/core';
 import type { ModelSettings, TransformersDevice, ModelLoadProgress } from '../types.js';
+import { toReadableImage } from '../image-input.js';
 import { installResilientModelCache } from '../resilient-cache.js';
 import { retryableLoad } from '../retryable-load.js';
 
@@ -75,27 +76,6 @@ export class TransformersImageClassificationModel implements ImageClassification
     return this.loadPromise;
   }
 
-  /**
-   * Convert ImageInput to a format Transformers.js can process
-   */
-  private prepareImage(image: ImageInput): string | Blob | ImageData {
-    if (typeof image === 'string') {
-      // URL or data URL
-      return image;
-    }
-    if (image instanceof Blob) {
-      return image;
-    }
-    if (image instanceof ImageData) {
-      return image;
-    }
-    if (image instanceof ArrayBuffer) {
-      // Convert to Blob
-      return new Blob([image], { type: 'image/png' });
-    }
-    return image as string;
-  }
-
   async doClassify(options: {
     images: ImageInput[];
     topK?: number;
@@ -119,7 +99,7 @@ export class TransformersImageClassificationModel implements ImageClassification
     for (const image of images) {
       abortSignal?.throwIfAborted();
 
-      const preparedImage = this.prepareImage(image);
+      const preparedImage = await toReadableImage(image);
       // Use type assertion as transformers accepts various image formats
       const output = await pipe(preparedImage as unknown as string, { top_k: topK });
 

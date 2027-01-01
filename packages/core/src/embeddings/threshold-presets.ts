@@ -59,6 +59,14 @@ export const MODEL_THRESHOLD_PRESETS: Record<string, number> = {
 
   // Paraphrase
   'Xenova/paraphrase-MiniLM-L6-v2': 0.72,
+  // Human-rated sentence pairs: 0.7 keeps 91% of those with the same meaning in one
+  // language and 85% across two, and 11% and 3% of those with different meanings
+  'LocalMode-AI/paraphrase-multilingual-MiniLM-L12-v2-compact': 0.7,
+
+  // CLIP, a text against photos embedded with Xenova/clip-vit-base-patch32. Over 2,600
+  // photos and 11 languages other than English, 0.15 keeps 99.7% of the right photos and
+  // 22% of the others. 0.2 keeps 97.1%, and hides more right photos for short searches
+  'LocalMode-AI/multilingual-clip-vit-b-32-text-compact': 0.15,
 };
 
 // ═══════════════════════════════════════════════════════════════

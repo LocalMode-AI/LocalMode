@@ -42,6 +42,36 @@ After Reranking:
 | `Xenova/ms-marco-MiniLM-L-6-v2` | ~92MB | ⚡⚡⚡ | Good (recommended for browser) |
 | `Xenova/ms-marco-MiniLM-L-12-v2` | ~134MB | ⚡⚡ | Better |
 | `Xenova/bge-reranker-base` | ~1.13GB | ⚡ | Best quality (large download) |
+| `LocalMode-AI/hs-rerank-1-compact` | ~60MB | ⚡⚡ | Good, in [8 languages](#rerank-in-8-languages) |
+
+## Rerank in 8 languages
+
+[`LocalMode-AI/hs-rerank-1-compact`](https://huggingface.co/LocalMode-AI/hs-rerank-1-compact) is a 60MB version of `hindsight-ai/hs-rerank-1` for English, Spanish, French, German, Portuguese, Japanese, Korean, and Chinese. Try the [demo](https://huggingface.co/spaces/LocalMode-AI/rerank-search-results).
+
+```ts
+import { rerank } from '@localmode/core';
+import { transformers } from '@localmode/transformers';
+
+const model = transformers.reranker('LocalMode-AI/hs-rerank-1-compact', { quantized: true, device: 'wasm' });
+const { results } = await rerank({
+  model,
+  query: 'How do I reset my password?',
+  documents: [
+    'Our offices are closed on public holidays.',
+    'To choose a new password, open Settings and click Security.',
+    'Passwords must have at least 12 characters.',
+  ],
+});
+// results[0].index is 1, the second document
+```
+
+`quantized: true` is required, because the model has no full-precision browser file. WebAssembly with threads was faster than WebGPU; threads need a [cross-origin isolated](https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated) page. Firefox is slow with this model: 7 to 10 seconds for 20 passages.
+
+<Callout type="warn">
+  Don't use it for Russian, Arabic, or Hindi: it makes the order much worse. It doesn't improve every search either. It
+  helped with fact checking and made the search for duplicate questions worse, so test it on your own texts. Use the
+  scores to sort the results of one search, not with a fixed threshold: a right answer can score 0.11.
+</Callout>
 
 ## With Semantic Search
 

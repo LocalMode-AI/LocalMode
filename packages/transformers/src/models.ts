@@ -34,6 +34,14 @@ export const EMBEDDING_MODELS = {
    * `quantized: true` and start texts with `query: ` or `passage: `.
    */
   MULTILINGUAL_E5_SMALL_COMPACT: 'LocalMode-AI/multilingual-e5-small-compact',
+
+  /**
+   * Matches short sentences by meaning in 12 languages (384 dimensions, ~50MB).
+   * Weak at search: use `MULTILINGUAL_E5_SMALL_COMPACT` for that. Load it with
+   * `quantized: true`. Texts need no prefix and are cut after 128 tokens.
+   */
+  PARAPHRASE_MULTILINGUAL_MINILM_COMPACT:
+    'LocalMode-AI/paraphrase-multilingual-MiniLM-L12-v2-compact',
 } as const;
 
 /**
@@ -84,6 +92,13 @@ export const RERANKER_MODELS = {
 
   /** Higher quality but large (~1.1GB). Prefer MiniLM-L-6-v2 for browser use. */
   BGE_RERANKER_BASE: 'Xenova/bge-reranker-base',
+
+  /**
+   * English, Spanish, French, German, Portuguese, Japanese, Korean and Chinese
+   * (~60MB). Makes the order worse in Russian, Arabic and Hindi. Load it with
+   * `quantized: true`; `device: 'wasm'` with threads was faster than WebGPU.
+   */
+  HS_RERANK_1_COMPACT: 'LocalMode-AI/hs-rerank-1-compact',
 } as const;
 
 /**
@@ -310,6 +325,13 @@ export const MULTIMODAL_EMBEDDING_MODELS = {
 
   /** SigLIP Base/16 - improved CLIP variant, 768 dimensions */
   SIGLIP_BASE_PATCH16: 'Xenova/siglip-base-patch16-224',
+
+  /**
+   * Text side only (512 dimensions, ~50MB): searches photos in 12 languages.
+   * Embed the photos with `CLIP_VIT_BASE_PATCH32`; existing vectors of that
+   * model work. Load it with `quantized: true`.
+   */
+  MULTILINGUAL_CLIP_VIT_B_32_TEXT_COMPACT: 'LocalMode-AI/multilingual-clip-vit-b-32-text-compact',
 } as const;
 
 /**

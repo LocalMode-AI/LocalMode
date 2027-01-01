@@ -34,7 +34,7 @@ const model = transformers.multimodalEmbedding('Xenova/clip-vit-base-patch32');
 
 const { embedding, usage, response } = await embedImage({
   model,
-  image: imageBlob, // Blob, ArrayBuffer, URL string, or data URI
+  image: imageBlob, // Blob, ArrayBuffer, ImageData, URL string, or data URI
 });
 
 console.log('Dimensions:', embedding.length); // 512
@@ -91,7 +91,7 @@ const { embedding } = await embedImage({
       required: true,
     },
     image: {
-      description: 'The image to embed (Blob, ArrayBuffer, URL string, or data URI)',
+      description: 'The image to embed (Blob, ArrayBuffer, ImageData, URL string, or data URI)',
       type: 'ImageInput',
       required: true,
     },

@@ -3390,7 +3390,7 @@
       "name": "ui/blocks/photo/image-search",
       "type": "registry:block",
       "title": "Image Search Block",
-      "description": "Text→image AND image→image search over one shared CLIP vector space — embed a free-text query or a reference image and rank the ingested photo library with a top-K slider (default 20), a visible min-similarity threshold (getDefaultThreshold ?? 0.2), and CLIP-scale score bars. Own usePhotoLibrary instance + its own media-dropzone ingest. Split from ui/blocks/photo-search (Search tab; absorbs cross-modal-search + product-search).",
+      "description": "Text→image AND image→image search over one shared CLIP vector space — embed a free-text query or a reference image and rank the ingested photo library with a top-K slider (default 20), a visible min-similarity threshold (getDefaultThreshold ?? 0.2), and CLIP-scale score bars. Text searches in 11 languages besides English use an optional 50 MB multilingual text model over the same photo vectors (CLIP ViT-B/32 only, loaded on request). Own usePhotoLibrary instance + its own media-dropzone ingest. Split from ui/blocks/photo-search (Search tab; absorbs cross-modal-search + product-search).",
       "author": "LocalMode",
       "dependencies": [
         "@localmode/core",

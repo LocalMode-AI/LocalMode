@@ -8,6 +8,7 @@
 
 import type { ImageCaptionModel, ImageInput, VisionUsage } from '@localmode/core';
 import type { ModelSettings, TransformersDevice, ModelLoadProgress } from '../types.js';
+import { toReadableImage } from '../image-input.js';
 import { installResilientModelCache } from '../resilient-cache.js';
 import { retryableLoad } from '../retryable-load.js';
 
@@ -74,25 +75,6 @@ export class TransformersCaptionModel implements ImageCaptionModel {
     return this.loadPromise;
   }
 
-  /**
-   * Convert ImageInput to a format Transformers.js can process
-   */
-  private prepareImage(image: ImageInput): string | Blob | ImageData {
-    if (typeof image === 'string') {
-      return image;
-    }
-    if (image instanceof Blob) {
-      return image;
-    }
-    if (image instanceof ImageData) {
-      return image;
-    }
-    if (image instanceof ArrayBuffer) {
-      return new Blob([image], { type: 'image/png' });
-    }
-    return image as string;
-  }
-
   async doCaption(options: {
     images: ImageInput[];
     maxLength?: number;
@@ -116,7 +98,7 @@ export class TransformersCaptionModel implements ImageCaptionModel {
     for (const image of images) {
       abortSignal?.throwIfAborted();
 
-      const preparedImage = this.prepareImage(image);
+      const preparedImage = await toReadableImage(image);
 
       const pipelineOptions: Record<string, unknown> = {};
       if (maxLength) {

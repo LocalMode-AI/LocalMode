@@ -5,6 +5,31 @@ All notable changes to this project will be documented in this file.
 The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 and this project adheres to [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
+## [2.16.38] - 2027-01-01
+
+**Released:** `@localmode/core` 2.10.1, `@localmode/transformers` 4.2.4
+
+### Added
+
+- **core 2.10.1, transformers 4.2.4:** three small models for other languages than English, in the model registry, the model constants and the docs. All need `quantized: true`.
+  - [`paraphrase-multilingual-MiniLM-L12-v2-compact`](https://huggingface.co/LocalMode-AI/paraphrase-multilingual-MiniLM-L12-v2-compact) (50 MB) matches short sentences in 12 languages. It is not for search.
+  - [`multilingual-clip-vit-b-32-text-compact`](https://huggingface.co/LocalMode-AI/multilingual-clip-vit-b-32-text-compact) (50 MB) searches CLIP ViT-B/32 photo vectors in 12 languages. It is the text side only.
+  - [`hs-rerank-1-compact`](https://huggingface.co/LocalMode-AI/hs-rerank-1-compact) (60 MB) reranks search results in 8 languages.
+- **ui:** the Image Search block searches photos in 11 languages besides English. The 50 MB text model loads on request, and photos are not indexed again. English searches have not changed.
+- **ui:** the Semantic Search block offers the 8-language reranker. MS MARCO MiniLM stays the default.
+- **docs:** a blog post about each of the three models, with live demos: [matching messages](https://huggingface.co/spaces/LocalMode-AI/match-messages-in-12-languages), [photo search](https://huggingface.co/spaces/LocalMode-AI/photo-search-in-12-languages) and [reranking](https://huggingface.co/spaces/LocalMode-AI/rerank-search-results).
+
+### Changed
+
+- **core 2.10.1:** `recommendModels()` lists a model that needs a second one, such as a text-only CLIP model, only when the second one fits too, and never above it.
+- **ui:** the percentages in the Semantic Search block always show vector similarity. With a reranker they showed its score, which can be close to 0% for the right answer. The rerank score stays in the details of each result.
+
+### Fixed
+
+- **transformers 4.2.4:** `embedImage()` and `embedManyImages()` accept a `File`, `Blob`, `ArrayBuffer` or `ImageData`. Only URLs and data URIs worked.
+- **transformers 4.2.4:** the other image functions, such as `classifyImage()`, `detectObjects()` and `segmentImage()`, accept `ImageData`.
+- **ui:** block pages no longer scroll sideways on a phone, and the network activity panel opens inside the window.
+
 ## [2.16.37] - 2026-12-31
 
 ### Fixed

@@ -16,6 +16,8 @@
  *   downloads once (same model id, so the browser cache is shared) — and asserts BOTH the
  *   cache-shared model (no second full weight download) AND the unshared state
  *   (each block starts with an empty library).
+ * - REAL: `LocalMode-AI/multilingual-clip-vit-b-32-text-compact` (~50 MB) embeds the
+ *   searches in other languages over the photo vectors of the CLIP image model.
  * - REAL: fixtures are committed files (e2e/fixtures/photo-search/): a real
  *   football photo + a byte-identical copy (the known exact-duplicate pair,
  *   cosine ~1.0) + four distinct emoji scenes (apple/car/tree/dog).
@@ -164,7 +166,11 @@ async function loadModel(page: Page, _block: string): Promise<void> {
 /** Drop the whole fixture set into a block's dropzone and wait for all embedded.
  * Reads the per-photo driver mirror (`Indexed photos` list), which every photo
  * block exposes. */
-async function ingestFixtures(page: Page, _block: string, files = FIXTURE_FILES): Promise<void> {
+async function ingestFixtures(
+  page: Page,
+  _block: string,
+  files: readonly (typeof FIXTURE_FILES)[number][] = FIXTURE_FILES,
+): Promise<void> {
   await page
     .getByRole('group', { name: 'Photo library upload' })
     .locator('input[type="file"]')
@@ -390,5 +396,143 @@ test.describe('blocks/photo — real CLIP', () => {
       'the three later blocks fetched ZERO heavy weight files beyond the first block\'s journey (browser-cache-shared)',
     ).toEqual([...uniqueAfterFirstBlock].sort());
     expect(totalHeavyDownloads, 'sanity: some heavy weights were fetched').toBeGreaterThan(0);
+  });
+});
+
+/* ═══════════════════ text searches in other languages ═══════════════════ */
+
+const MULTILINGUAL_MODEL = '/LocalMode-AI/multilingual-clip-vit-b-32-text-compact/';
+const multilingualRequests = () => modelRequests.filter((url) => url.includes(MULTILINGUAL_MODEL));
+
+/** Run a text search in Image Search and return the ranked hits. */
+async function searchPhotos(page: Page, query: string): Promise<{ file: string; score: number }[]> {
+  await page.getByRole('textbox', { name: 'Search query' }).fill(query);
+  await page.getByRole('button', { name: 'Search', exact: true }).click();
+  await expect(page.getByRole('region', { name: 'Search results' })).toBeVisible({ timeout: 60_000 });
+  // The button is enabled again when the search is done.
+  await expect(page.getByRole('button', { name: 'Search', exact: true })).toBeEnabled({
+    timeout: 60_000,
+  });
+  return page
+    .getByRole('list', { name: 'Search results ranking' })
+    .getByRole('listitem')
+    .evaluateAll((items) =>
+      items.map((li) => ({
+        file: li.getAttribute('data-filename') ?? '',
+        score: Number(li.getAttribute('data-score')),
+      })),
+    );
+}
+
+test.describe('blocks/photo/image-search — search languages', () => {
+  test('finds photos in other languages after an explicit load, and leaves English searches as they were', async ({
+    page,
+  }) => {
+    test.setTimeout(2 * MODEL_LOAD_TIMEOUT_MS + INGEST_TIMEOUT_MS);
+    await page.goto('/blocks/photo/image-search');
+    await loadModel(page, 'image-search');
+    await ingestFixtures(page, 'image-search', [
+      'football.jpg',
+      'apple.png',
+      'car.png',
+      'tree.png',
+      'dog.png',
+    ]);
+
+    const language = page.getByRole('radiogroup', { name: 'Search language' });
+    const input = page.getByRole('textbox', { name: 'Search query' });
+    const threshold = page.locator('[data-threshold]');
+    await expect(language.getByRole('radio', { name: 'English' })).toBeChecked();
+    await expect(threshold).toHaveAttribute('data-threshold', '0.2');
+
+    // English: the CLIP text model and its floor. The reference scores come from
+    // the same CLIP model run through the provider, without this block.
+    const english = await searchPhotos(page, 'a dog');
+    expect(english.map((hit) => hit.file)).toEqual(['dog.png', 'apple.png', 'car.png', 'tree.png']);
+    [0.316, 0.23, 0.226, 0.211].forEach((reference, i) =>
+      expect(Math.abs(english[i]!.score - reference)).toBeLessThan(0.005),
+    );
+
+    // Choosing other languages downloads nothing and blocks the search until the click.
+    await language.getByRole('radio', { name: 'Other languages' }).click();
+    const textModel = page.getByRole('group', { name: 'Multilingual text model' });
+    await expect(textModel).toHaveAttribute('data-status', 'idle');
+    await expect(input).toBeDisabled();
+    await expect(threshold).toHaveAttribute('data-threshold', '0.15');
+    await page.waitForLoadState('networkidle');
+    expect(multilingualRequests(), 'no text model bytes before the click').toEqual([]);
+
+    const photosBefore = await photoMirror(page).innerHTML();
+    const requestsBefore = modelRequests.length;
+    await textModel.getByRole('button', { name: 'Load text model (~50 MB)' }).click();
+    await expect(textModel).toHaveAttribute('data-status', 'ready', { timeout: MODEL_LOAD_TIMEOUT_MS });
+    expect(
+      [...new Set(modelRequests.slice(requestsBefore).filter((u) => /\.onnx(\?|$)/.test(u) && u.includes('huggingface.co')))].map(
+        (u) => new URL(u).pathname,
+      ),
+      'only the 8-bit text file of the new model',
+    ).toEqual([`${MULTILINGUAL_MODEL}resolve/main/onnx/text_model_quantized.onnx`]);
+
+    for (const [query, file] of [
+      ['ein Hund', 'dog.png'],
+      ['des gens jouent au football', 'football.jpg'],
+      ['车', 'car.png'],
+      ['شجرة', 'tree.png'],
+      ['りんご', 'apple.png'],
+    ] as const) {
+      const hits = await searchPhotos(page, query);
+      expect(hits[0]?.file, query).toBe(file);
+      expect(hits.every((hit) => hit.score >= 0.15), `${query}: nothing below the floor`).toBe(true);
+    }
+    // The lower floor is in effect: the tree scores about 0.19 for "an apple".
+    const apple = await searchPhotos(page, 'ein Apfel');
+    expect(apple[0]?.file).toBe('apple.png');
+    expect(apple.some((hit) => hit.score < 0.2)).toBe(true);
+    expect(await photoMirror(page).innerHTML(), 'photos are not indexed again').toBe(photosBefore);
+    await page.screenshot({
+      path: 'e2e-artifacts/screenshots/photo-image-search-languages.png',
+      fullPage: true,
+    });
+
+    // Back to English: the same hits and scores as before the second model.
+    await language.getByRole('radio', { name: 'English' }).click();
+    await expect(threshold).toHaveAttribute('data-threshold', '0.2');
+    expect(await searchPhotos(page, 'a dog')).toEqual(english);
+
+    // The choice belongs to text searches with CLIP ViT-B/32.
+    await page.getByRole('radiogroup', { name: 'Search mode' }).getByRole('radio', { name: 'Image' }).click();
+    await expect(language).toHaveCount(0);
+  });
+
+});
+
+test.describe('blocks/photo/image-search — failed text model download', () => {
+  // The site's service worker passes model downloads through, and page.route does
+  // not see what a service worker fetches. Without it, the page fetches them itself.
+  test.use({ serviceWorkers: 'block' });
+
+  test('a failed text model download shows an error and can be tried again', async ({ page }) => {
+    test.setTimeout(MODEL_LOAD_TIMEOUT_MS + INGEST_TIMEOUT_MS);
+    await page.goto('/blocks/photo/image-search');
+    await page
+      .getByRole('radiogroup', { name: 'Search language' })
+      .getByRole('radio', { name: 'Other languages' })
+      .click();
+    const textModel = page.getByRole('group', { name: 'Multilingual text model' });
+
+    // The connection fails for this one file; nothing else is changed.
+    const weights = `**${MULTILINGUAL_MODEL}resolve/main/onnx/**`;
+    await page.route(weights, (route) => route.abort('connectionreset'));
+    await textModel.getByRole('button', { name: /^Load text model/ }).click();
+    await expect(textModel.getByRole('alert')).toContainText('did not load', { timeout: 120_000 });
+    // The browser logs the connection that this test cut. Only that one is expected.
+    const cut = consoleErrors.filter((e) => e.url.includes(MULTILINGUAL_MODEL));
+    expect(cut.length).toBeGreaterThan(0);
+    consoleErrors = consoleErrors.filter((e) => !cut.includes(e));
+
+    await page.unroute(weights);
+    await textModel.getByRole('button', { name: /^Try again/ }).click();
+    await expect(textModel).toHaveAttribute('data-status', 'ready', { timeout: MODEL_LOAD_TIMEOUT_MS });
+    await expect(textModel.getByRole('alert')).toHaveCount(0);
   });
 });

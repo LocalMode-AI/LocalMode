@@ -111,6 +111,21 @@ export const DEFAULT_MODEL_REGISTRY: readonly ModelRegistryEntry[] = [
     description:
       'Multilingual search in 12 languages. Load with `quantized: true`; start texts with "query: " or "passage: "',
   },
+  {
+    modelId: 'LocalMode-AI/paraphrase-multilingual-MiniLM-L12-v2-compact',
+    provider: 'transformers',
+    task: 'embedding',
+    name: 'Paraphrase Multilingual MiniLM Compact',
+    sizeMB: 50,
+    dimensions: 384,
+    recommendedDevice: 'wasm',
+    speedTier: 'fast',
+    // The tier is for search, the usual reason to ask for an embedding model:
+    // nDCG@10 is 41 here and 57 for Multilingual E5 Small Compact (NanoBEIR, 9 languages).
+    qualityTier: 'low',
+    description:
+      'Matches short sentences by meaning in 12 languages. Weak at search. Load with `quantized: true`',
+  },
 
   // ==========================================================================
   // Transformers — Classification Models
@@ -196,6 +211,18 @@ export const DEFAULT_MODEL_REGISTRY: readonly ModelRegistryEntry[] = [
     speedTier: 'fast',
     qualityTier: 'medium',
     description: 'Fast, small reranker for RAG pipelines',
+  },
+  {
+    modelId: 'LocalMode-AI/hs-rerank-1-compact',
+    provider: 'transformers',
+    task: 'reranking',
+    name: 'HS Rerank 1 Compact',
+    sizeMB: 60,
+    recommendedDevice: 'wasm',
+    speedTier: 'medium',
+    qualityTier: 'medium',
+    description:
+      'Reranker for 8 languages only (en, es, fr, de, pt, ja, ko, zh); makes Russian, Arabic and Hindi results worse. Load with `quantized: true`',
   },
 
   // ==========================================================================
@@ -479,6 +506,19 @@ export const DEFAULT_MODEL_REGISTRY: readonly ModelRegistryEntry[] = [
     qualityTier: 'high',
     description: 'Improved CLIP variant with sigmoid loss',
   },
+  {
+    modelId: 'LocalMode-AI/multilingual-clip-vit-b-32-text-compact',
+    provider: 'transformers',
+    task: 'multimodal-embedding',
+    name: 'Multilingual CLIP ViT-B/32 Text Compact',
+    sizeMB: 50,
+    dimensions: 512,
+    recommendedDevice: 'wasm',
+    speedTier: 'fast',
+    qualityTier: 'medium',
+    description:
+      'Text side only: searches photos in 12 languages, and needs Xenova/clip-vit-base-patch32 to embed the photos. Load with `quantized: true`',
+  },
 
   // ==========================================================================
   // WebLLM — Generation Models (4-bit quantized, WebGPU required)
@@ -700,6 +740,16 @@ export const DEFAULT_MODEL_REGISTRY: readonly ModelRegistryEntry[] = [
  * Kept separate from the frozen default catalog.
  */
 let customEntries: ModelRegistryEntry[] = [];
+
+/**
+ * Models that do only part of their task, each with the model it needs for the
+ * rest. {@link recommendModels} lists them only when the other model fits the
+ * request too, and never above it.
+ * @internal
+ */
+export const COMPANION_MODELS: ReadonlyMap<string, string> = new Map([
+  ['LocalMode-AI/multilingual-clip-vit-b-32-text-compact', 'Xenova/clip-vit-base-patch32'],
+]);
 
 /**
  * Register a custom model entry in the runtime registry.

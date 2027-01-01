@@ -1,5 +1,15 @@
 # @localmode/core
 
+## 2.10.1
+
+### Patch Changes
+
+- feat: three models for other languages than English are in the model registry. All need `quantized: true`.
+  - `LocalMode-AI/paraphrase-multilingual-MiniLM-L12-v2-compact` (50 MB, 12 languages) matches short sentences. It is weak at search. `MODEL_THRESHOLD_PRESETS` has a measured threshold of 0.7 for it.
+  - `LocalMode-AI/multilingual-clip-vit-b-32-text-compact` (50 MB, 12 languages) is the text side only of CLIP ViT-B/32. Measured threshold: 0.15.
+  - `LocalMode-AI/hs-rerank-1-compact` (60 MB, 8 languages) is a reranker.
+- `recommendModels()` lists a model that needs a second one, such as the text-only CLIP model, only when the second one fits too, and never above it. The reasons name the second model.
+
 ## 2.10.0
 
 ### Minor Changes

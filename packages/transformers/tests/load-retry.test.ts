@@ -115,8 +115,6 @@ import { createTransformers } from '../src/index.js';
 const t = createTransformers({ device: 'wasm' });
 
 const IMAGE = 'data:image/png;base64,iVBORw0KGgo=';
-/** Passed on as it is, so concurrent calls do not each import the image reader. */
-const IMAGE_BLOB = new Blob([new Uint8Array([1])], { type: 'image/png' });
 const AUDIO = new Float32Array(1600);
 
 /** Builds a fresh model and returns the call that makes it load. */
@@ -143,7 +141,8 @@ const CASES: Case[] = [
   ['ocr', () => { const m = t.ocr('m'); return () => m.doOCR({ images: [IMAGE] }); }],
   ['documentQA', () => { const m = t.documentQA('m'); return () => m.doAskDocument({ document: IMAGE, questions: ['q'] }); }],
   ['multimodalEmbedding (text)', () => { const m = t.multimodalEmbedding('m'); return () => m.doEmbed({ values: ['x'] }); }],
-  ['multimodalEmbedding (image)', () => { const m = t.multimodalEmbedding('m'); return () => m.doEmbedImage({ images: [IMAGE_BLOB] }); }],
+  // No images: every image is read through its own import of the library, and only the load matters here.
+  ['multimodalEmbedding (image)', () => { const m = t.multimodalEmbedding('m'); return () => m.doEmbedImage({ images: [] }); }],
   ['audioClassifier', () => { const m = t.audioClassifier('m'); return () => m.doClassify({ audio: [AUDIO] }); }],
   ['zeroShotAudioClassifier', () => { const m = t.zeroShotAudioClassifier('m'); return () => m.doClassifyZeroShot({ audio: [AUDIO], candidateLabels: ['speech'] }); }],
   ['depthEstimator', () => { const m = t.depthEstimator('m'); return () => m.doEstimate({ images: [IMAGE] }); }],

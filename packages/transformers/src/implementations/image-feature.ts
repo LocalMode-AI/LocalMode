@@ -12,6 +12,7 @@ import type {
   VisionUsage,
 } from '@localmode/core';
 import type { ModelSettings, TransformersDevice, ModelLoadProgress } from '../types.js';
+import { toReadableImage } from '../image-input.js';
 import { installResilientModelCache } from '../resilient-cache.js';
 import { retryableLoad } from '../retryable-load.js';
 
@@ -78,22 +79,6 @@ export class TransformersImageFeatureModel implements ImageFeatureModel {
     return this.loadPromise;
   }
 
-  private prepareImage(image: ImageInput): string | Blob | ImageData {
-    if (typeof image === 'string') {
-      return image;
-    }
-    if (image instanceof Blob) {
-      return image;
-    }
-    if (image instanceof ImageData) {
-      return image;
-    }
-    if (image instanceof ArrayBuffer) {
-      return new Blob([image], { type: 'image/png' });
-    }
-    return image as string;
-  }
-
   async doExtract(options: {
     images: ImageInput[];
     abortSignal?: AbortSignal;
@@ -116,7 +101,7 @@ export class TransformersImageFeatureModel implements ImageFeatureModel {
     for (const image of images) {
       abortSignal?.throwIfAborted();
 
-      const preparedImage = this.prepareImage(image);
+      const preparedImage = await toReadableImage(image);
       const output = await pipe(preparedImage as unknown as string);
 
       // Extract feature vector from pipeline output.

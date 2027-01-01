@@ -624,7 +624,7 @@ Recommendations are scored using a weighted composite:
 | Quality Tier | 30% | `high` > `medium` > `low` based on published benchmarks |
 | Speed Tier | 20% | `fast` > `medium` > `slow`, with mobile bonus for fast models |
 
-Models that exceed available storage or device memory are excluded entirely.
+Models that exceed available storage or device memory are excluded entirely. A model that does only part of a task, such as a text-only CLIP model, is listed only when the model it needs fits too, and never above it.
 
 ### React Hook
 

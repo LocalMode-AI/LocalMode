@@ -9,7 +9,7 @@
  *
  * REAL: embedding (Xenova/bge-small-en-v1.5 and LocalMode-AI/multilingual-e5-
  * small-compact), reranking (Xenova/ms-marco-
- * MiniLM-L-6-v2), OCR (Xenova/trocr-small-printed), extractive QA
+ * MiniLM-L-6-v2 and LocalMode-AI/hs-rerank-1-compact), OCR (Xenova/trocr-small-printed), extractive QA
  * (Xenova/distilbert-base-cased-distilled-squad), grounded generation
  * (onnx-community/granite-4.0-350m-ONNX-web via engine.ask), Donut DocVQA
  * (Xenova/donut-base-finetuned-docvqa) — all downloaded into a fresh context and
@@ -47,6 +47,8 @@ const MULTILINGUAL_MODEL_ID = 'LocalMode-AI/multilingual-e5-small-compact';
 /** "How to train for a marathon": only the marathon doc answers it. */
 const SPANISH_MARATHON_QUERY = 'cómo entrenar para un maratón';
 const MARATHON_TITLE = 'Marathon training plan';
+
+const SMALL_RERANKER_ID = 'LocalMode-AI/hs-rerank-1-compact';
 
 const PDF_FIXTURE_NAME = 'kb-fixture.pdf';
 const PDF_QUERY = 'WebAssembly browser processing';
@@ -320,6 +322,75 @@ test.describe('blocks/knowledge', () => {
     await expectRawTopScore(page);
 
     await page.screenshot({ path: screenshotPath('kb-search-rerank.png'), fullPage: true });
+  });
+
+  /* ── semantic-search: the 8-language reranker ───────────────────────── */
+
+  test('semantic-search reranks with the 8-language reranker when it is chosen', async ({ page }) => {
+    test.setTimeout(20 * 60_000);
+    await page.goto('/blocks/knowledge/semantic-search');
+    await selectSemanticTab(page, 'ingest');
+    await loadSampleCorpus(page, 'semantic-search');
+    await selectSemanticTab(page, 'search');
+    await setRerank(page, 'on');
+
+    const reranker = page.getByRole('combobox', { name: 'Reranker model' });
+    await expect(reranker, 'the default has not changed').toHaveValue('Xenova/ms-marco-MiniLM-L-6-v2');
+    await reranker.selectOption(SMALL_RERANKER_ID);
+    await expect(page.getByText(/^For English, Spanish, French, German, Portuguese/)).toBeVisible();
+    const before = requestUrls.length;
+    expect(requestUrls.filter((url) => url.includes(SMALL_RERANKER_ID))).toEqual([]);
+
+    const topTitle = page.getByRole('group', { name: 'Top result title' });
+    const results = page.getByRole('region', { name: 'Search results' });
+    for (const [query, title] of [
+      [PRIVACY_QUERY, PRIVACY_TITLE],
+      [PASTA_QUERY, PASTA_TITLE],
+    ] as const) {
+      await runSearch(page, query);
+      await expect(topTitle).toHaveText(title, { timeout: COLD_MODEL_TIMEOUT });
+      await expect(
+        results.getByText('reranked by HS Rerank 1 (8 languages)').first(),
+      ).toBeVisible();
+    }
+
+    // The new order comes from the reranker: the vector search puts the gardening
+    // document before the second part of the soup document, the reranker after it.
+    await runSearch(page, 'soup with tomatoes that needs no cooking');
+    await expect(topTitle).toHaveText('A year of soups', { timeout: SEARCH_TIMEOUT });
+    const rows = results.locator('li[data-rerank-score]');
+    await expect(rows).toHaveCount(3);
+    const scores = await rows.evaluateAll((items) =>
+      items.map((li) => ({
+        vector: Number(li.getAttribute('data-raw-score')),
+        rerank: Number(li.getAttribute('data-rerank-score')),
+      })),
+    );
+    expect(scores[0]!.rerank).toBeGreaterThan(scores[1]!.rerank);
+    expect(scores[1]!.rerank).toBeGreaterThan(scores[2]!.rerank);
+    expect(scores[1]!.vector, 'the vector order was different').toBeLessThan(scores[2]!.vector);
+    await expect(rows.nth(2)).toContainText('Spring vegetable gardening');
+
+    // Each percentage is the vector similarity of its hit, never the rerank score.
+    await expect(results.getByText(/^The reranker sets the order\./)).toBeVisible();
+    const shown = await results
+      .getByLabel(/% confidence/)
+      .evaluateAll((badges) => badges.map((b) => parseInt(b.getAttribute('aria-label')!, 10)));
+    expect(shown).toEqual(scores.map(({ vector }) => Math.round(vector * 100)));
+    expect(
+      shown.some((percent, i) => percent !== Math.round(scores[i]!.rerank * 100)),
+      'the two scores differ, so the check above tells them apart',
+    ).toBe(true);
+
+    const onnxFiles = new Set(
+      requestUrls.slice(before).filter((url) => url.includes('.onnx') && url.includes('huggingface.co')),
+    );
+    expect(
+      [...onnxFiles].map((url) => new URL(url).pathname),
+      'the 8-bit file of the chosen reranker, and no other model',
+    ).toEqual([`/${SMALL_RERANKER_ID}/resolve/main/onnx/model_quantized.onnx`]);
+
+    await page.screenshot({ path: screenshotPath('kb-search-rerank-8-languages.png'), fullPage: true });
   });
 
   /* ── semantic-search: PDF ingest with page attribution ──────────────── */

@@ -1,0 +1,163 @@
+---
+title: "Is a 60 MB Reranker Worth It in the Browser?"
+description: "hs-rerank-1-compact sorts search results again, in 8 languages, inside the browser. Here is where the extra 60 MB improved our test searches, where it made them worse, and how to add it in a few lines."
+author: LocalMode
+date: 2027-01-01
+faq:
+  - question: "What is hs-rerank-1-compact?"
+    answer: "It is a 60 MB version of the hs-rerank-1 reranker by Hindsight AI, made for search in the browser. It supports English, Spanish, French, German, Portuguese, Japanese, Korean and Chinese. The original's ONNX file is 195 MB with its tokenizer."
+  - question: "Does a reranker always improve search?"
+    answer: "No. In our tests this one gained 10.7 points out of 100 on fact checking, but it lost 5.3 points on duplicate questions. On German and Spanish web FAQs it made no clear difference. Test it on your own texts first."
+  - question: "How fast is it in the browser?"
+    answer: "On an Apple silicon Mac, Chromium needed 0.6 to 0.9 seconds for 20 Wikipedia passages with 4 threads, and 1.6 to 2.6 seconds without threads. Firefox needed 7.4 to 10.5 seconds, even with 4 threads."
+  - question: "Which languages should I avoid?"
+    answer: "Do not use it for Russian, Arabic or Hindi. It makes the order of the results much worse there. Other languages outside the 8 were not tested, except Italian, where it did not help."
+---
+
+import { Callout } from 'fumadocs-ui/components/callout';
+
+Ask a small search model "Can penguins fly?" and it may put this text first: "Penguins share their coasts with gulls, which fly very well." It has penguins and it has flying, but it doesn't answer the question. The text that does, "Penguins cannot fly, but they swim very well", comes second.
+
+This happens because a search model reads the question and the texts separately, and then compares two lists of numbers. A **reranker** reads the question and one text together. That is slower, so you use it only to sort the first 10 or 20 results again.
+
+[**hs-rerank-1-compact**](https://huggingface.co/LocalMode-AI/hs-rerank-1-compact) does this in the browser, in 8 languages. It is a second download of 60 MB, so the real question is whether your search needs it.
+
+<Callout type="info" title="Try it first">
+  The [live demo](https://huggingface.co/spaces/LocalMode-AI/rerank-search-results) shows a search before and after this step. You can paste your own texts, and they stay on your device.
+</Callout>
+
+---
+
+## When It Is Worth 60 MB
+
+We let [multilingual-e5-small-compact](/blog/multilingual-search-50mb-model) find the first 20 results, then sorted them again with this model. The scores are nDCG@10, a standard measure of search quality from 0 to 100. The gain comes with its 95% interval.
+
+| Test | Language | First search | Gain from the reranker |
+|---|---|---|---|
+| GermanQuAD, questions on Wikipedia | German | 91.3 | +3.4 (+2.7 to +4.1) |
+| WebFAQ, web FAQ pages | English | 93.6 | +2.5 (+1.8 to +3.2) |
+| WebFAQ | French | 85.6 | +3.1 (+2.2 to +4.0) |
+| WebFAQ | Portuguese | 86.5 | +3.6 (+2.7 to +4.5) |
+| WebFAQ | Japanese | 86.8 | +2.4 (+1.5 to +3.3) |
+| WebFAQ | Korean | 91.0 | +1.2 (+0.4 to +2.0) |
+| WebFAQ | Chinese | 93.1 | +2.2 (+1.5 to +2.9) |
+| WebFAQ | Spanish | 91.4 | +0.5 (-0.3 to +1.3), not clear |
+| WebFAQ | German | 90.6 | -0.5 (-1.3 to +0.4), not clear |
+| MIRACL, questions on Wikipedia | English | 63.6 | +10.5 (+8.2 to +12.5) |
+| MIRACL | Japanese | 70.3 | +5.9 (+3.7 to +8.0) |
+| MIRACL | Spanish | 68.6 | +2.7 (+0.1 to +5.2) |
+
+The [model page](https://huggingface.co/LocalMode-AI/hs-rerank-1-compact#search-quality) also lists three MIRACL sets with at most 70 questions each.
+
+The type of search matters even more than the language. These are averages over 7 languages, with 50 questions per language:
+
+| Type of search | Gain |
+|---|---|
+| Checking facts on Wikipedia (FEVER) | +10.7 (+8.4 to +13.1) |
+| Checking scientific claims (SciFact) | +9.6 (+6.7 to +12.7) |
+| Questions that need two articles (HotpotQA) | +8.2 (+6.3 to +10.1) |
+| Bing questions (MSMARCO) | +2.1 (-0.6 to +4.9), not clear |
+| Google questions (NQ) | -1.3 (-3.9 to +1.2), not clear |
+| Duplicate questions (Quora) | -5.3 (-7.5 to -3.2) |
+
+Four more types gained between 2.9 and 7.3 points.
+
+So it is worth a try when people ask real questions about your texts, and many texts share the same words. If your first search is already right nearly every time, there is little left to gain.
+
+<Callout type="warn" title="Some gains may be flattering">
+  The authors of the original model do not say what they trained it on. They also report scores on WebFAQ, MIRACL and the NanoBEIR sets in the second table. They do not mention GermanQuAD.
+</Callout>
+
+---
+
+## When It Is Not
+
+- **You look for similar questions.** For "has someone asked this before?", keep the first order. The reranker made it worse in all 7 languages we tested.
+- **Your app searches German or Spanish FAQs.** We found no clear gain. The original model behaves the same, so the smaller size is not the cause.
+- **Many of your users have Firefox.** It needed 7.4 to 10.5 seconds for 20 Wikipedia passages, even with threads.
+- **Your users write in Russian, Arabic or Hindi.** In Russian the score fell from 76.3 to 53.1, and in Hindi from 67.0 to 35.9.
+- **You need a fixed limit for good results.** A right answer can score 0.11. Use the scores only to sort the results of one search.
+
+---
+
+## Add It to a Search
+
+```bash
+npm install @localmode/core @localmode/transformers
+```
+
+```ts
+import { cosineSimilarity, embed, embedMany, rerank } from '@localmode/core';
+import { transformers } from '@localmode/transformers';
+
+const searchModel = transformers.embedding('LocalMode-AI/multilingual-e5-small-compact', { quantized: true, device: 'wasm' });
+const reranker = transformers.reranker('LocalMode-AI/hs-rerank-1-compact', { quantized: true, device: 'wasm' });
+
+const texts = [
+  'Penguins share their coasts with gulls, which fly very well.',
+  'Most birds can fly, and so can many insects.',
+  'Penguins cannot fly, but they swim very well.',
+];
+const question = 'Can penguins fly?';
+
+// Step 1: a fast search over all texts. This model needs the two prefixes.
+const { embeddings } = await embedMany({ model: searchModel, values: texts.map((text) => `passage: ${text}`) });
+const { embedding } = await embed({ model: searchModel, value: `query: ${question}` });
+const candidates = texts
+  .map((text, i) => ({ text, score: cosineSimilarity(embedding, embeddings[i]) }))
+  .sort((a, b) => b.score - a.score)
+  .slice(0, 20)
+  .map(({ text }) => text);
+console.log(candidates[0]); // Penguins share their coasts with gulls, which fly very well.
+
+// Step 2: sort the candidates again. The reranker needs no prefixes.
+const { results } = await rerank({ model: reranker, query: question, documents: candidates });
+console.log(results[0].text); // Penguins cannot fly, but they swim very well.
+```
+
+`quantized: true` is required, because neither model has a full-precision browser file. Keep the question and the texts in the same language. Together they can have up to 512 tokens, and the rest is ignored.
+
+`rerank()` reads 8 texts at a time. For this model, one text per call was faster on WebAssembly and closer to the scores in Python. You can also show progress between the calls:
+
+```ts
+const scored = [];
+for (const text of candidates) {
+  const { results } = await rerank({ model: reranker, query: question, documents: [text] });
+  scored.push(results[0]);
+}
+scored.sort((a, b) => b.score - a.score);
+```
+
+---
+
+## How Long It Takes
+
+These times are for 20 Wikipedia passages, one text per call, on an Apple silicon Mac. Chromium 149 needed 0.6 to 0.9 seconds with 4 threads and 1.6 to 2.6 seconds without. WebKit 26.5, the engine of Safari, was about the same. Firefox 151 needed 7.4 to 10.5 seconds with 4 threads.
+
+Threads need a [cross-origin isolated](https://developer.mozilla.org/en-US/docs/Web/API/Window/crossOriginIsolated) page, and WebKit gave them only with the header `Cross-Origin-Embedder-Policy: require-corp`. The demo runs without them, and its texts are much shorter: sorting 10 facts takes about 0.2 seconds in Chromium and WebKit, and about 2 to 3 seconds in Firefox. We have not tested physical phones or iPhones.
+
+---
+
+## What We Changed, and What We Didn't
+
+We did not train anything. [hs-rerank-1](https://huggingface.co/hindsight-ai/hs-rerank-1) is the work of Hindsight AI, built on [mmBERT-small](https://huggingface.co/jhu-clsp/mmBERT-small). We kept its layers and made the file smaller: a vocabulary for 8 languages, a 4-bit word table and 8-bit layers. That took the download from 194.9 MB to 59.8 MB, and the score fell by at most 0.2 points on average in each test, and by at most 0.5 in any one language, not counting sets with fewer than 200 questions.
+
+The original's page declares the MIT licence, and our version relies on that. Its training data is not disclosed. If that matters for your use, please ask its authors.
+
+---
+
+## Test It on Your Own Texts
+
+Write 20 questions with their right answers **before** you look at any results. Then count how often the right text comes first, with and without the reranker.
+
+We did this for the demo, with 40 short facts and 20 questions in each of 5 languages. At first we had only 20 facts per language, and the first search was right for 99 of 100 questions, so the reranker had nothing to add, and it even spoiled one answer. Then we added texts that repeat words from the questions without answering them. Now the first search was right for 85, and the reranker raised that to 94. It corrected 12 questions and spoiled 3.
+
+---
+
+## Links
+
+- [Live demo](https://huggingface.co/spaces/LocalMode-AI/rerank-search-results)
+- [Model page](https://huggingface.co/LocalMode-AI/hs-rerank-1-compact), with every score and limit
+- [Reranking guide](/docs/transformers/reranking#rerank-in-8-languages)
+- [Combining keyword search, embeddings and reranking](/blog/browser-rag-bm25-embeddings-reranking)
+- The original [hs-rerank-1](https://huggingface.co/hindsight-ai/hs-rerank-1) by Hindsight AI

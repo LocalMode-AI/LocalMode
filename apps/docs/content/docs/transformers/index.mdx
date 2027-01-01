@@ -131,6 +131,7 @@ All features below are production-ready with implementations available.
 | `Snowflake/snowflake-arctic-embed-xs`           | 384        | ~91MB  | Tiny, high retrieval quality |
 | `Xenova/bge-small-en-v1.5`                     | 384        | ~134MB  | Best quality/size for RAG |
 | `LocalMode-AI/multilingual-e5-small-compact`   | 384        | ~50MB  | [Search in 12 languages](/docs/transformers/embeddings#search-in-12-languages) |
+| `LocalMode-AI/paraphrase-multilingual-MiniLM-L12-v2-compact` | 384 | ~50MB | [Match short sentences in 12 languages](/docs/transformers/embeddings#match-short-sentences-in-12-languages) |
 | `Xenova/paraphrase-multilingual-MiniLM-L12-v2` | 384        | ~487MB | 50+ languages         |
 | `Xenova/bge-base-en-v1.5`                      | 768        | ~437MB | Higher quality         |
 
@@ -142,6 +143,7 @@ All features below are production-ready with implementations available.
 | -------------------------------- | ------ | -------------------------- |
 | `Xenova/ms-marco-MiniLM-L-6-v2` | ~92MB  | Document reranking for RAG (recommended) |
 | `Xenova/bge-reranker-base`       | ~1.13GB | Advanced reranking (large download) |
+| `LocalMode-AI/hs-rerank-1-compact` | ~60MB | [Reranking in 8 languages](/docs/transformers/reranking#rerank-in-8-languages) |
 
 </Accordion>
 
@@ -183,6 +185,8 @@ Import `KOKORO_VOICES` from `@localmode/transformers` for the full voice catalog
 | ---------------------- | ------------------------------------------------------ | ------- |
 | Image Captioning       | `onnx-community/Florence-2-base-ft`                   | ~1.09GB  |
 | Zero-Shot Image        | `Xenova/siglip-base-patch16-224`                       | ~816MB  |
+| Photo Search           | `Xenova/clip-vit-base-patch32`                         | ~608MB  |
+| Photo Search, text side only | `LocalMode-AI/multilingual-clip-vit-b-32-text-compact` | ~50MB ([12 languages](/docs/transformers/multimodal-embeddings#photo-search-in-12-languages)) |
 | Object Detection       | `onnx-community/dfine_n_coco-ONNX`                    | ~15MB  |
 | Background Removal     | `briaai/RMBG-1.4` (non-commercial license)             | ~176MB  |
 | Image Features         | `onnx-community/dinov3-vits16-pretrain-lvd1689m-ONNX` | ~86MB   |

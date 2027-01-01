@@ -1107,6 +1107,10 @@ interface RerankerOption {
   label: string;
   /** Approximate download size, shown in the first-search download note. */
   size: string;
+  /** Load settings for a transformers model that does not run with the defaults. */
+  settings?: Parameters<typeof transformers.reranker>[1];
+  /** What to know before choosing this model. */
+  note?: string;
 }
 
 /**
@@ -1125,6 +1129,15 @@ const RERANKER_OPTIONS: RerankerOption[] = [
     provider: 'transformers',
     label: 'BGE Reranker Base (cross-encoder)',
     size: '~1.13 GB',
+  },
+  {
+    id: 'LocalMode-AI/hs-rerank-1-compact',
+    provider: 'transformers',
+    label: 'HS Rerank 1 (8 languages)',
+    size: '~60 MB',
+    // The model ships only 8-bit weights, and WASM with threads is faster than WebGPU.
+    settings: { quantized: true, device: 'wasm' },
+    note: 'For English, Spanish, French, German, Portuguese, Japanese, Korean and Chinese. It makes the order worse in Russian, Arabic and Hindi.',
   },
   {
     id: 'jina-reranker-v2-base-multilingual-Q4_K_M',
@@ -1170,7 +1183,9 @@ function getRerankerModel(option: RerankerOption): RerankerModel {
   const cached = rerankerCache.get(option.id);
   if (cached) return cached;
   const model =
-    option.provider === 'wllama' ? wllama.reranker(option.id) : transformers.reranker(option.id);
+    option.provider === 'wllama'
+      ? wllama.reranker(option.id)
+      : transformers.reranker(option.id, option.settings);
   rerankerCache.set(option.id, model);
   return model;
 }
@@ -1195,19 +1210,20 @@ function getEmbeddingModel(modelId: string): EmbeddingModel {
 // ─────────────────────────────────────────────────────────────────────────────
 
 /**
- * Clamp to the 0–1 range the score-driven primitives expect. Raw vector cosine
- * scores already sit in 0–1; transformers rerank scores are sigmoid
- * probabilities (0–1); wllama GGUF relevance scores can exceed the range, so
- * displays clamp while raw values stay available in the per-result rows and the
- * preserved `data-raw-score` / `data-rerank-score` attributes.
+ * Clamp to the 0–1 range the score-driven primitives expect. The raw vector and
+ * rerank scores stay available in the per-result rows and their
+ * `data-raw-score` / `data-rerank-score` attributes.
  */
 function clamp01(value: number): number {
   return Math.min(1, Math.max(0, value));
 }
 
-/** The effective ranking score for display: rerank score when present. */
+/**
+ * The percentage shown for a hit: always the vector similarity. Rerank scores only
+ * order the hits of one search, and can be close to 0 for a right answer.
+ */
 function displayScore(result: KBSearchResult): number {
-  return clamp01(result.rerankScore ?? result.score);
+  return clamp01(result.score);
 }
 
 /** Source / category / page badges for one search hit. */
@@ -1520,6 +1536,9 @@ export function SearchPanel({ session }: { session: SemanticSearchSession }) {
             Reranker model ({selectedReranker.size}) downloads on the first reranked search - nothing
             is fetched until then.
           </p>
+          {selectedReranker.note && (
+            <p className="text-xs text-muted-foreground">{selectedReranker.note}</p>
+          )}
         </div>
 
         <div className="flex flex-col gap-2">
@@ -1639,7 +1658,14 @@ export function SearchPanel({ session }: { session: SemanticSearchSession }) {
             </div>
           )}
 
-          {/* Remaining hits — bars use the rerank score when present. */}
+          {top?.rerankScore !== undefined && (
+            <p className="text-xs text-muted-foreground">
+              The reranker sets the order. Percentages show vector similarity, so they can be out of
+              order.
+            </p>
+          )}
+
+          {/* Remaining hits, in ranked order. */}
           <ScoredResultBarList
             isLoading={isSearching}
             sort={false}

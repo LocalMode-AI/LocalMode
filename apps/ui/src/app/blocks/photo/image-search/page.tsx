@@ -15,16 +15,16 @@ export const metadata: Metadata = {
   alternates: { canonical: '/blocks/photo/image-search' },
   openGraph: {
     title: 'Image Search',
-    description: 'Search a photo library on your device by typing what you are looking for, or by dropping in a reference image. Both search the same photos, with a control for how many results to show and a minimum match threshold. Nothing downloads until you load a model.',
+    description: 'Search a photo library on your device by typing what you are looking for, or by dropping in a reference image. Both search the same photos, with a control for how many results to show and a minimum match threshold. Text searches work in English and, with a second small model, in 11 more languages. Nothing downloads until you load a model.',
     url: '/blocks/photo/image-search',
     type: 'website',
-    images: [ogImageUrl({ title: 'Image Search', description: 'Search a photo library on your device by typing what you are looking for, or by dropping in a reference image. Both search the same photos, with a control for how many results to show and a minimum match threshold. Nothing downloads until you load a model.', eyebrow: 'LocalMode Blocks' })],
+    images: [ogImageUrl({ title: 'Image Search', description: 'Search a photo library on your device by typing what you are looking for, or by dropping in a reference image. Both search the same photos, with a control for how many results to show and a minimum match threshold. Text searches work in English and, with a second small model, in 11 more languages. Nothing downloads until you load a model.', eyebrow: 'LocalMode Blocks' })],
   },
   twitter: {
     card: 'summary_large_image',
     title: 'Image Search',
-    description: 'Search a photo library on your device by typing what you are looking for, or by dropping in a reference image. Both search the same photos, with a control for how many results to show and a minimum match threshold. Nothing downloads until you load a model.',
-    images: [ogImageUrl({ title: 'Image Search', description: 'Search a photo library on your device by typing what you are looking for, or by dropping in a reference image. Both search the same photos, with a control for how many results to show and a minimum match threshold. Nothing downloads until you load a model.', eyebrow: 'LocalMode Blocks' })],
+    description: 'Search a photo library on your device by typing what you are looking for, or by dropping in a reference image. Both search the same photos, with a control for how many results to show and a minimum match threshold. Text searches work in English and, with a second small model, in 11 more languages. Nothing downloads until you load a model.',
+    images: [ogImageUrl({ title: 'Image Search', description: 'Search a photo library on your device by typing what you are looking for, or by dropping in a reference image. Both search the same photos, with a control for how many results to show and a minimum match threshold. Text searches work in English and, with a second small model, in 11 more languages. Nothing downloads until you load a model.', eyebrow: 'LocalMode Blocks' })],
   },
 };
 
@@ -32,7 +32,7 @@ export default function ImageSearchBlockPage() {
   return (
     <BlockShell
       title="Image Search"
-      description="Search a photo library on your device by typing what you are looking for, or by dropping in a reference image. Both search the same photos, with a control for how many results to show and a minimum match threshold. Nothing downloads until you load a model."
+      description="Search a photo library on your device by typing what you are looking for, or by dropping in a reference image. Both search the same photos, with a control for how many results to show and a minimum match threshold. Text searches work in English and, with a second small model, in 11 more languages. Nothing downloads until you load a model."
       name="photo/image-search"
       source={readBlockSource('photo/image-search')}
     >

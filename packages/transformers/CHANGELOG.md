@@ -1,5 +1,16 @@
 # @localmode/transformers
 
+## 4.2.4
+
+### Patch Changes
+
+- feat: constants for three models. All need `quantized: true`, because their repositories have no full-precision ONNX file.
+  - `EMBEDDING_MODELS.PARAPHRASE_MULTILINGUAL_MINILM_COMPACT`: matches short sentences in 12 languages (50 MB)
+  - `MULTIMODAL_EMBEDDING_MODELS.MULTILINGUAL_CLIP_VIT_B_32_TEXT_COMPACT`: the text side of CLIP ViT-B/32 in 12 languages (50 MB)
+  - `RERANKER_MODELS.HS_RERANK_1_COMPACT`: a reranker for 8 languages (60 MB)
+- fix: `embedImage()` and `embedManyImages()` accept a `File`, `Blob`, `ArrayBuffer` or `ImageData`. Only URLs and data URIs worked, because other inputs reached the image processor undecoded.
+- fix: image classification, zero-shot image classification, captioning, object detection, segmentation, depth estimation, image features, image-to-image, TrOCR and document question answering accept `ImageData`.
+
 ## 4.2.3
 
 ### Patch Changes

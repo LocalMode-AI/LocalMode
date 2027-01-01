@@ -7,7 +7,10 @@
 
 import { useState } from 'react';
 import { Loader2, Search, Trash2, X } from 'lucide-react';
+import { embed, type MultimodalEmbeddingModel } from '@localmode/core';
 import {
+  rankByEmbedding,
+  useModelLoad,
   usePhotoLibrary,
   readFileAsDataUrl,
   type PhotoEntry,
@@ -102,6 +105,30 @@ const DEFAULT_TOP_K = 20;
  * threshold-preset map, so this fallback is what actually applies). */
 const MIN_SIMILARITY_FALLBACK = 0.2;
 
+/** The text model for searches in other languages than English. It works with
+ * the photo vectors of CLIP ViT-B/32, and only with those. */
+const MULTILINGUAL_TEXT_MODEL_ID = 'LocalMode-AI/multilingual-clip-vit-b-32-text-compact';
+const MULTILINGUAL_TEXT_MODEL_SIZE = '~50 MB';
+const MULTILINGUAL_TEXT_MODEL_NAME = 'Multilingual CLIP text model';
+
+/** Minimum similarity for the multilingual text model, whose right photos score
+ * lower than those of CLIP. In 132 short searches in 11 languages over 12 photos,
+ * 0.2 hid 10 right photos and left 3 searches empty; 0.15 hid 2 and left none.
+ * With 28,600 captions over 2,600 photos, 0.15 kept 99.7% of the right photos,
+ * as many as 0.2 keeps for CLIP in English (99.6%). */
+const MULTILINGUAL_MIN_SIMILARITY = 0.15;
+
+/** Language of a text search: CLIP reads English, the multilingual model the rest. */
+type SearchLanguage = 'english' | 'other';
+
+const SEARCH_LANGUAGES: { id: SearchLanguage; label: string }[] = [
+  { id: 'english', label: 'English' },
+  { id: 'other', label: 'Other languages' },
+];
+
+const OTHER_LANGUAGES =
+  'Spanish, French, German, Portuguese, Italian, Russian, Arabic, Hindi, Chinese, Japanese and Korean';
+
 /** Format a 0–1 score as an integer percentage string. */
 function formatScore(score: number): string {
   return `${Math.round(score * 100)}%`;
@@ -190,7 +217,25 @@ export function ImageSearchBlock() {
   const [refImage, setRefImage] = useState<string | null>(null);
   const [searching, setSearching] = useState(false);
 
+  /* ── text searches in other languages: a second text model, same photo vectors ── */
+  const textModel = useModelLoad<MultimodalEmbeddingModel>({
+    key: MULTILINGUAL_TEXT_MODEL_ID,
+    create: (onProgress) =>
+      transformers.multimodalEmbedding(MULTILINGUAL_TEXT_MODEL_ID, {
+        quantized: true, // the model ships only 8-bit weights
+        device: 'wasm', // faster than WebGPU for one short text
+        onProgress: (p) => onProgress(p as any),
+      }),
+    isCached: () => isModelCached(MULTILINGUAL_TEXT_MODEL_ID),
+  });
+  const [language, setLanguage] = useState<SearchLanguage>('english');
+  const [searchError, setSearchError] = useState<string | null>(null);
+  const canChooseLanguage = lib.activeModelId === DEFAULT_MODEL_ID;
+  const multilingual = mode === 'text' && canChooseLanguage && language === 'other';
+  const minSimilarity = multilingual ? MULTILINGUAL_MIN_SIMILARITY : lib.minSimilarity;
+
   const searchDisabled = !lib.modelReady || lib.switching || lib.photos.length === 0;
+  const textSearchDisabled = searchDisabled || (multilingual && textModel.status !== 'ready');
   const ingestDisabled = !lib.modelReady || lib.busy || lib.switching;
   const hasPhotos = lib.photos.length > 0;
 
@@ -198,11 +243,29 @@ export function ImageSearchBlock() {
     setHits(null);
     setQuery('');
     setRefImage(null);
+    setSearchError(null);
+  };
+
+  /** Rank the indexed photos for a search the multilingual text model embeds. */
+  const runMultilingualSearch = async (q: string) => {
+    if (!textModel.model) return;
+    setSearching(true);
+    setSearchError(null);
+    try {
+      const { embedding } = await embed({ model: textModel.model, value: q });
+      setHits(rankByEmbedding(embedding, lib.photos, lib.topK, minSimilarity));
+    } catch (err) {
+      setHits(null);
+      setSearchError(err instanceof Error ? err.message : String(err));
+    } finally {
+      setSearching(false);
+    }
   };
 
   const runTextSearch = async () => {
     const q = query.trim();
-    if (!q || searchDisabled) return;
+    if (!q || textSearchDisabled) return;
+    if (multilingual) return runMultilingualSearch(q);
     setSearching(true);
     try {
       setHits(await lib.searchByText(q));
@@ -503,10 +566,10 @@ export function ImageSearchBlock() {
             />
           </div>
           <span
-            data-threshold={lib.minSimilarity}
+            data-threshold={minSimilarity}
             className="ml-auto text-xs text-muted-foreground"
           >
-            Minimum similarity: {formatScore(lib.minSimilarity)}
+            Minimum similarity: {formatScore(minSimilarity)}
           </span>
         </div>
 
@@ -522,6 +585,61 @@ export function ImageSearchBlock() {
           />
         </div>
 
+        {/* text mode: search language */}
+        {mode === 'text' && canChooseLanguage && (
+          <div className="flex flex-col gap-2">
+            <div className="flex flex-wrap items-center gap-3">
+              <span className="text-sm font-medium text-foreground">Search language</span>
+              <SegmentedModePicker<SearchLanguage>
+                items={SEARCH_LANGUAGES}
+                selectedId={language}
+                onSelect={(next) => {
+                  if (searching || next === language) return;
+                  setLanguage(next);
+                  setHits(null);
+                  setSearchError(null);
+                }}
+                aria-label="Search language"
+              />
+            </div>
+            {multilingual && (
+              <div
+                data-status={textModel.status}
+                role="group"
+                aria-label="Multilingual text model"
+                className="flex flex-col gap-2 text-sm text-muted-foreground"
+              >
+                <p>Search in {OTHER_LANGUAGES}. Your photos are not indexed again.</p>
+                {textModel.status === 'error' && (
+                  <p role="alert" className="text-destructive">
+                    The text model did not load: {textModel.error?.message}
+                  </p>
+                )}
+                {(textModel.status === 'idle' || textModel.status === 'error') && (
+                  <button
+                    type="button"
+                    onClick={() => void textModel.load().catch(() => {/* shown above */})}
+                    className="inline-flex h-9 w-fit items-center rounded-md bg-primary px-4 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                  >
+                    {textModel.status === 'error' ? 'Try again' : 'Load text model'} ({MULTILINGUAL_TEXT_MODEL_SIZE})
+                  </button>
+                )}
+                {(textModel.status === 'loading' || textModel.status === 'ready') && (
+                  <ModelDownloader
+                    name={MULTILINGUAL_TEXT_MODEL_NAME}
+                    size={MULTILINGUAL_TEXT_MODEL_SIZE}
+                    category="Text, 11 languages"
+                    progress={textModel.progressValue}
+                    cached={textModel.cached}
+                    ready={textModel.status === 'ready'}
+                    className="max-w-sm"
+                  />
+                )}
+              </div>
+            )}
+          </div>
+        )}
+
         {/* text mode */}
         {mode === 'text' && (
           <div className="flex flex-wrap items-center gap-2">
@@ -531,8 +649,13 @@ export function ImageSearchBlock() {
                 type="text"
                 aria-label="Search query"
                 value={query}
-                disabled={searchDisabled}
-                placeholder="Describe a photo, e.g. “a photo of a dog”"
+                dir="auto"
+                disabled={textSearchDisabled}
+                placeholder={
+                  multilingual
+                    ? 'Describe a photo, e.g. “un perro”'
+                    : 'Describe a photo, e.g. “a photo of a dog”'
+                }
                 onChange={(e) => setQuery(e.target.value)}
                 onKeyDown={(e) => {
                   if (e.key === 'Enter') void runTextSearch();
@@ -543,7 +666,7 @@ export function ImageSearchBlock() {
             <button
               type="button"
               onClick={() => void runTextSearch()}
-              disabled={searchDisabled || !query.trim() || searching}
+              disabled={textSearchDisabled || !query.trim() || searching}
               className="inline-flex h-9 items-center gap-1.5 rounded-md bg-primary px-3 text-sm font-medium text-primary-foreground transition-colors hover:bg-primary/90 disabled:opacity-50 focus-visible:outline-none focus-visible:ring-[3px] focus-visible:ring-ring/50 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
             >
               {searching ? <Loader2 className="size-4 animate-spin" /> : <Search className="size-4" />}
@@ -598,6 +721,12 @@ export function ImageSearchBlock() {
           </div>
         )}
 
+        {searchError && (
+          <p role="alert" className="text-sm text-destructive">
+            The search failed: {searchError}
+          </p>
+        )}
+
         {/* results */}
         {hits !== null &&
           (cards.length > 0 ? (
@@ -635,7 +764,7 @@ export function ImageSearchBlock() {
             <p
               className="rounded-lg border border-dashed border-border px-4 py-10 text-center text-sm text-muted-foreground"
             >
-              No photos at or above the {formatScore(lib.minSimilarity)} similarity threshold.
+              No photos at or above the {formatScore(minSimilarity)} similarity threshold.
             </p>
           ))}
 

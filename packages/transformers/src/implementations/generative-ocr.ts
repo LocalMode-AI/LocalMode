@@ -17,6 +17,7 @@ import type {
 } from '@localmode/core';
 import { ModelLoadError } from '@localmode/core';
 import type { ModelSettings, TransformersDevice, ModelLoadProgress } from '../types.js';
+import { decodeImage } from '../image-input.js';
 import { installResilientModelCache } from '../resilient-cache.js';
 import { defaultDevice } from '../engine.js';
 
@@ -153,46 +154,6 @@ export class TransformersGenerativeOCRModel implements OCRModel {
     return this.loadPromise;
   }
 
-  private async prepareImage(image: ImageInput): Promise<unknown> {
-    const tjs = await import('@huggingface/transformers');
-
-    if (typeof image === 'string') {
-      return tjs.RawImage.read(image);
-    }
-    if (image instanceof Blob) {
-      const url = URL.createObjectURL(image);
-      try {
-        return await tjs.RawImage.read(url);
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-    }
-    if (image instanceof ArrayBuffer) {
-      const blob = new Blob([image], { type: 'image/png' });
-      const url = URL.createObjectURL(blob);
-      try {
-        return await tjs.RawImage.read(url);
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-    }
-    // ImageData — convert to blob then read
-    if (typeof ImageData !== 'undefined' && image instanceof ImageData) {
-      const canvas = new OffscreenCanvas(image.width, image.height);
-      const ctx = canvas.getContext('2d')!;
-      ctx.putImageData(image, 0, 0);
-      const blob = await canvas.convertToBlob({ type: 'image/png' });
-      const url = URL.createObjectURL(blob);
-      try {
-        return await tjs.RawImage.read(url);
-      } finally {
-        URL.revokeObjectURL(url);
-      }
-    }
-
-    return tjs.RawImage.read(image as unknown as string);
-  }
-
   async doOCR(options: {
     images: ImageInput[];
     languages?: string[];
@@ -220,7 +181,7 @@ export class TransformersGenerativeOCRModel implements OCRModel {
     for (const image of images) {
       abortSignal?.throwIfAborted();
 
-      const rawImage = await this.prepareImage(image);
+      const rawImage = await decodeImage(image);
 
       const messages = [
         {

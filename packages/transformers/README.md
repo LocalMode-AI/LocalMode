@@ -90,6 +90,7 @@ const similarity = cosineSimilarity(textVec, imgVec);
 
 - `Xenova/clip-vit-base-patch32` - Fast, 512 dimensions
 - `Xenova/clip-vit-base-patch16` - Better accuracy, 512 dimensions
+- `LocalMode-AI/multilingual-clip-vit-b-32-text-compact` - Text side only: searches `clip-vit-base-patch32` photo vectors in 12 languages, 512 dimensions, ~50MB with `quantized: true`
 
 ### Reranking — [Docs](https://localmode.dev/docs/transformers/reranking)
 
@@ -331,12 +332,14 @@ import {
 | `Xenova/all-mpnet-base-v2` | Higher quality (~437MB, 768d) |
 | `Snowflake/snowflake-arctic-embed-xs` | Tiny retrieval embeddings (~91MB, 384d) |
 | `LocalMode-AI/multilingual-e5-small-compact` | Search in 12 languages (~50MB with `quantized: true`, 384d) |
+| `LocalMode-AI/paraphrase-multilingual-MiniLM-L12-v2-compact` | Match short sentences in 12 languages, not for search (~50MB with `quantized: true`, 384d) |
 
 ### Reranking
 
 | Model | Description |
 | ----- | ----------- |
 | `Xenova/ms-marco-MiniLM-L-6-v2` | Fast, small (~92MB, recommended) |
+| `LocalMode-AI/hs-rerank-1-compact` | 8 languages: en, es, fr, de, pt, ja, ko, zh (~60MB with `quantized: true`) |
 
 ### Text Classification
 
