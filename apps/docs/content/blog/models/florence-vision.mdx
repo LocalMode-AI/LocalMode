@@ -6,9 +6,9 @@ date: "2026-04-17"
 dateModified: "2026-05-26"
 faq:
   - question: "What tasks can Florence 2 perform in the browser?"
-    answer: "Florence 2 handles both image captioning via captionImage() and document question answering via askDocument() from a single 223MB model. It generates descriptive captions and answers natural language questions about images of forms, receipts, charts, and reports."
+    answer: "Florence 2 handles both image captioning via captionImage() and document question answering via askDocument() from a single model. It generates descriptive captions and answers natural language questions about images of forms, receipts, charts, and reports."
   - question: "How large is the Florence 2 model download?"
-    answer: "Florence-2-base-ft is 1.09GB. Alternative captioning models include vit-gpt2-image-captioning at 961MB and donut-base-finetuned-docvqa at 821MB. All run via Transformers.js on WASM."
+    answer: "Florence-2-base-ft is 1.09GB, or 275MB with quantized: true. Alternative captioning models include vit-gpt2-image-captioning at 961MB and donut-base-finetuned-docvqa at 821MB. All run via Transformers.js on WASM."
   - question: "Does Florence 2 require WebGPU?"
     answer: "No. Florence 2 runs through Transformers.js on WASM, so it works in all modern browsers including Firefox and Safari without requiring WebGPU support."
   - question: "Is Florence 2 suitable for processing sensitive documents?"
@@ -21,7 +21,7 @@ Microsoft's Florence 2 - a unified vision model for image captioning, document Q
 
 ## Overview
 
-The Florence 2 Vision family is available through Transformers.js in LocalMode, with model sizes ranging from 223MB. The primary task for these models is **image-captioning**, and they can be used with any application built on the LocalMode SDK.
+The Florence 2 Vision family is available through Transformers.js in LocalMode, with a 1.09GB full-precision download or a 275MB 8-bit one (`quantized: true`). The primary task for these models is **image-captioning**, and they can be used with any application built on the LocalMode SDK.
 
 Running Florence 2 Vision models locally in the browser eliminates API costs, removes network latency, and keeps all user data on-device. After the initial model download, inference is instant and works offline. Each model variant targets a different trade-off between size, speed, and quality - choose based on your users' device capabilities and your application's requirements.
 
@@ -29,7 +29,7 @@ Running Florence 2 Vision models locally in the browser eliminates API costs, re
 
 Florence 2 is Microsoft's unified vision-language model that handles multiple visual understanding tasks through a single architecture. In LocalMode, Florence-2-base-ft serves double duty: it generates detailed image captions through the captionImage() function and answers questions about document images through askDocument().
 
-What sets Florence apart from single-task vision models is its training on 126 million images with 5.4 billion annotations (the FLD-5B dataset) spanning multiple visual tasks. This means a single 223MB model download gives you both captioning and document QA capabilities - no need to download separate models for each task.
+What sets Florence apart from single-task vision models is its training on 126 million images with 5.4 billion annotations (the FLD-5B dataset) spanning multiple visual tasks. This means a single model download gives you both captioning and document QA capabilities - no need to download separate models for each task.
 
 For image captioning, Florence generates descriptive captions like "A person standing at a whiteboard presenting to a group of people in a conference room." For document QA, you can ask natural language questions about images of forms, receipts, charts, and reports. Both capabilities work through the same model, making Florence an efficient choice for applications that need multiple vision features.
 
@@ -91,7 +91,7 @@ Florence 2 Vision models are a strong choice when:
 
 - **You need image-captioning** - Florence 2 Vision is optimized for image-captioning tasks with models across multiple size tiers.
 - **Browser compatibility matters** - Available through 1 provider (transformers), ensuring coverage across Chrome, Firefox, Safari, and Edge.
-- **Size flexibility is important** - The 223MB range means you can target everything from mobile devices to high-end desktops with the same model family.
+- **Size flexibility is important** - The 275MB 8-bit files suit captions on small devices. Use the 1.09GB full-precision files to read documents, because the 8-bit files can misread small text.
 
 
 ## HuggingFace Model Cards

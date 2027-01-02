@@ -13,15 +13,20 @@ import type {
   TextToSpeechModel,
 } from '@localmode/core';
 import type { ModelSettings, TransformersDevice, ModelLoadProgress } from '../types.js';
-import { installResilientModelCache } from '../resilient-cache.js';
+import { fetchModelFile, installResilientModelCache } from '../resilient-cache.js';
 import { retryableLoad } from '../retryable-load.js';
 import { isKokoroModel, kokoroSynthesize, getKokoroVoiceIds } from './kokoro-tts.js';
 import { KOKORO_DEFAULT_VOICE } from '../kokoro-voices.js';
 
-// Dynamic import types
-type TTSPipeline = Awaited<
-  ReturnType<typeof import('@huggingface/transformers').pipeline<'text-to-speech'>>
->;
+/** The voice of SpeechT5: a file of 512 numbers that describe one speaker. */
+const SPEECHT5_SPEAKER_URL =
+  'https://huggingface.co/datasets/Xenova/transformers.js-docs/resolve/main/speaker_embeddings.bin';
+
+/** SpeechT5 speaks at 16 kHz. */
+const SPEECHT5_SAMPLE_RATE = 16000;
+
+/** Speaks one text. */
+type Speaker = (text: string) => Promise<{ audio: Float32Array; sampling_rate: number }>;
 
 /**
  * Text-to-speech model implementation using Transformers.js
@@ -33,8 +38,8 @@ export class TransformersTextToSpeechModel implements TextToSpeechModel {
   readonly voices: string[];
 
   private readonly isKokoro: boolean;
-  private pipeline: TTSPipeline | null = null;
-  private loadPromise: Promise<TTSPipeline> | null = null;
+  private speaker: Speaker | null = null;
+  private loadPromise: Promise<Speaker> | null = null;
 
   constructor(
     private baseModelId: string,
@@ -58,47 +63,95 @@ export class TransformersTextToSpeechModel implements TextToSpeechModel {
     }
   }
 
-  private async loadPipeline(): Promise<TTSPipeline> {
-    if (this.pipeline) {
-      return this.pipeline;
+  private async loadSpeaker(): Promise<Speaker> {
+    if (this.speaker) {
+      return this.speaker;
     }
 
     if (this.loadPromise) {
       return this.loadPromise;
     }
 
-    this.loadPromise = retryableLoad(async () => {
-      const { pipeline, AutoModel, env } = await import('@huggingface/transformers');
-
-      env.backends.onnx.logLevel = 'error';
-      installResilientModelCache(env);
-
-      const device = this.settings.device ?? 'wasm';
-      const dtype = this.settings.quantized === true ? 'q8' : 'fp32';
-
-      const pipe = await pipeline('text-to-speech', this.baseModelId, {
-        device,
-        dtype,
-        revision: this.settings.revision ?? 'main',
-        progress_callback: this.settings.onProgress,
-      });
-
-      const isSpeechT5 = this.baseModelId.toLowerCase().includes('speecht5');
-      if (isSpeechT5 && !pipe.vocoder) {
-        const vocoderModel = await AutoModel.from_pretrained(
-          'Xenova/speecht5_hifigan',
-          { dtype: 'fp32', device }
-        );
-        (pipe as unknown as { vocoder: unknown }).vocoder = vocoderModel;
+    this.loadPromise = retryableLoad(
+      async () => (this.speaker = await this.createSpeaker()),
+      () => {
+        this.loadPromise = null;
       }
-
-      this.pipeline = pipe;
-      return pipe;
-    }, () => {
-      this.loadPromise = null;
-    });
+    );
 
     return this.loadPromise;
+  }
+
+  private async createSpeaker(): Promise<Speaker> {
+    const { pipeline, env } = await import('@huggingface/transformers');
+
+    env.backends.onnx.logLevel = 'error';
+    installResilientModelCache(env);
+
+    const source = {
+      revision: this.settings.revision ?? 'main',
+      progress_callback: this.settings.onProgress,
+    };
+    const weights = {
+      device: this.settings.device ?? 'wasm',
+      dtype: this.settings.quantized === true ? ('q8' as const) : ('fp32' as const),
+    };
+
+    if (this.baseModelId.toLowerCase().includes('speecht5')) {
+      return this.createSpeechT5Speaker(source, weights);
+    }
+
+    const pipe = await pipeline('text-to-speech', this.baseModelId, { ...weights, ...source });
+    return async (text) => {
+      const output = await pipe(text);
+      return {
+        audio: (output as { audio: Float32Array }).audio,
+        sampling_rate: output.sampling_rate || this.sampleRate,
+      };
+    };
+  }
+
+  /**
+   * Load SpeechT5 without the speech pipeline of Transformers.js 4.2, which runs it as
+   * a model that needs no speaker, and cuts its one-dimensional output to no samples.
+   */
+  private async createSpeechT5Speaker(
+    source: { revision: string; progress_callback?: (progress: ModelLoadProgress) => void },
+    weights: { device: TransformersDevice; dtype: 'q8' | 'fp32' }
+  ): Promise<Speaker> {
+    const { AutoTokenizer, SpeechT5ForTextToSpeech, SpeechT5HifiGan, Tensor, env } = await import(
+      '@huggingface/transformers'
+    );
+
+    const [tokenizer, model, vocoder, voice] = await Promise.all([
+      AutoTokenizer.from_pretrained(this.baseModelId, source),
+      SpeechT5ForTextToSpeech.from_pretrained(this.baseModelId, {
+        device: weights.device,
+        // The 8-bit decoder does not speak the words of the text.
+        dtype: { encoder_model: weights.dtype, decoder_model_merged: 'fp32' },
+        ...source,
+      }),
+      SpeechT5HifiGan.from_pretrained('Xenova/speecht5_hifigan', {
+        device: weights.device,
+        dtype: 'fp32',
+        progress_callback: source.progress_callback,
+      }),
+      fetchModelFile(env, SPEECHT5_SPEAKER_URL),
+    ]);
+    if (!voice.ok) {
+      throw new Error(`Failed to download the SpeechT5 speaker file (HTTP ${voice.status}).`);
+    }
+    const values = new Float32Array(await voice.arrayBuffer());
+
+    return async (text) => {
+      const { input_ids } = tokenizer(text, { truncation: true });
+      const { waveform } = await (model as InstanceType<typeof SpeechT5ForTextToSpeech>).generate_speech(
+        input_ids,
+        new Tensor('float32', values, [1, values.length]),
+        { vocoder }
+      );
+      return { audio: waveform!.data as Float32Array, sampling_rate: SPEECHT5_SAMPLE_RATE };
+    };
   }
 
   async doSynthesize(options: {
@@ -175,24 +228,13 @@ export class TransformersTextToSpeechModel implements TextToSpeechModel {
     usage: { characterCount: number; durationMs: number };
   }> {
     const startTime = Date.now();
-    const pipe = await this.loadPipeline();
+    const speak = await this.loadSpeaker();
 
     abortSignal?.throwIfAborted();
 
-    const isSpeechT5 = this.baseModelId.toLowerCase().includes('speecht5');
-    const pipelineOptions: Record<string, unknown> = {};
+    const { audio, sampling_rate: samplingRate } = await speak(text);
 
-    if (isSpeechT5) {
-      pipelineOptions.speaker_embeddings =
-        'https://huggingface.co/datasets/Xenova/transformers.js-docs/resolve/main/speaker_embeddings.bin';
-    }
-
-    const output = await pipe(text, pipelineOptions);
-
-    const audioData = (output as { audio: Float32Array }).audio;
-    const samplingRate = (output as { sampling_rate: number }).sampling_rate || this.sampleRate;
-
-    const wavBlob = this.floatToWav(audioData, samplingRate);
+    const wavBlob = this.floatToWav(audio, samplingRate);
 
     return {
       audio: wavBlob,

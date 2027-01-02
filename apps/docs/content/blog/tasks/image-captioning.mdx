@@ -8,7 +8,7 @@ faq:
   - question: "What is the best model for image captioning in the browser?"
     answer: "The recommended model is onnx-community/Florence-2-base-ft (~1.09GB), which uses a vision-language architecture for high-quality captions. Xenova/vit-gpt2-image-captioning (~961MB) is a smaller alternative with good quality."
   - question: "Does browser-based image captioning work offline?"
-    answer: "Yes. After the initial model download (~460MB for Florence-2 or ~250MB for ViT-GPT2), image captioning works completely offline. No server, no API key, and images never leave the device."
+    answer: "Yes. After the initial model download (~1.09GB for Florence-2 or ~961MB for ViT-GPT2; about 275MB and 246MB with quantized: true), image captioning works completely offline. No server, no API key, and images never leave the device."
   - question: "What are practical uses for browser image captioning?"
     answer: "Common applications include automatic alt-text generation for accessibility, auto-generated social media captions, e-commerce product image descriptions, photo organization with searchable descriptions, and assistive technology for visually impaired users."
   - question: "How does browser image captioning cost compare to cloud APIs?"
@@ -85,9 +85,9 @@ Running image captioning locally eliminates per-request API costs and keeps all 
 | --- | --- |
 | Google Cloud Vision (label detection) | $1.50 per 1,000 images (units 1,001–5,000,000/month) |
 | Azure Computer Vision | varies by feature and region - check official pricing |
-| LocalMode captioning | $0 after one-time model download (~460MB), and images stay on the device |
+| LocalMode captioning | $0 after one-time model download (~1.09GB, or ~275MB with `quantized: true`), and images stay on the device |
 
-Google Cloud Vision Label Detection (the closest equivalent to image captioning) costs $1.50 per 1,000 images for units 1,001–5,000,000/month; the first 1,000 units are free. Azure Computer Vision pricing varies by feature and region - consult the official Azure pricing page for current rates. LocalMode captioning costs $0 after a one-time model download (~460MB), and images stay on the device.
+Google Cloud Vision Label Detection (the closest equivalent to image captioning) costs $1.50 per 1,000 images for units 1,001–5,000,000/month; the first 1,000 units are free. Azure Computer Vision pricing varies by feature and region - consult the official Azure pricing page for current rates. LocalMode captioning costs $0 after a one-time model download (~1.09GB, or ~275MB with `quantized: true`), and images stay on the device.
 
 The break-even point for most applications is low: if you process more than a few hundred requests per day, local inference costs less than any cloud API within the first week. For privacy-sensitive applications (medical records, legal documents, financial data), the cost comparison is secondary - the ability to process data without it ever leaving the device is the primary value.
 
@@ -140,7 +140,7 @@ This guide is based on LocalMode's source code and curated model catalog. Functi
 
 ## Sources
 
-- [LocalMode Transformers image-captioning guide](https://localmode.dev/docs/transformers/image-captioning) - official model size reference (~460MB for Florence-2-base-ft)
+- [LocalMode Transformers image-captioning guide](https://localmode.dev/docs/transformers/image-captioning) - official model size reference (~1.09GB for Florence-2-base-ft)
 - [LocalMode Core Vision API reference](https://localmode.dev/docs/core/vision) - `captionImage()` function and options
 - [onnx-community/Florence-2-base-ft on HuggingFace](https://huggingface.co/onnx-community/Florence-2-base-ft) - ONNX file listing and sizes
 - [Xenova/vit-gpt2-image-captioning on HuggingFace](https://huggingface.co/Xenova/vit-gpt2-image-captioning) - model card and ONNX file listing

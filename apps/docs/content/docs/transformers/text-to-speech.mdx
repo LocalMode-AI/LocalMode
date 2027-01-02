@@ -27,7 +27,7 @@ Legacy models (generic pipeline, no phonemizer):
 
 | Model | Size | Quality | Notes |
 |-------|------|---------|-------|
-| `Xenova/speecht5_tts` | ~587MB | Basic | Requires separate vocoder |
+| `Xenova/speecht5_tts` | ~643MB, or ~388MB with `quantized: true` | Basic | One voice, 16 kHz |
 | `Xenova/mms-tts-eng` | ~114MB | Medium | VITS model, smaller download |
 
 ## Voice Selection
@@ -53,6 +53,8 @@ const { audio } = await synthesizeSpeech({
   speed: 1.0,
 });
 ```
+
+Each voice is a file of about 0.5MB. It downloads when you first use the voice and then works offline.
 
 ### Voice Naming Convention
 

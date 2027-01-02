@@ -330,3 +330,25 @@ export function installResilientModelCache(env: TransformersCacheEnv): boolean {
   installedEnvs.add(env);
   return true;
 }
+
+/**
+ * Download a file that belongs to a model but that Transformers.js does not load
+ * itself, such as a voice, and keep it in the same cache as the model files, so the
+ * model also works offline.
+ *
+ * @param env - The Transformers.js `env`, after {@link installResilientModelCache}
+ * @param url - Address of the file
+ * @returns The stored response, or the downloaded one. A failed download is not stored.
+ */
+export async function fetchModelFile(
+  env: { customCache?: unknown },
+  url: string
+): Promise<Response> {
+  const cache = env.customCache as TransformersCacheLike | null | undefined;
+  const stored = (await cache?.match(url)) as Response | undefined;
+  if (stored) return stored;
+
+  const response = await fetch(url);
+  if (response.ok) await cache?.put(url, response.clone());
+  return response;
+}

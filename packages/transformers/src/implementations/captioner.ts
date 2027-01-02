@@ -9,13 +9,16 @@
 import type { ImageCaptionModel, ImageInput, VisionUsage } from '@localmode/core';
 import type { ModelSettings, TransformersDevice, ModelLoadProgress } from '../types.js';
 import { toReadableImage } from '../image-input.js';
+import { isFlorenceModel, loadFlorence } from '../florence.js';
 import { encoderDecoderWeights } from '../quantized-options.js';
 import { installResilientModelCache } from '../resilient-cache.js';
 import { retryableLoad } from '../retryable-load.js';
 
-// Use a generic callable type since we may use 'image-to-text' or 'image-text-to-text' pipeline
-// depending on the model architecture (BLIP vs Florence-2)
-type CaptionPipeline = (image: unknown, ...args: unknown[]) => Promise<unknown>;
+/** Writes the caption of one image. */
+type Captioner = (
+  image: Awaited<ReturnType<typeof toReadableImage>>,
+  maxLength?: number
+) => Promise<string>;
 
 /**
  * Image captioning model implementation using Transformers.js (BLIP, Florence-2)
@@ -24,8 +27,8 @@ export class TransformersCaptionModel implements ImageCaptionModel {
   readonly modelId: string;
   readonly provider = 'transformers';
 
-  private pipeline: CaptionPipeline | null = null;
-  private loadPromise: Promise<CaptionPipeline> | null = null;
+  private captioner: Captioner | null = null;
+  private loadPromise: Promise<Captioner> | null = null;
 
   constructor(
     private baseModelId: string,
@@ -39,41 +42,48 @@ export class TransformersCaptionModel implements ImageCaptionModel {
     this.modelId = `transformers:${baseModelId}`;
   }
 
-  private async loadPipeline(): Promise<CaptionPipeline> {
-    if (this.pipeline) {
-      return this.pipeline;
+  private async loadCaptioner(): Promise<Captioner> {
+    if (this.captioner) {
+      return this.captioner;
     }
 
     if (this.loadPromise) {
       return this.loadPromise;
     }
 
-    this.loadPromise = retryableLoad(async () => {
-      const { pipeline, env } = await import('@huggingface/transformers');
-
-      // Suppress ONNX runtime warnings about node execution providers
-      env.backends.onnx.logLevel = 'error';
-      installResilientModelCache(env);
-
-      // Florence-2 and similar models use 'image-text-to-text' pipeline
-      // while traditional models (BLIP, ViT-GPT2) use 'image-to-text'
-      const isFlorence = this.baseModelId.toLowerCase().includes('florence');
-      const task = isFlorence ? 'image-text-to-text' : 'image-to-text';
-
-      const pipe = await (pipeline as Function)(task, this.baseModelId, {
-        device: this.settings.device ?? 'auto',
-        ...encoderDecoderWeights(this.settings.quantized),
-        revision: this.settings.revision ?? 'main',
-        progress_callback: this.settings.onProgress,
-      }) as CaptionPipeline;
-
-      this.pipeline = pipe;
-      return pipe;
-    }, () => {
-      this.loadPromise = null;
-    });
+    this.loadPromise = retryableLoad(
+      async () => (this.captioner = await this.createCaptioner()),
+      () => {
+        this.loadPromise = null;
+      }
+    );
 
     return this.loadPromise;
+  }
+
+  private async createCaptioner(): Promise<Captioner> {
+    if (isFlorenceModel(this.baseModelId)) {
+      const run = await loadFlorence(this.baseModelId, this.settings);
+      return (image, maxLength) => run(image, '<MORE_DETAILED_CAPTION>', maxLength);
+    }
+
+    const { pipeline, env } = await import('@huggingface/transformers');
+
+    // Suppress ONNX runtime warnings about node execution providers
+    env.backends.onnx.logLevel = 'error';
+    installResilientModelCache(env);
+
+    const pipe = await pipeline('image-to-text', this.baseModelId, {
+      device: this.settings.device ?? 'auto',
+      ...encoderDecoderWeights(this.settings.quantized),
+      revision: this.settings.revision ?? 'main',
+      progress_callback: this.settings.onProgress,
+    });
+    return async (image, maxLength) => {
+      const output = await pipe(image as string, maxLength ? { max_length: maxLength } : {});
+      const [result] = [output].flat(2) as Array<{ generated_text: string }>;
+      return result!.generated_text.trim();
+    };
   }
 
   async doCaption(options: {
@@ -90,7 +100,7 @@ export class TransformersCaptionModel implements ImageCaptionModel {
 
     abortSignal?.throwIfAborted();
 
-    const pipe = await this.loadPipeline();
+    const caption = await this.loadCaptioner();
 
     abortSignal?.throwIfAborted();
 
@@ -99,28 +109,7 @@ export class TransformersCaptionModel implements ImageCaptionModel {
     for (const image of images) {
       abortSignal?.throwIfAborted();
 
-      const preparedImage = await toReadableImage(image);
-
-      const pipelineOptions: Record<string, unknown> = {};
-      if (maxLength) {
-        pipelineOptions.max_length = maxLength;
-      }
-
-      let caption: string;
-
-      if (this.baseModelId.toLowerCase().includes('florence')) {
-        // Florence-2 uses a text prompt to specify the task
-        const output = await pipe(preparedImage as unknown as string, '<MORE_DETAILED_CAPTION>');
-        const results = Array.isArray(output) ? output : [output];
-        const generated = (results[0] as { generated_text: string }).generated_text;
-        caption = generated.replace(/<[^>]+>/g, '').trim();
-      } else {
-        const output = await pipe(preparedImage as unknown as string, pipelineOptions);
-        const results = Array.isArray(output) ? output : [output];
-        caption = (results[0] as { generated_text: string }).generated_text;
-      }
-
-      captions.push(caption.trim());
+      captions.push(await caption(await toReadableImage(image), maxLength));
     }
 
     return {

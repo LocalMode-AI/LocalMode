@@ -87,9 +87,9 @@ Running document qa locally eliminates per-request API costs and keeps all data 
 | Azure Document Intelligence | $10 per 1,000 pages (prebuilt models); $30 per 1,000 pages (custom extraction) |
 | Google Document AI | $1.50 per 1,000 pages (OCR); $30 per 1,000 pages (Custom Extractor/Form Parser) |
 | AWS Textract with Queries | $15 per 1,000 pages |
-| LocalMode document QA | $0 after ~223MB download, with documents never leaving the device |
+| LocalMode document QA | $0 after a ~1.09GB download, with documents never leaving the device |
 
-Azure Document Intelligence costs $10 per 1,000 pages for prebuilt models (invoices, receipts) and $30 per 1,000 pages for custom extraction. Google Document AI costs $1.50 per 1,000 pages for OCR and $30 per 1,000 pages for the Custom Extractor or Form Parser. AWS Textract with Queries costs $15 per 1,000 pages. LocalMode document QA costs $0 after the initial ~223MB model download, with documents never leaving the device.
+Azure Document Intelligence costs $10 per 1,000 pages for prebuilt models (invoices, receipts) and $30 per 1,000 pages for custom extraction. Google Document AI costs $1.50 per 1,000 pages for OCR and $30 per 1,000 pages for the Custom Extractor or Form Parser. AWS Textract with Queries costs $15 per 1,000 pages. LocalMode document QA costs $0 after the initial ~1.09GB model download, with documents never leaving the device.
 
 The break-even point for most applications is low: if you process more than a few hundred requests per day, local inference costs less than any cloud API within the first week. For privacy-sensitive applications (medical records, legal documents, financial data), the cost comparison is secondary - the ability to process data without it ever leaving the device is the primary value.
 
@@ -144,7 +144,7 @@ This guide is based on LocalMode's source code and curated model catalog. Functi
 
 - [LocalMode Core Document QA docs](https://localmode.dev/docs/core/document-qa)
 - [LocalMode Transformers Document QA docs](https://localmode.dev/docs/transformers/document-qa)
-- [onnx-community/Florence-2-base-ft on HuggingFace](https://huggingface.co/onnx-community/Florence-2-base-ft/tree/main/onnx) - ONNX file sizes (q4f16 variant: ~223MB)
+- [onnx-community/Florence-2-base-ft on HuggingFace](https://huggingface.co/onnx-community/Florence-2-base-ft/tree/main/onnx) - ONNX file sizes (full precision ~1.09GB, 8-bit ~275MB)
 - [Xenova/donut-base-finetuned-docvqa on HuggingFace](https://huggingface.co/Xenova/donut-base-finetuned-docvqa/tree/main/onnx) - ONNX file sizes (quantized variant: ~218MB)
 - [Google Document AI pricing](https://cloud.google.com/document-ai/pricing) - OCR $1.50/1,000 pages; Custom Extractor $30/1,000 pages
 - [AWS Textract pricing](https://aws.amazon.com/textract/pricing/) - Queries $0.015/page ($15/1,000 pages)

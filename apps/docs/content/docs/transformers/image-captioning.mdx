@@ -22,7 +22,13 @@ Generate natural language descriptions of images using vision-language models li
 
 | Model | Size | Speed | Use Case |
 |-------|------|-------|----------|
-| `onnx-community/Florence-2-base-ft` | ~1.09GB | ⚡⚡ | Captioning, OCR, detection, and document QA |
+| `onnx-community/Florence-2-base-ft` | ~1.09GB, or ~275MB with `quantized: true` | ⚡⚡ | Detailed captions and document QA |
+| `Xenova/vit-gpt2-image-captioning` | ~961MB, or ~246MB with `quantized: true` | ⚡⚡⚡ | One short sentence per image |
+
+<Callout type="info">
+  Florence-2 is fastest on WebGPU. Without it, one image took about 9 seconds in Chromium and about 2 minutes in
+  Firefox in our test on an Apple M4. Use ViT-GPT2 where speed matters more than detail.
+</Callout>
 
 ## File Upload Example
 
@@ -55,7 +61,9 @@ async function handleImageUpload(file: File) {
 
 The `image` parameter accepts:
 - `string` — Data URL (`data:image/jpeg;base64,...`) or regular URL
-- `Blob` — Image blob from file input or fetch
+- `Blob` or `File` — Image from file input or fetch
+- `ArrayBuffer` — The bytes of an image file
+- `ImageData` — Pixels from a canvas
 
 ## Best Practices
 

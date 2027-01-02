@@ -18,12 +18,16 @@ import type {
 type DocumentInput = DocInput;
 import type { ModelSettings, TransformersDevice, ModelLoadProgress } from '../types.js';
 import { toReadableImage } from '../image-input.js';
+import { isFlorenceModel, loadFlorence } from '../florence.js';
 import { encoderDecoderWeights } from '../quantized-options.js';
 import { installResilientModelCache } from '../resilient-cache.js';
 import { retryableLoad } from '../retryable-load.js';
 
-// Use generic callable type since we may use different pipeline tasks (Florence-2 vs Donut)
-type DocQAPipeline = (doc: unknown, question: unknown, ...args: unknown[]) => Promise<unknown>;
+/** Answers one question about one document image. */
+type DocumentReader = (
+  document: Awaited<ReturnType<typeof toReadableImage>>,
+  question: string
+) => Promise<{ answer: string; score: number }>;
 
 /**
  * Document QA model implementation using Transformers.js
@@ -34,8 +38,8 @@ export class TransformersDocumentQAModel implements DocumentQAModel, TableQAMode
   readonly modelId: string;
   readonly provider = 'transformers';
 
-  private pipeline: DocQAPipeline | null = null;
-  private loadPromise: Promise<DocQAPipeline> | null = null;
+  private reader: DocumentReader | null = null;
+  private loadPromise: Promise<DocumentReader> | null = null;
 
   constructor(
     private baseModelId: string,
@@ -49,40 +53,51 @@ export class TransformersDocumentQAModel implements DocumentQAModel, TableQAMode
     this.modelId = `transformers:${baseModelId}`;
   }
 
-  private async loadPipeline(): Promise<DocQAPipeline> {
-    if (this.pipeline) {
-      return this.pipeline;
+  private async loadReader(): Promise<DocumentReader> {
+    if (this.reader) {
+      return this.reader;
     }
 
     if (this.loadPromise) {
       return this.loadPromise;
     }
 
-    this.loadPromise = retryableLoad(async () => {
-      const { pipeline, env } = await import('@huggingface/transformers');
-
-      // Suppress ONNX runtime warnings about node execution providers
-      env.backends.onnx.logLevel = 'error';
-      installResilientModelCache(env);
-
-      // Florence-2 uses 'image-text-to-text' pipeline; traditional models use 'document-question-answering'
-      const isFlorence = this.baseModelId.toLowerCase().includes('florence');
-      const task = isFlorence ? 'image-text-to-text' : 'document-question-answering';
-
-      const pipe = await (pipeline as Function)(task, this.baseModelId, {
-        device: this.settings.device ?? 'auto',
-        ...encoderDecoderWeights(this.settings.quantized),
-        revision: this.settings.revision ?? 'main',
-        progress_callback: this.settings.onProgress,
-      }) as DocQAPipeline;
-
-      this.pipeline = pipe;
-      return pipe;
-    }, () => {
-      this.loadPromise = null;
-    });
+    this.loadPromise = retryableLoad(
+      async () => (this.reader = await this.createReader()),
+      () => {
+        this.loadPromise = null;
+      }
+    );
 
     return this.loadPromise;
+  }
+
+  private async createReader(): Promise<DocumentReader> {
+    if (isFlorenceModel(this.baseModelId)) {
+      const run = await loadFlorence(this.baseModelId, this.settings);
+      return async (document, question) => {
+        const answer = await run(document, `<DocVQA>${question}`);
+        return { answer: answer || 'No answer found', score: answer ? 0.5 : 0 };
+      };
+    }
+
+    const { pipeline, env } = await import('@huggingface/transformers');
+
+    // Suppress ONNX runtime warnings about node execution providers
+    env.backends.onnx.logLevel = 'error';
+    installResilientModelCache(env);
+
+    const pipe = await pipeline('document-question-answering', this.baseModelId, {
+      device: this.settings.device ?? 'auto',
+      ...encoderDecoderWeights(this.settings.quantized),
+      revision: this.settings.revision ?? 'main',
+      progress_callback: this.settings.onProgress,
+    });
+    return async (document, question) => {
+      const output = await pipe(document as string, question);
+      const [result] = [output].flat(2) as Array<{ answer?: string; score?: number }>;
+      return { answer: String(result?.answer ?? ''), score: Number(result?.score ?? 0) };
+    };
   }
 
   async doAskDocument(options: {
@@ -99,7 +114,7 @@ export class TransformersDocumentQAModel implements DocumentQAModel, TableQAMode
 
     abortSignal?.throwIfAborted();
 
-    const pipe = await this.loadPipeline();
+    const ask = await this.loadReader();
 
     abortSignal?.throwIfAborted();
 
@@ -107,34 +122,10 @@ export class TransformersDocumentQAModel implements DocumentQAModel, TableQAMode
 
     const answers: Array<{ answer: string; score: number }> = [];
 
-    const isFlorence = this.baseModelId.toLowerCase().includes('florence');
-
     for (const question of questions) {
       abortSignal?.throwIfAborted();
 
-      let answer: { answer: string; score: number };
-
-      if (isFlorence) {
-        // Florence-2 uses text prompt with the question embedded
-        const prompt = `<DocVQA> ${question}`;
-        const output = await pipe(preparedDoc as unknown as string, prompt);
-        const results = Array.isArray(output) ? output : [output];
-        const generated = String((results[0] as Record<string, unknown>).generated_text ?? '');
-        answer = {
-          answer: generated.replace(/<[^>]+>/g, '').trim() || 'No answer found',
-          score: generated ? 0.5 : 0,
-        };
-      } else {
-        // Standard document-question-answering pipeline returns { answer, score }
-        const output = await pipe(preparedDoc as unknown as string, question);
-        const result = Array.isArray(output) ? output[0] : output;
-        answer = {
-          answer: String((result as Record<string, unknown>).answer ?? ''),
-          score: Number((result as Record<string, unknown>).score ?? 0),
-        };
-      }
-
-      answers.push(answer);
+      answers.push(await ask(preparedDoc, question));
     }
 
     return {
@@ -168,7 +159,7 @@ export class TransformersDocumentQAModel implements DocumentQAModel, TableQAMode
     void table; // Acknowledge table parameter is received for future use
 
     // Use standard QA pipeline with table as context
-    await this.loadPipeline();
+    await this.loadReader();
 
     abortSignal?.throwIfAborted();
 

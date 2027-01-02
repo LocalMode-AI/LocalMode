@@ -1,5 +1,13 @@
 # @localmode/transformers
 
+## 4.2.6
+
+### Patch Changes
+
+- fix: `captioner()` and `documentQA()` load Florence-2. They asked Transformers.js for an `image-text-to-text` pipeline, which it does not have; they now call the model and its processor directly. `captionImage({ maxLength })` also limits Florence-2 captions.
+- fix: `textToSpeech('Xenova/speecht5_tts')` works. The speech pipeline of Transformers.js 4.2 leaves out the speaker and drops the audio, so the provider now calls the model directly. `quantized: true` uses the 8-bit encoder with the full-precision decoder, because the 8-bit decoder says other words. The speaker file is downloaded once instead of on every call, and is stored with the model.
+- fix: Kokoro voice files are stored in the model cache, so a voice that was used before works offline after a page reload.
+
 ## 4.2.5
 
 ### Patch Changes

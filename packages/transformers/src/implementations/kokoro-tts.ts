@@ -12,7 +12,7 @@
  */
 
 import type { TransformersDevice, ModelLoadProgress } from '../types.js';
-import { installResilientModelCache } from '../resilient-cache.js';
+import { fetchModelFile, installResilientModelCache } from '../resilient-cache.js';
 import { KOKORO_VOICES, KOKORO_DEFAULT_VOICE, KOKORO_LANG_MAP } from '../kokoro-voices.js';
 
 const STYLE_DIM = 256;
@@ -79,7 +79,9 @@ async function fetchVoiceData(voiceId: string, modelId: string): Promise<Float32
   if (cached) return cached;
 
   const url = `https://huggingface.co/${modelId}/resolve/main/voices/${voiceId}.bin`;
-  const response = await fetch(url);
+  const { env } = await import('@huggingface/transformers');
+  installResilientModelCache(env);
+  const response = await fetchModelFile(env, url);
   if (!response.ok) {
     throw new Error(
       `Failed to fetch voice data for '${voiceId}' (HTTP ${response.status}). ` +
